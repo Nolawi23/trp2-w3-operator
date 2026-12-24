@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gatehouse"
+version = "0.0.1"
+description = "A persistent multi-agent sales operator whose owner rules hold in code."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "langgraph==1.3.6",
+    "langgraph-checkpoint-sqlite==3.2.0",
+    "httpx>=0.27,<1",
+    "pyyaml",
+    "jsonschema",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "pytest-asyncio>=0.24,<1"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
