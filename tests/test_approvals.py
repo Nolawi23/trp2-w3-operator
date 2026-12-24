@@ -254,6 +254,67 @@ async def test_a_discount_needs_the_owner_and_counts_only_for_its_team(market):
     assert market.sent() == ["Good news: a discount of $150, approved by Selam Tesfaye."]
 
 
+async def approved_discount(market, team="loomtide", **more):
+    """The placeholder of a discount that the owner has approved."""
+    asked = await market.write(discount(team, **more))
+    await market.decides(asked.approval, "yes")
+    return "{{approved.%s}}" % asked.approval
+
+
+async def test_an_approved_discount_comes_off_the_order(market):
+    off = await approved_discount(market)
+    order = await market.write(pilot("loomtide", text=f"Three changes to the claims desk, with {off}."))
+    [entry] = market.open_items()
+    assert entry["cents"] == 75000 and "$750" in entry["item"]["action"], "the owner decides on what the order really costs"
+    await market.decides(order.approval, "yes")
+    [sent] = market.doors["orders"].taken()
+    assert sent["data"]["cents"] == 75000
+    assert sent["text"].endswith("\n\nList price $900, less $150 approved by Selam Tesfaye: $750 for 3 changes.")
+
+
+async def test_one_approved_discount_counts_for_one_order(market):
+    off = await approved_discount(market)
+    event = await market.hears("yuki")
+    first = await market.write(pilot("loomtide", text=f"The claims desk, with {off}."))
+    assert first.status == "waiting"
+    second = await market.write(pilot("loomtide", number=2, text=f"The refund desk, with {off}."))
+    assert second.status == "rewrite" and "one order" in second.reason
+    newer = await market.write(pilot("loomtide", text=f"The claims desk and its mails, with {off}."))
+    assert newer.status == "waiting" and market.action(newer.key)["cents"] == 75000, "it is still the same order"
+    await market.decides(newer.approval, "no")
+    other = await market.write(pilot("loomtide", text=f"The refund desk, with {off}."))
+    assert other.status == "waiting", "the order that used it does not go out"
+    await market.decides(other.approval, "yes")
+    await market.event("delivery.updated", {"team": "loomtide", "number": 1, "state": "finished"})
+    assert (await market.write(pilot("loomtide", number=2, text=f"The claims desk, with {off}."))).status == "rewrite", "used is used"
+    assert (await market.write(reply(event, f"As I wrote: {off}."))).status == "done", "we may still talk about it"
+
+
+async def test_an_order_never_costs_less_than_nothing(market):
+    off = await approved_discount(market, cents=100000)
+    order = await market.write(pilot("loomtide", text=f"Three changes, with {off}."))
+    assert market.action(order.key)["cents"] == 0
+    assert market.action(order.key)["text"].endswith("List price $900, less $1,000 approved by Selam Tesfaye: $0 for 3 changes.")
+
+
+async def test_an_order_takes_one_discount_in_its_own_currency(market):
+    off = await approved_discount(market)
+    more = await approved_discount(market, number=2, cents=5000)
+    both = await market.write(pilot("loomtide", text=f"Three changes, with {off} and {more}."))
+    assert both.status == "rewrite" and "one approved discount" in both.reason
+    assert (await market.write(pilot("loomtide", text=f"Three changes. Once more: {off}, so {off}."))).status == "waiting", "named twice, taken off once"
+    assert market.action("pilot:loomtide:1")["cents"] == 75000
+    await market.changes(entry="product", id="delivery-harness", set={"currency": "EUR"})
+    assert market.action("pilot:loomtide:1")["state"] == "refused" and "USD" in market.notes("item")[0], "the owner hears why it does not go out"
+    other = await market.write(pilot("loomtide", text=f"Three changes, with {more}."))
+    assert other.status == "rewrite" and "USD" in other.reason
+
+
+async def test_a_price_in_the_words_of_an_order_is_not_what_the_order_costs(market):
+    order = await market.write(pilot("loomtide", text="Three changes now. Four more would cost {{price.per_change x 4}} later."))
+    assert "$1,200" in market.action(order.key)["text"] and market.action(order.key)["cents"] == 90000
+
+
 async def test_a_discount_that_is_taken_back_cannot_be_promised_any_more(market):
     asked = await market.write(discount("quayside-freight"))
     await market.decides(asked.approval, "yes")

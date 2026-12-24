@@ -162,7 +162,7 @@ class Exit:
 
     @staticmethod
     def _columns(draft: Draft) -> dict[str, Any]:
-        return {"text": draft.finished.text, "cents": draft.finished.cents, "fingerprint": draft.fingerprint, "versions": as_json(draft.versions), **asdict(draft.decision)}
+        return {"text": draft.finished.text, "cents": draft.finished.cents, "discount": draft.finished.discount, "fingerprint": draft.fingerprint, "versions": as_json(draft.versions), **asdict(draft.decision)}
 
     def _add(self, proposal: dict) -> None:
         """An action made by code, saved in the same step as what it belongs to. One that is there already keeps its waits."""

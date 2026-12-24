@@ -47,11 +47,12 @@ class Approvals:
         return self._store.one("SELECT 1 FROM approvals WHERE action_key = ? AND (decided_at IS NOT NULL OR NOT json_extract(item, '$.waits_for_entry'))", key) is not None
 
     def discount(self, id: str, team: str | None) -> dict[str, Any] | None:
-        """A discount that we may promise to this team, and to no other."""
+        """A discount that we may promise to this team, and to no other. `order`: the one that it comes off, if there is one already."""
         row = self.get(id)
         if row is None or row["kind"] != "discount_request" or row["team"] != team or not self.yes_by(row["action_key"], row["fingerprint"]):
             return None
-        return {"cents": row["cents"], "currency": row["currency"], "by": self._name(row["by"])}
+        order = self._store.one(f"SELECT key FROM actions WHERE kind = 'pilot' AND discount = ? AND {_LIVE}", id)
+        return {"cents": row["cents"], "currency": row["currency"], "by": self._name(row["by"]), "order": order["key"] if order else None}
 
     def why_not(self, row: sqlite3.Row, by: Any, while_away: bool) -> str | None:
         """Why a decision by this person does not count, or None."""

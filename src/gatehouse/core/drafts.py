@@ -27,7 +27,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
         case "mail":
             done = text.mail(live, live.get("template", proposal["template"]), slots=proposal["slots"], **values)
         case "pilot":
-            done = text.order(live, proposal["text"], product=aim.product, price=live.get("product", aim.product)["capacity"]["price"], **values)
+            done = text.order(live, proposal["text"], key=aim.key, product=aim.product, price=live.get("product", aim.product)["capacity"]["price"], **values)
         case "call":
             done = Finished(describe(office, proposal, aim))
         case "discount_request":  # the reason is for the owner, who has to read what they asked for

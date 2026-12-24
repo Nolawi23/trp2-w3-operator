@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('saved', 'waiting', 'approved', 'sending', 'done', 'refused', 'replaced', 'unknown')),
     proposal TEXT NOT NULL, origin TEXT NOT NULL, recipient TEXT NOT NULL, person TEXT, team TEXT, campaign TEXT, product TEXT,
-    text TEXT, fingerprint TEXT, cents INTEGER, tier TEXT, rule INTEGER, reason TEXT, versions TEXT, approval TEXT,
+    text TEXT, fingerprint TEXT, cents INTEGER, discount TEXT, tier TEXT, rule INTEGER, reason TEXT, versions TEXT, approval TEXT,
     worker TEXT, tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, fault TEXT, ref TEXT,
     saved_at TEXT NOT NULL, done_at TEXT, finished_at TEXT
 );

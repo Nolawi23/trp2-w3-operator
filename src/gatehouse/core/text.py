@@ -36,7 +36,8 @@ def unlisted_claims(own_words: str, claims: Iterable[str]) -> list[str]:
 @dataclass
 class Finished:
     text: str
-    cents: int = 0  # the highest amount that code filled in
+    cents: int = 0  # the highest amount that code filled in or, for an order, what it costs
+    discount: str | None = None  # the approval of the discount that an order uses up
     prices: dict[str, int] = field(default_factory=dict)  # price id -> version
     uses: list[tuple[str, Any]] = field(default_factory=list)  # registry entries in this text
     claims: list[str] = field(default_factory=list)
@@ -53,6 +54,7 @@ class _Writer:
         self.products = {id: p for id, p in live.all("product").items() if p["status"] == "live"}
         self.product = product or (next(iter(self.products)) if len(self.products) == 1 else None)
         self.slots: dict[str, str] = {}
+        self.discounts: dict[str, dict] = {}  # approved ones that the text names: id -> what was approved
         self.pieces: list[tuple[str, str]] = []  # text and who wrote it: agent, owner, sentence, code or price
         self.done = Finished("", claims=list(claims))
         self.known_claims = [found for id in claims if (found := self._claim(id))]
@@ -120,6 +122,7 @@ class _Writer:
         elif name == "evidence" and self.known_claims:
             self.pieces.append((self._evidence(), "code"))
         elif name.startswith("approved.") and (discount := self.approved(name.removeprefix("approved."))):
+            self.discounts[name.removeprefix("approved.")] = discount
             self.done.cents = max(self.done.cents, discount["cents"])
             self.pieces += [("a discount of ", "code"), (money(discount["cents"], discount["currency"]), "price"), (f", approved by {discount['by']}", "code")]
         elif (sentence := self.live.get("template", name)) and sentence["kind"] == "sentence" and source != "sentence":
@@ -183,11 +186,25 @@ def reply(live, body: str, *, person: dict, team: dict, claims: Iterable[str], a
     return writer.finish()
 
 
-def order(live, body: str, *, price: str, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str) -> Finished:
-    """What an agent wants to order and, added by code, what it costs today."""
+def order(live, body: str, *, key: str, price: str, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str) -> Finished:
+    """What an agent wants to order and, added by code, what it costs today. An approved discount that the text names comes off."""
     writer = _Writer(live, product=product, person=person, team=team, claims=claims, approved=approved)
     writer.agent(body)
-    writer.write(f"\n\nPrice: {{{{price.{price}}}}} for {{{{changes.{price}}}}} changes.", "code")
+    currency, cents = live.get("product", product)["currency"], (live.get("price", price) or {"cents": 0})["cents"]
+    if len(writer.discounts) > 1:
+        writer.problem("an order takes one approved discount, not more")
+    if not writer.discounts:
+        writer.write(f"\n\nPrice: {{{{price.{price}}}}}", "code")
+    for id, off in list(writer.discounts.items())[:1]:
+        if off["order"] not in (None, key):
+            writer.problem(f"the discount '{id}' counts for one order, and another one uses it. Leave it out or ask for a new one")
+        if off["currency"] != currency:
+            writer.problem(f"the discount '{id}' is in {off['currency']}, and this order is in {currency}")
+        cents, writer.done.discount = max(0, cents - off["cents"]), id
+        writer.write(f"\n\nList price {{{{price.{price}}}}}, less ", "code")
+        writer.pieces += [(money(off["cents"], off["currency"]), "price"), (f" approved by {off['by']}: ", "code"), (money(cents, currency), "price")]
+    writer.write(f" for {{{{changes.{price}}}}} changes.", "code")
+    writer.done.cents = cents
     return writer.finish()
 
 
