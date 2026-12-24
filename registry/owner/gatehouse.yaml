@@ -1,6 +1,6 @@
 # The owner is made up. In another market this file names other people, and no code changes.
 id: gatehouse
-version: 1
+version: 2
 business: Gatehouse
 currency: USD
 about: Solo business in Addis Ababa. Sells what its own delivery harness builds.
@@ -15,7 +15,10 @@ goal:
   weeks: 4
 tone: Direct, plain English, backed by evidence, no hype. Never promise a stack we have no evidence for.
 approval_mode: false
-approved: {by: Selam Tesfaye, role: owner, id: start-owner-2026-12-07}
+call_minutes: 30
+approved: {by: Selam Tesfaye, role: owner, id: b2-call-minutes-2026-12-24}
 lineage:
   from: Interim world 1.0.3, kb-owner (2026-12-07)
-  change: Approval mode starts off, as the owner said in the owner chat of the interim world.
+  change: >-
+    Approval mode starts off, as the owner said in the owner chat of the interim world.
+    Version 2 says how long a call lasts.

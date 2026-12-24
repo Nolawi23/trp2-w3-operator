@@ -121,7 +121,8 @@ class Exit:
     def _save(self, proposal: dict, origin: Origin, aim: Aim) -> Result | int:
         """Steps 1 to 4 of the task: facts, decision, text, and one row per key. Gives the id of the row that may go on."""
         old = self._store.one("SELECT * FROM actions WHERE key = ? AND state NOT IN ('refused', 'replaced')", aim.key)
-        if old and old["state"] in ("done", "unknown"):
+        cancelled = old and old["kind"] == "call" and old["finished_at"]  # its key is used up, and the rules say no to it
+        if old and old["state"] in ("done", "unknown") and not cancelled:
             return self._result(old)
         if old and old["state"] == "sending":  # nobody knows yet what became of it
             if old["tries"] > len(self._timing.retry_after_min):

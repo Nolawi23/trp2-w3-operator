@@ -35,6 +35,14 @@ class Write:
 
 
 @dataclass(frozen=True)
+class Booked:
+    """Another call of ours that is in the calendar, or may still get there."""
+
+    at: datetime
+    with_them: bool  # with this person, or with somebody of this team
+
+
+@dataclass(frozen=True)
 class Facts:
     moment: datetime
     rules: dict[int, dict]
@@ -51,6 +59,8 @@ class Facts:
     open_mails: tuple[str, ...] = ()  # keys of other mails to this person that are not finished
     writes: tuple[Write, ...] = ()
     call_at: datetime | None = None
+    call_lasts: timedelta = timedelta(0)
+    calls: tuple[Booked, ...] = ()  # every other one that was not cancelled, the earliest first
     unapproved: tuple[tuple[int | None, str], ...] = ()  # versions in use that the owner never approved
     approved_by: str | None = None  # whose yes counts for exactly this text, amount and team
     said_no: bool = False
@@ -142,6 +152,17 @@ def _call_is_over(proposal: dict, facts: Facts) -> Found:
     return (None, "the time of this call has passed") if facts.call_at and facts.call_at <= facts.moment else None
 
 
+def _calendar(proposal: dict, facts: Facts) -> Found:
+    """The calendar is the time of one person. The reason names the times, and nobody else's name."""
+    if facts.call_at is None:
+        return None
+    if ahead := [call.at for call in facts.calls if call.with_them and call.at > facts.moment]:
+        return None, f"they have a call with us already, on {ahead[0]:%Y-%m-%d %H:%M} UTC"
+    if taken := [call.at for call in facts.calls if abs(call.at - facts.call_at) < facts.call_lasts]:
+        return None, f"this time is taken ({', '.join(f'{at:%Y-%m-%d %H:%M} to {at + facts.call_lasts:%H:%M} UTC' for at in taken)}). Propose another one"
+    return None
+
+
 def _owner_said_no(proposal: dict, facts: Facts) -> Found:
     return (None, "the owner said no to exactly this") if facts.said_no else None
 
@@ -222,7 +243,7 @@ def _passes(values: dict, fields: dict) -> bool | None:
 
 
 _NEVER: tuple[Callable[[dict, Facts], Found], ...] = (
-    _left_alone, _not_a_tool_of_this_agent, _filtered_out, _too_early, _too_many, _call_is_over, _owner_said_no, _not_needed,
+    _left_alone, _not_a_tool_of_this_agent, _filtered_out, _too_early, _too_many, _call_is_over, _calendar, _owner_said_no, _not_needed,
 )
 _WAIT: tuple[Callable[[dict, Facts], Found], ...] = (
     _unknown_kind, _needs_approval, _entry_without_approval, _approval_mode, _filter_says_wait, _no_gap_rule, _first_mail_after_a_reply, _agent_waits,

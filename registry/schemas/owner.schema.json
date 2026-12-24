@@ -3,7 +3,7 @@
   "title": "The owner, their people and how they want to be represented",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "version", "business", "currency", "owner", "staff", "goal", "tone", "approval_mode"],
+  "required": ["id", "version", "business", "currency", "owner", "staff", "goal", "tone", "approval_mode", "call_minutes"],
   "properties": {
     "id": {"$ref": "common.schema.json#/$defs/id"},
     "version": {"$ref": "common.schema.json#/$defs/version"},
@@ -26,6 +26,7 @@
     },
     "tone": {"$ref": "common.schema.json#/$defs/text"},
     "approval_mode": {"description": "The value a new run starts with.", "type": "boolean"},
+    "call_minutes": {"description": "How long a call with a prospect lasts. The calendar is the owner's own time, so two calls never overlap.", "type": "integer", "minimum": 1},
     "approved": {"$ref": "common.schema.json#/$defs/approved"},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
   }

@@ -23,7 +23,7 @@ from gatehouse.core.locks import hold
 from gatehouse.core.memory import Memory
 from gatehouse.core.office import Office
 from gatehouse.core.perform import Exit
-from gatehouse.core.proposals import FIRST_CAMPAIGN, Origin, Result
+from gatehouse.core.proposals import FIRST_CAMPAIGN, Origin, Result, slot_time
 from gatehouse.core.store import Store, as_json, hash_of, run_file
 from gatehouse.core.trace import Trace
 
@@ -186,7 +186,23 @@ class Run:
                 "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state IN ('done', 'unknown') AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
                 stamp(self.clock.now()), payload.get("team"), payload.get("number"),
             )
+        if kind == "call.updated" and payload.get("state") == "cancelled" and not repeated:
+            return self._call_cancelled(payload, id)
         return None
+
+    def _call_cancelled(self, payload: dict, event: str) -> str | None:
+        """Its time and its team are free again. Gives a line for the owner if we do not find the call."""
+        named = {name: payload[name] for name in ("person", "team") if payload.get(name)}
+        at = slot_time(payload["slot"]) if payload.get("slot") else None
+        calls = self.store.every("SELECT *, json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND state NOT IN ('refused', 'replaced')")
+        found = [call for call in calls if call["ref"] and call["ref"] == payload.get("call_id")] or [
+            call for call in calls if (named or at) and all(call[name] == value for name, value in named.items())
+            and (slot_time(call["slot"]) == at if at else slot_time(call["slot"]) > self.clock.now())
+        ]
+        for call in found:
+            self.store.run("UPDATE actions SET finished_at = coalesce(finished_at, ?) WHERE id = ?", stamp(self.clock.now()), call["id"])
+            self.trace.write("call cancelled", trigger=event, action=call["key"])
+        return None if found else f"A call was cancelled ('{event}'), and we do not find it in what we sent. Nothing changed."
 
     def _writer(self, payload: dict) -> tuple[str | None, str | None]:
         """Who wrote. Somebody we do not know yet is added, so that we can answer."""

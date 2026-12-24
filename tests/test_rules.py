@@ -455,7 +455,7 @@ async def test_a_new_rule_from_the_owner_counts_at_once(market):
     del rule["approved"]
     assert (await market.write(call("hanna"))).status == "done"
     await market.changes(entry="rule", id=13, set=rule, id_="own-1")
-    result = await market.write(call("marcus"))
+    result = await market.write(call("marcus", "2026-12-30T15:00Z"))
     assert (result.status, result.rule) == ("waiting", 13)
 
 

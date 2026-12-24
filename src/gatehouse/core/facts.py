@@ -8,7 +8,7 @@ from datetime import timedelta
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.contacts import same_address
 from gatehouse.core.office import Office
-from gatehouse.core.policy import Facts, Write
+from gatehouse.core.policy import Booked, Facts, Write
 from gatehouse.core.proposals import FIRST_CAMPAIGN, Aim, Origin, kind_of, slot_time
 from gatehouse.core.text import Finished
 from gatehouse.registry import is_approved
@@ -74,7 +74,7 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         """Everybody with the same address is the person that this action is for."""
         return aim.person if id in ids else id
 
-    mail_before, last_mail, open_mails, orders_at_once, over = False, None, [], None, None
+    mail_before, last_mail, open_mails, calls, orders_at_once, over = False, None, [], [], None, None
     if kind == "mail":
         mails = f"FROM actions WHERE kind = 'mail' AND person IN ({', '.join('?' * len(ids))})"
         mail_before = store.one(
@@ -82,6 +82,14 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         ) is not None
         last_mail = store.one(f"SELECT max(done_at) AS at {mails}", *ids)["at"]
         open_mails = store.every(f"SELECT key {mails} AND key != ? AND state IN {_NOT_FINISHED}", *ids, aim.key)
+    elif kind == "call":
+        others = store.every(
+            "SELECT person, team, json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND key != ? AND state NOT IN ('refused', 'replaced') AND finished_at IS NULL",
+            aim.key,
+        )
+        calls = [Booked(slot_time(row["slot"]), with_them=who(row["person"]) == aim.person or aim.team is not None and row["team"] == aim.team) for row in others]
+        if store.one("SELECT 1 FROM actions WHERE key = ? AND finished_at IS NOT NULL", aim.key):
+            over = "this call was cancelled. Propose another time"
     elif kind == "pilot":
         orders_at_once = live.get("product", aim.product)["capacity"]["at_once"]
     elif kind == "approval_request":
@@ -120,6 +128,8 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         open_mails=tuple(row["key"] for row in open_mails),
         writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes),
         call_at=slot_time(proposal["slot"]) if kind == "call" else None,
+        call_lasts=timedelta(minutes=live.owner["call_minutes"]),
+        calls=tuple(sorted(calls, key=lambda call: call.at)),
         unapproved=unapproved(live, kind, finished),
         approved_by=approved_by,
         said_no=said_no,
