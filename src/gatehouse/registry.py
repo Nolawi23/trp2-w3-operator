@@ -1,6 +1,7 @@
 """Owner, rules, products, templates and agents are entries in files, never code.
 
 `load` reads the files. An entry that fails its schema is left out, and `problems` says which field is wrong.
+`Live` puts the versions on top that the owner makes during a run.
 Prices and offers are entries of their own, because each has its own version and approval.
 """
 
@@ -19,6 +20,7 @@ from referencing import Resource
 
 from gatehouse.config import ConfigError
 from gatehouse.core import text
+from gatehouse.core.store import Store, as_json
 
 _FOLDERS = {"owner": "owner", "products": "product", "templates": "template", "agents": "agent"}  # rules.yaml holds the rules
 _SCHEMAS = {
@@ -162,3 +164,64 @@ def rule_text(live, id: int) -> str:
     for name, value in {**values, **names}.items():
         filled = filled.replace("{%s}" % name, str(value))
     return " ".join(filled.split())
+
+
+class Live:
+    """The files plus every version that the owner made during this run. A read always gives the newest version."""
+
+    _APPROVED = ("owner", "rule", "price", "offer", "template")
+
+    def __init__(self, files: Registry, store: Store):
+        self.files, self._store = files, store
+
+    def get(self, kind: str, id: Any) -> dict | None:
+        row = self._store.one("SELECT data FROM entries WHERE kind = ? AND id = ? ORDER BY version DESC LIMIT 1", kind, as_json(id))
+        versions = [v for v in (self.files.get(kind, id), json.loads(row["data"]) if row else None) if v]
+        return max(versions, key=lambda v: v["version"]) if versions else None
+
+    def all(self, kind: str) -> dict[Any, dict]:
+        saved = [json.loads(row["id"]) for row in self._store.every("SELECT DISTINCT id FROM entries WHERE kind = ? ORDER BY id", kind)]
+        return {id: self.get(kind, id) for id in dict.fromkeys([*self.files.all(kind), *saved])}
+
+    @property
+    def owner(self) -> dict:
+        return self.get("owner", self.files.owner["id"])
+
+    def change(self, kind: str, id: Any, changes: dict, approval_id: str) -> list[str]:
+        """The owner's change is itself the approval. Gives the faults; with a fault nothing is saved."""
+        if kind == "agent" and "base_rules" in changes:
+            return ["base_rules: a base rule cannot be changed"]
+        new = merge(self._whole(kind, id) or {"version": 1}, {k: v for k, v in changes.items() if k not in ("id", "version", "approved")}, add_lists=False)
+        if kind != "offer":
+            new["id"] = id
+        faults = self.files.schema_faults(kind, {k: v for k, v in new.items() if (kind, k) != ("price", "product")})
+        if kind == "price" and not faults and self.get("product", new.get("product")) is None:
+            faults = ["product: a price belongs to a product that exists"]
+        if faults := faults or link_faults(self, kind, new):
+            return faults
+        approved = {"by": self.owner["owner"]["name"], "role": "owner", "id": approval_id}
+        with self._store.transaction():
+            for part, part_id, data in [(kind, id, new)] if kind != "product" else split(kind, new):
+                before = self.get(part, part_id)
+                if before and _content(before) == _content(data) and (part not in self._APPROVED or is_approved(before)):
+                    continue
+                data = {**data, "version": before["version"] + 1 if before else 1, **({"approved": approved} if part in self._APPROVED else {})}
+                self._store.run("INSERT INTO entries (kind, id, version, data) VALUES (?, ?, ?, ?)", part, as_json(part_id), data["version"], as_json(data))
+        return []
+
+    def _whole(self, kind: str, id: Any) -> dict | None:
+        """An entry as it stands in its file: a product with its offer and its prices."""
+        entry = self.get(kind, id)
+        if kind != "product" or entry is None:
+            return entry
+        prices = [{k: v for k, v in p.items() if k != "product"} for p in self.all("price").values() if p["product"] == id]
+        return {**entry, "offer": self.get("offer", id), "prices": prices}
+
+
+def is_approved(entry: dict) -> bool:
+    """Only the owner's approval counts for an entry of the registry."""
+    return entry.get("approved", {}).get("role") == "owner"
+
+
+def _content(entry: dict) -> dict:
+    return {k: v for k, v in entry.items() if k not in ("version", "approved")}

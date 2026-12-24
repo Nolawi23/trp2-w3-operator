@@ -1,0 +1,61 @@
+"""People and teams, and who asked to be left alone."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from gatehouse.core.clock import Clock, stamp
+from gatehouse.core.store import Store, as_json
+
+
+class Contacts:
+    def __init__(self, store: Store, clock: Clock):
+        self._store, self._clock = store, clock
+
+    def add_team(self, id: str, name: str, fields: dict | None = None) -> None:
+        self._add("team", id, None, name, None, fields)
+
+    def add_person(self, id: str, team: str | None, name: str, address: str | None = None) -> None:
+        self._add("person", id, team, name, address, None)
+
+    def _add(self, kind: str, id: str, team: str | None, name: str, address: str | None, fields: dict | None) -> None:
+        """Adding someone again brings their data up to date. It never touches an opt-out."""
+        self._store.run(
+            "INSERT INTO contacts (kind, id, team, name, address, fields) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (kind, id) DO UPDATE SET team = excluded.team, name = excluded.name, address = excluded.address, fields = excluded.fields",
+            kind, id, team, name, address, as_json(fields or {}),
+        )
+
+    def get(self, kind: str, id: str | None) -> dict[str, Any] | None:
+        row = self._store.one("SELECT * FROM contacts WHERE kind = ? AND id = ?", kind, id)
+        return {**dict(row), "fields": json.loads(row["fields"])} if row else None
+
+    def name(self, kind: str, id: str | None) -> str:
+        found = self.get(kind, id)
+        return found["name"] if found else str(id or "")
+
+    def leave_alone(self, *, person: str | None = None, team: str | None = None, because: str) -> None:
+        """One person or a whole team asked for silence. Nothing in this program takes that back."""
+        for kind, id in (("person", person), ("team", team)):
+            if id:
+                self._store.run(
+                    "INSERT INTO contacts (kind, id, name, left_alone_since, left_alone_because) VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET "
+                    "left_alone_since = coalesce(left_alone_since, excluded.left_alone_since), left_alone_because = coalesce(left_alone_because, excluded.left_alone_because)",
+                    kind, id, id, stamp(self._clock.now()), because,
+                )
+
+    def left_alone(self, person: str | None, team: str | None) -> str | None:
+        """Why nobody may write to this person or team, or None. The same address under another name counts too."""
+        row = self._store.one(
+            """
+            SELECT asked.kind, asked.name, asked.left_alone_since AS since FROM contacts asked
+            LEFT JOIN contacts me ON me.kind = 'person' AND me.id = :person
+            WHERE asked.left_alone_since IS NOT NULL AND (
+                (asked.kind = 'person' AND (asked.id = :person OR lower(trim(asked.address)) = lower(trim(me.address))))
+                OR (asked.kind = 'team' AND asked.id IN (:team, me.team))
+            ) ORDER BY asked.left_alone_since LIMIT 1
+            """,
+            {"person": person, "team": team},
+        )
+        return f"{'the whole team ' if row['kind'] == 'team' else ''}{row['name']} asked to be left alone on {row['since'][:10]}" if row else None
