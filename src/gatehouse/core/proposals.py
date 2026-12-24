@@ -34,7 +34,7 @@ CODE = Origin()
 
 @dataclass(frozen=True)
 class Result:
-    status: str  # done, waiting, refused, rewrite, stopped, later or unknown
+    status: str  # done, waiting, refused, rewrite, replaced, stopped, later or unknown
     key: str = ""
     rule: int | None = None
     reason: str = ""

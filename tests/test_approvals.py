@@ -302,3 +302,74 @@ async def test_an_unknown_kind_is_only_noted_after_a_yes(market):
     await market.decides(asked.approval, "yes")
     assert [d for d in market.doors if market.sent(d) and d != "approvals"] == []
     assert market.run.store.one("SELECT state FROM actions WHERE kind = 'press_release'")["state"] == "done"
+
+
+async def test_the_owner_sees_before_deciding_that_there_is_no_room(market):
+    for team in ("fennel-labs", "quayside-freight"):
+        await market.decides((await market.write(pilot(team))).approval, "yes")
+    third = await market.write(pilot("loomtide"))
+    assert (third.status, third.rule) == ("waiting", 7) and "2 of 2" in third.reason
+    assert "2 of 2" in market.sent("approvals")[-1]
+
+
+async def test_the_price_version_is_saved_with_the_approval(market):
+    await market.changes(entry="price", id="pilot", set={"cents": 95000})
+    await market.write(pilot("fennel-labs"))
+    [entry] = market.open_items()
+    assert entry["item"]["prices"] == {"pilot": 2} and entry["cents"] == 95000 and entry["team"] == "fennel-labs"
+
+
+async def unapproved_price(tmp_path):
+    files = changed_registry(tmp_path, "products/delivery-harness.yaml", lambda p: p["prices"][0].pop("approved"))
+    return await Market(tmp_path, files=files).open()
+
+
+async def test_a_draft_that_waited_only_for_a_price_goes_out_when_the_owner_sets_it(tmp_path):
+    market = await unapproved_price(tmp_path)
+    old = await market.write(mail("hanna"))
+    assert (old.status, old.rule) == ("waiting", 3)
+    await market.changes(entry="price", id="per_change", set={"cents": 36000})
+    [text] = market.sent()
+    assert "$360" in text, "the owner's change is the approval of the new price"
+    assert market.open_items() == []
+    await market.decides(old.approval, "yes")
+    assert len(market.sent()) == 1 and len(market.notes("item")) == 1
+    await market.close()
+
+
+async def test_a_mail_that_had_its_yes_waits_again_when_the_price_changes_also_without_approval_mode(tmp_path):
+    market = await unapproved_price(tmp_path)
+    market.doors["mail"].down = True
+    await market.decides((await market.write(mail("hanna"))).approval, "yes")
+    await market.changes(entry="price", id="per_change", set={"cents": 36000})
+    market.doors["mail"].down = False
+    await market.later(days=1)
+    assert market.sent() == [] and len(market.open_items()) == 1
+    await market.close()
+
+
+@pytest.mark.parametrize("who", [{"person": "marcus"}, {"team": "quayside-freight"}])
+async def test_an_opt_out_stops_what_was_already_approved(tmp_path, who):
+    files = changed_registry(tmp_path, "rules.yaml", lambda rules: rules[8]["values"].update(kinds=["mail", "reply", "call"]))
+    market = await Market(tmp_path, files=files).open()
+    await approval_mode(market)
+    event = await market.hears("marcus")
+    market.doors["mail"].down = market.doors["calendar"].down = True
+    waiting = [await market.write(p) for p in (mail("derek"), reply(event, "Of course."), call("marcus"))]
+    for one in waiting:
+        await market.decides(one.approval, "yes")
+        assert market.action(one.key)["state"] == "approved"
+    market.run.leave_alone(**who, because="in-9")
+    market.doors["mail"].down = market.doors["calendar"].down = False
+    await market.later(days=1)
+    assert [market.action(one.key)["state"] for one in waiting] == ["done" if "person" in who else "refused", "refused", "refused"]
+    assert market.sent(to="marcus") == [] and market.sent("calendar") == []
+    await market.close()
+
+
+async def test_the_stand_in_cannot_overturn_what_the_owner_decided(market):
+    await market.changes(fact="away", value=True)
+    item = (await market.write(pilot("fennel-labs"))).approval
+    await market.decides(item, "no")
+    await market.decides(item, "yes", by="biniam")
+    assert market.sent("orders") == [] and len(market.notes("item")) == 1

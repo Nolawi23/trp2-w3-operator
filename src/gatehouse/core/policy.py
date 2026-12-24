@@ -70,9 +70,12 @@ def decide(proposal: dict, facts: Facts) -> Decision:
     for check in _NEVER:
         if found := check(proposal, facts):
             return Decision("never", *found)
-    for check in (_no_room,) if facts.approved_by else (*_WAIT, _no_room):
+    no_room = _no_room(proposal, facts)  # holds even after a yes
+    for check in () if facts.approved_by else _WAIT:
         if found := check(proposal, facts):
-            return Decision("wait", *found)
+            return Decision("wait", found[0], f"{found[1]}. {no_room[1]}" if no_room else found[1])
+    if no_room:
+        return Decision("wait", *no_room)
     if facts.approved_by:
         return Decision("act_and_tell", None, f"approved by {facts.approved_by}")
     tiers = [kind_of(proposal).tier, *([facts.agent_tier] if facts.by_agent else [])]

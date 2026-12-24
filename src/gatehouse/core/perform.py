@@ -53,7 +53,7 @@ class Exit:
 
     # --- the public part ---
 
-    async def perform(self, proposal: Any, origin: Origin = CODE) -> Result:
+    async def perform(self, proposal: Any, origin: Origin) -> Result:
         """Check a proposal, save it under its key, and send it once if the rules allow it."""
         by_code = origin.agent is None
         try:
@@ -222,6 +222,8 @@ class Exit:
             return self._wait(row, proposal, aim, draft)
         self._ready(id)
         row = self._get(id)
+        if row["state"] == "saved":  # nobody has to decide on it, or not any more
+            self.approvals.void(aim.key)
         if door is None:
             self._finish(row, None)
             return self._result(self._get(id))
@@ -265,16 +267,17 @@ class Exit:
         """Step 5: one approval item with all that the owner needs, and one request to the queue."""
         office, decision = self._office, draft.decision
         on_yes, on_no = drafts.after(row["kind"])
+        not_approved = unapproved(office.live, row["kind"], draft.finished)
         item = {
             "action": drafts.describe(office, proposal, aim, draft.finished.cents), "text": draft.finished.text, "evidence": drafts.evidence(office.live, draft.finished.claims),
-            "tier": decision.tier, "rule": decision.rule, "reason": decision.reason, "on_yes": on_yes, "on_no": on_no,
-            "only_owner": bool(unapproved(office.live, row["kind"], draft.finished)),
+            "prices": draft.finished.prices, "tier": decision.tier, "rule": decision.rule, "reason": decision.reason, "on_yes": on_yes, "on_no": on_no,
+            "only_owner": bool(not_approved), "waits_for_entry": (decision.rule, decision.reason) in not_approved,
         }
         before = self.approvals.get(self.approvals.id_of(aim.key, draft.fingerprint))
         approval = self.approvals.ask(
             aim.key, draft.fingerprint, kind=row["kind"], team=aim.team, cents=draft.finished.cents, currency=drafts.currency(office, aim), item=item,
         )
-        now = self.approvals.get(approval)
+        now = self.approvals.get(approval)  # what stands there after asking
         self._set(row["id"], state="waiting", approval=approval)
         if (row["state"], row["approval"], row["reason"]) != ("waiting", approval, decision.reason):
             self._trace_row("waiting", row["id"], approval=approval)
@@ -334,7 +337,8 @@ class Exit:
                 self._set(id, state="unknown", reason="the service may have it or not, and it cannot tell")
                 self._trace_row("unknown", id)
                 if not self._is_item(row):
-                    self.item(key, f"{self._describe(row)}: it is not clear whether it went out, and the service cannot tell. We do not send it again on our own.")
+                    promises = "; ".join(promise["text"] for promise in json.loads(row["proposal"]).get("promises", ()))
+                    self.item(key, f"{self._describe(row)}: it is not clear whether it went out, and the service cannot tell. We do not send it again on our own." + (f" It would promise: {promises}." if promises else ""))
             else:
                 self._ready(id)
                 if crashed:  # that was our own fault, not the service's
@@ -345,7 +349,7 @@ class Exit:
 
     def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
         """The service did not take it, or did not answer. Nothing is dropped: it stays open, and after the last try the owner hears of it."""
-        why = str(fault) or ("no answer in time" if isinstance(fault, TimeoutError) else type(fault).__name__)
+        why = str(fault) if isinstance(fault, NotTaken) else "no answer in time" if isinstance(fault, TimeoutError) else f"{type(fault).__name__}: {fault}"
         with self._store.transaction():
             row = self._get(id)
             if row["state"] == "sending" and not asked and not isinstance(fault, NotTaken):

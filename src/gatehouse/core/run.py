@@ -8,6 +8,7 @@ import os
 import secrets
 import sqlite3
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -22,7 +23,7 @@ from gatehouse.core.locks import hold
 from gatehouse.core.memory import Memory
 from gatehouse.core.office import Office
 from gatehouse.core.perform import Exit
-from gatehouse.core.proposals import CODE, FIRST_CAMPAIGN, Origin, Result
+from gatehouse.core.proposals import FIRST_CAMPAIGN, Origin, Result
 from gatehouse.core.store import Store, as_json, hash_of, run_file
 from gatehouse.core.trace import Trace
 
@@ -38,10 +39,10 @@ class AlreadyRunning(RuntimeError):
 class Work:
     """What the agents want after an event. It is all they can do: code decides what becomes of it."""
 
+    origin: Origin  # which agent, from what. It has no default: without it an agent would count as code
     opt_outs: list[dict] = field(default_factory=list)  # {"person": id} or {"team": id}
     memory: list[dict] = field(default_factory=list)  # {"scope", "subject", "key", "value"}
     proposals: list[dict] = field(default_factory=list)
-    origin: Origin = CODE
 
 
 class Run:
@@ -98,7 +99,7 @@ class Run:
 
     # --- actions ---
 
-    async def perform(self, proposal: dict, origin: Origin = CODE) -> Result:
+    async def perform(self, proposal: dict, origin: Origin) -> Result:
         return await self._exit.perform(proposal, origin)
 
     async def work_due(self) -> None:
@@ -144,17 +145,20 @@ class Run:
             campaign=self.store.get("campaign", FIRST_CAMPAIGN), at=stamp(self.clock.now()), same_as=same["id"] if same else None,
         )
         self.trace.write("event", trigger=id, kind=kind, same_as=same["id"] if same else None)
-        problems: list[str | None] = []
+        problem = None
         if kind == "approval.decided":
-            problems = [self._exit.approvals.decide(payload, id, repeated=same is not None)]
+            problem = self._exit.approvals.decide(payload, id, repeated=same is not None)
+            self.trace.write("decision", trigger=id, approval=payload.get("approval_id"), decision=payload.get("decision"), by=payload.get("by"), reason=problem)
         elif kind == "owner.changed" and not same:
-            problems = self._owner_changed(payload, id)
+            what = str(payload.get("fact") or f"{payload.get('entry')} '{payload.get('id')}'")
+            problem = self._owner_changed(what, payload, id)
+            self.trace.write("owner change", trigger=id, what=what, reason=problem)
         elif kind == "delivery.updated" and payload.get("state") == "finished":
             self.store.run(
-                "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state = 'done' AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
+                "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state IN ('done', 'unknown') AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
                 stamp(self.clock.now()), payload.get("team"), payload.get("number"),
             )
-        for problem in filter(None, problems):
+        if problem:
             self._exit.item(id, problem)
         return True
 
@@ -169,22 +173,25 @@ class Run:
             return payload["person"], team
         return known["id"], known["team"]
 
-    def _owner_changed(self, payload: dict, event: str) -> list[str]:
-        """A change by the owner counts from now on, and is itself the approval of the new version."""
-        owner = self.live.owner["owner"]
-        what = payload.get("fact") or f"{payload.get('entry')} '{payload.get('id')}'"
-        if payload.get("by", owner["id"]) != owner["id"]:
-            return [f"'{payload['by']}' wanted to change {what}. Only the owner can, so nothing changed."]
+    def _owner_changed(self, what: str, payload: dict, event: str) -> str | None:
+        """A change by the owner counts from now on, and is itself the approval of the new version. Gives what went wrong."""
+        owner = self.live.owner["owner"]["id"]
+        if payload.get("by", owner) != owner:
+            return f"'{payload['by']}' wanted to change {what}. Only the owner can, so nothing changed."
         if fact := payload.get("fact"):
             wanted, value = _OWNER_FACTS.get(fact), payload.get("value")
             if wanted is None or not isinstance(value, wanted) or value == "":
-                return [f"The change of {what} was not saved: " + (f"'{value}' is no value for it." if wanted else "there is no such fact.")]
+                return f"The change of {what} was not saved: " + (f"'{value}' is no value for it." if wanted else "there is no such fact.")
             self.store.set(fact, value)
-            return []
-        if payload.get("entry") not in registry.KINDS or not isinstance(payload.get("set"), dict) or not isinstance(payload.get("id"), (str, int)):
-            return ["A change came that names no entry that we know, so nothing changed."]
-        faults = self.live.change(payload["entry"], payload["id"], payload["set"], event)
-        return [f"The change of {what} was not saved: {'; '.join(faults)}"] if faults else []
+            return None
+        entry, id, changes = payload.get("entry"), payload.get("id"), payload.get("set")
+        if entry not in registry.KINDS or not isinstance(changes, dict) or not isinstance(id, (str, int)):
+            return "A change came that names no entry that we know, so nothing changed."
+        if faults := self.live.change(entry, id, changes, event):
+            return f"The change of {what} was not saved: {'; '.join(faults)}"
+        if entry == "owner" and "approval_mode" in changes:  # the last word counts, whichever way it came
+            self.store.set("approval_mode", changes["approval_mode"])
+        return None
 
     async def _work_on(self, id: str) -> dict:
         """Work on a saved event, once. A repeat waits for the first and gets its answer."""
@@ -194,9 +201,15 @@ class Run:
             if row["handled_at"] is None:
                 stopped = self._exit.stopped
                 if not stopped:
-                    if row["same_as"] is None:
-                        await self._think(row)
-                    await self._exit.work_due()
+                    try:
+                        if row["same_as"] is None:
+                            await self._think(row)
+                    except Exception as fault:  # the event stays open
+                        self.trace.write("event failed", trigger=id, reason=f"{type(fault).__name__}: {fault}")
+                        self._exit.item(id, f"We could not work on the event '{id}' ({row['kind']}): {type(fault).__name__}: {fault}. It is tried again when it comes again or when the program starts.")
+                        raise
+                    finally:
+                        await self._exit.work_due()
                 answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
                 self.store.run(
                     "UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id
@@ -228,7 +241,8 @@ class Run:
         if self._exit.stopped:
             return
         for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
-            await self._work_on(row["id"])
+            with suppress(Exception):  # the owner has an item about it, and the others must go on
+                await self._work_on(row["id"])
         await self._exit.work_due()
 
     # --- other copies of this program ---

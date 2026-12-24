@@ -139,6 +139,47 @@ async def test_a_new_product_can_come_from_the_owner_during_a_run(market):
     assert market.sent() == ["A test costs $5."]
 
 
+async def test_one_event_that_fails_does_not_hold_up_the_others(tmp_path):
+    works = answering()
+
+    async def fails_once_for_hanna(event, run):
+        if event["payload"]["person"] == "hanna" and not broken_was_fixed:
+            raise RuntimeError("the model gave no answer")
+        return await works(event, run)
+
+    broken_was_fixed = []
+    market = await Market(tmp_path, think=fails_once_for_hanna).open()
+    with pytest.raises(RuntimeError):
+        await market.hears("hanna", id="e-1", mail_id="m-1")
+    [note] = market.notes("item")
+    assert "e-1" in note and "the model gave no answer" in note and market.sent(to="selam") == [note]
+    await market.close()
+
+    market = await Market(tmp_path, think=fails_once_for_hanna).open()  # fails again, but the start goes on
+    await market.hears("marcus", id="e-2", mail_id="m-2")
+    assert len(market.sent(to="marcus")) == 1 and market.notes("item") == [note]
+    broken_was_fixed.append(True)
+    await market.hears("hanna", id="e-1", mail_id="m-1")
+    assert len(market.sent(to="hanna")) == 1, "the event was still open"
+    await market.close()
+
+
+async def test_the_last_word_on_approval_mode_counts(market):
+    await market.changes(fact="approval_mode", value=True)
+    await market.changes(entry="owner", id="gatehouse", set={"approval_mode": False})
+    assert (await market.write(mail("hanna"))).status == "done"
+    await market.changes(entry="owner", id="gatehouse", set={"approval_mode": True})
+    assert (await market.write(mail("marcus"))).status == "waiting"
+
+
+async def test_nobody_can_forget_to_say_who_wrote_a_proposal(market):
+    with pytest.raises(TypeError):
+        await market.run.perform(mail("hanna"))
+    with pytest.raises(TypeError):
+        Work(proposals=[mail("hanna")])
+    assert market.sent() == []
+
+
 async def test_memory_from_an_event_is_kept_once(tmp_path):
     entry = {"scope": "prospect", "subject": "hanna", "key": "wish", "value": "Fewer open requests"}
     market = await Market(tmp_path, think=answering(pipeline("fennel-labs", "e-1"), memory=[entry])).open()

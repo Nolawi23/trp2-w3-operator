@@ -40,7 +40,11 @@ class Approvals:
         return row is not None and row["state"] == "no"
 
     def asked(self, key: str) -> bool:
-        return self._store.one("SELECT 1 FROM approvals WHERE action_key = ?", key) is not None
+        """Whether this action needs a yes in any case: the owner was asked about the action itself, or has decided on it.
+
+        An action that only waited for the approval of a price or a template may go when that approval is there.
+        """
+        return self._store.one("SELECT 1 FROM approvals WHERE action_key = ? AND (decided_at IS NOT NULL OR NOT json_extract(item, '$.waits_for_entry'))", key) is not None
 
     def discount(self, id: str, team: str | None) -> dict[str, Any] | None:
         """A discount that we may promise to this team, and to no other."""

@@ -140,3 +140,19 @@ async def test_what_does_not_leave_is_in_the_trace_with_rule_and_reason(market, 
     await market.write(proposal)
     lines = [l for l in market.trace() if l["step"] == step]
     assert lines and lines[0]["reason"] and (step == "rewrite" or lines[0]["rule"])
+
+
+async def test_every_line_of_the_trace_has_the_same_fields(market):
+    fields = {"step", "run", "trigger", "agent", "agent_version", "context", "model", "tokens", "cost_cents", "action", "tier", "rule", "reason", "versions", "virtual_time", "wall_time"}
+    item = (await market.write(pilot("fennel-labs"))).approval
+    await market.decides(item, "yes", id="d-1")
+    await market.changes(id_="own-1", entry="price", id="per_change", set={"cents": 36000})
+    await market.run.stop("test")
+    await market.run.resume("selam")
+    lines = market.trace()
+    assert all(fields <= set(line) for line in lines)
+    assert {"start", "event", "decided", "waiting", "decision", "owner change", "sending", "done", "stop", "resume"} <= {line["step"] for line in lines}
+    [decision] = [line for line in lines if line["step"] == "decision"]
+    assert (decision["trigger"], decision["approval"], decision["decision"], decision["by"], decision["reason"]) == ("d-1", item, "yes", "selam", None)
+    [change] = [line for line in lines if line["step"] == "owner change"]
+    assert change["trigger"] == "own-1" and "per_change" in change["what"]

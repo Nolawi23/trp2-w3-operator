@@ -215,6 +215,17 @@ async def test_a_reply_stops_the_sequence_for_the_whole_team(market):
     assert len(market.sent()) == 4
 
 
+async def test_a_reply_stops_a_follow_up_that_is_saved_but_not_sent(market):
+    await market.write(mail("hanna"))
+    await market.later(days=3)
+    market.doors["mail"].down = True
+    assert (await market.write(mail("hanna", 2))).status == "later"
+    await market.hears("priya")
+    market.doors["mail"].down = False
+    await market.later(days=1)
+    assert len(market.sent()) == 1 and market.action("mail:delivery-harness-1:hanna:2")["state"] == "refused"
+
+
 async def test_a_new_campaign_starts_clean_but_an_opt_out_stays(market):
     await market.write(mail("marcus"))
     await market.hears("marcus")
