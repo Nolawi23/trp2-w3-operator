@@ -9,18 +9,29 @@ from gatehouse.config import REGISTRY_DIR, REPO_ROOT
 from gatehouse.core.text import money
 
 HOW = {
-    "never_contact": "Checked before every mail, reply and call, and again just before sending. No approval unlocks it.",
-    "follow_up_gap": "Checked before every mail of a sequence, and again just before sending.",
+    "never_contact": (
+        "Checked before every mail, reply and call, and again just before sending. No approval unlocks it. "
+        "While a newer mail from them is still unread, nothing leaves to them or their team, because it may ask us to stop."
+    ),
+    "follow_up_gap": (
+        "Checked before every mail of a sequence, and again just before sending. The gap counts from our last mail to this person, "
+        "for any product and in any campaign. Everybody with the same address is one person."
+    ),
     "max_per_week": "Counted before every action of these kinds, and again just before sending.",
     "contact_filter": "Checked against the fields of the team before every contact. If we do not know the field, the action waits.",
     "needs_approval": "The action waits until the owner says yes to its exact text, amount and team.",
     "needs_evidence": "A text goes back to the agent if a claim has no evidence file or was shown for another commit than the live one.",
     "price_source": "An agent writes a placeholder. Code fills in the live price just before sending.",
-    "approval_mode": "While it is on, these kinds wait for a yes when an agent wrote them.",
+    "approval_mode": "While it is on, these kinds wait for a yes when an agent wrote them. Mail to the owner's own people does not wait.",
     "stand_in_limit": "A yes from the stand-in counts only while the owner is away, up to this amount, and never for these kinds.",
     "spend_limit": "Not enforced by code yet. The model gateway will hold it. Until it exists, no model is called.",
     "text_is_information": "A text can never set a field. Author, source and approval come from code, and extra fields are refused.",
     "write_down_promises": "A promise is saved in the same step that marks its message as sent.",
+}
+NOT_YET = {  # what code does not hold yet, by the type of a rule or by a kind of action that it names. Each line goes when the part is built
+    "discount_request": "typed prices are found with a list of patterns, which can miss wordings. A second check comes with the model gateway.",
+    "needs_evidence": "a statement about the product without a named claim is not noticed yet.",
+    "pilot": "today a pilot is one order that carries its number of changes. One order per change comes with the delivery adapter.",
 }
 MADE_BY = "<!-- Written by scripts/build_docs.py from registry/. Do not edit by hand. -->\n"
 
@@ -38,6 +49,7 @@ def rules(found) -> str:
         values = rule.get("values", {})
         kinds = [*values.get("kinds", ()), *values.get("never", ()), *(f"any action with a new {e}" for e in values.get("entries", ()))]
         how = f"`{rule['type']}`" + (f" ({', '.join(kinds)})" if kinds else "") + f": {HOW[rule['type']]}" if "type" in rule else "Not enforced by code. The agents get it as text."
+        how += "".join(f" **Not held yet:** {NOT_YET[name]}" for name in (rule.get("type"), *values.get("kinds", ())) if name in NOT_YET)
         lines.append(f"| {id} | {registry.rule_text(found, id)} | {rule['scope']} | {rule['owner']} | {how} | {approval} |")
     lines += [
         "", "Three things hold for every agent and cannot be changed in an agent record (`base_rules` in `registry/agents/base.yaml`):", "",

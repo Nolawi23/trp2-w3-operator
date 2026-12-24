@@ -164,6 +164,22 @@ def test_rule_texts_follow_their_values_and_the_owner(files):
     assert registry.rule_text(found, 12) == "If Dawit Alemu is away, Biniam Haile approves up to $2,500 and no discounts."
 
 
+def test_the_rules_say_what_code_does_not_hold_yet():
+    """A reader must not believe more than is true. Each of these sentences goes when the part is built."""
+    rows = {int(line.split("|")[1]): line for line in (REPO_ROOT / "RULES.md").read_text(encoding="utf-8").splitlines() if line[:3].strip("| ").isdigit()}
+    not_yet = {
+        4: "typed prices are found with a list of patterns, which can miss wordings. A second check comes with the model gateway.",
+        6: "a statement about the product without a named claim is not noticed yet.",
+        7: "today a pilot is one order that carries its number of changes. One order per change comes with the delivery adapter.",
+        11: "Not enforced by code yet.",
+    }
+    assert len(rows) == 12 and {id for id, line in rows.items() if "**Not held yet:**" in line or "Not enforced by code" in line} == set(not_yet)
+    for id, sentence in not_yet.items():
+        assert sentence in rows[id], id
+    for id, part in ((1, "newer mail"), (2, "any product"), (2, "any campaign"), (2, "same address"), (9, "own people")):
+        assert part in rows[id].split("|")[5], (id, part)
+
+
 def test_the_documents_match_the_registry():
     import build_docs
 
