@@ -190,6 +190,16 @@ async def test_forget_deletes_the_value_and_every_older_version(market):
     assert b"secret-number" not in files(market) and b"stays here" in files(market), "the value is gone from the files too"
 
 
+async def test_a_forgotten_value_does_not_come_back_when_its_event_is_worked_on_again(market):
+    """The event tells the same fact at the same virtual time again, so the time of the forget alone does not show what came first."""
+    memory, now = market.run.memory, market.run.clock.now().isoformat()
+    fact = {"scope": "prospect", "subject": "hanna", "key": "phone", "value": "secret-number", "source": "in-1", "source_time": now}
+    entry = memory.remember(**fact)
+    memory.forget(entry)
+    assert memory.remember(**fact) == entry and memory.remember(**{**fact, "value": "secret-number, evenings"}) == entry
+    assert values(market, "prospect", "hanna") == [] and b"secret-number" not in files(market)
+
+
 async def test_forget_works_as_a_part_of_a_larger_step(market):
     memory, store = market.run.memory, market.run.store
     entry = memory.remember("prospect", "hanna", "phone", "secret-number", source="in-1")

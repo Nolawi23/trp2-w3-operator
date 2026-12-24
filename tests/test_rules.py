@@ -131,6 +131,23 @@ async def test_a_key_holds_no_time_and_nothing_random(tmp_path):
     assert keys[0] == keys[1] and len(keys[0]) == 6
 
 
+async def test_two_ids_with_a_colon_never_give_the_same_key(market):
+    """A colon parts a key, and the ids come from the world. Two actions with one key count as one, so the second would never leave."""
+    for team, person in (("a", "x:y"), ("a:b", "y"), ("a:1", "x%3Ay")):
+        market.run.add_team(team, f"Team {team}")
+        market.run.add_person(person, team, f"Person {person}")
+    results = [await market.write(mail("x:y")), await market.write(mail("x%3Ay"))]
+    await market.changes(fact="campaign", value="1:x")
+    results.append(await market.write(mail("y")))
+    await market.hears("x:y", id="in-1", mail_id="b:c")
+    await market.hears("y", id="in-2", mail_id="c")
+    results += [await market.write(pipeline("a", "in-1")), await market.write(pipeline("a:b", "in-2"))]
+    assert {result.status for result in results} == {"done"} and len({result.key for result in results}) == 5, [result.key for result in results]
+    assert len(market.sent()) == 3 and len(market.sent("pipeline")) == 2
+    orders = [await market.write(pilot(team)) for team in ("a:1", "a")]
+    assert [order.status for order in orders] == ["waiting"] * 2 and orders[0].key != orders[1].key, "the orders of one team are not counted for the other"
+
+
 @pytest.mark.parametrize("origin", [Origin(agent="conversation"), CODE], ids=["by an agent", "by code"])
 async def test_an_unknown_kind_waits_and_goes_nowhere(market, origin):
     result = await market.run.perform({"kind": "press_release", "text": "We are on television."}, origin)
@@ -255,6 +272,15 @@ async def test_a_reply_stops_the_sequence_for_the_whole_team(market):
     first = await market.write(mail("priya"))
     assert (first.status, first.rule) == ("waiting", 2), "a first mail to a colleague is for the owner to decide"
     assert len(market.sent()) == 4
+
+
+async def test_somebody_who_wrote_to_us_never_gets_a_first_mail(market):
+    """A first mail to a colleague is for the owner to decide. The writer waits for an answer, and no yes turns that into a sequence."""
+    await market.hears("tomas", "Do you also work with Python?")
+    result = await market.write(mail("tomas"))
+    assert (result.status, result.rule) == ("refused", 2) and "Tomas Brandl replied" in result.reason
+    assert (await market.write(mail("hanna"))).status == "waiting"
+    assert [item["action_key"] for item in market.open_items()] == ["mail:delivery-harness-1:hanna:1"] and market.sent() == []
 
 
 async def test_a_reply_stops_a_follow_up_that_is_saved_but_not_sent(market):

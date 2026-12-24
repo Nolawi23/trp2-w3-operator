@@ -337,6 +337,21 @@ async def test_a_third_pilot_waits_until_one_is_finished(market):
     assert len(market.sent("approvals")) == 3, "the owner is not asked twice"
 
 
+async def test_a_pilot_that_may_have_arrived_takes_up_room(tmp_path):
+    """The service took the first order and never answered, and it cannot tell. The work on it may have started."""
+    market = await Market(tmp_path, mode="neither").open()
+    market.doors["orders"].silent = 1
+    for team in ("fennel-labs", "quayside-freight"):
+        await market.decides((await market.write(pilot(team))).approval, "yes")
+    assert [market.action(f"pilot:{team}:1")["state"] for team in ("fennel-labs", "quayside-freight")] == ["unknown", "done"]
+    await market.decides((await market.write(pilot("loomtide"))).approval, "yes")
+    third = market.action("pilot:loomtide:1")
+    assert third["state"] == "waiting" and "2 of 2" in third["reason"] and len(market.sent("orders")) == 2
+    await market.event("delivery.updated", {"team": "fennel-labs", "number": 1, "state": "finished"})
+    assert len(market.sent("orders")) == 3, "it had arrived, and now it is finished"
+    await market.close()
+
+
 async def test_a_decision_may_name_the_id_of_the_queue(market):
     await market.write(pilot("fennel-labs"))
     [request] = market.doors["approvals"].taken()

@@ -8,8 +8,11 @@ import time
 
 import pytest
 
+from fake_simhours import DOOR_TOKEN
 from gatehouse.config import CORE, REPO_ROOT, STATE_DIR, TRACES_DIR
 from gatehouse.core.proposals import Origin
+from gatehouse.doors.base import NotTaken
+from gatehouse.transport import redaction
 from market import Market, ask, call, mail, pilot, pipeline, reply
 
 
@@ -73,6 +76,22 @@ async def test_what_arrives_after_a_stop_is_saved_and_an_opt_out_counts_after_th
     await market.run.resume("selam")
     assert market.run.think.seen == ["e-1"] and market.sent(to="derek") == []
     assert (await market.write(mail("derek"))).rule == 1
+    await market.close()
+
+
+async def test_ignored_stays_the_answer_after_the_resume(tmp_path):
+    """Whoever sends an event again gets the first answer again, also when we have worked on the event since then."""
+    from test_events import answering
+
+    market = await Market(tmp_path, think=answering()).open()
+    event = {"event_id": "e-1", "kind": "mail.received", "virtual_now": "2026-12-28T10:00:00Z", "payload": {"mail_id": "m-1", "person": "hanna", "text": "Hello"}}
+    await market.run.stop("test")
+    first = await market.run.handle_event(event)
+    assert first == {"event_id": "e-1", "status": "ignored"}
+    await market.run.resume("selam")
+    assert market.run.think.seen == ["e-1"] and len(market.sent()) == 1, "the resume works on it"
+    assert await market.run.handle_event(event) == first
+    assert market.run.think.seen == ["e-1"] and len(market.sent()) == 1
     await market.close()
 
 
@@ -153,6 +172,21 @@ async def test_what_does_not_leave_is_in_the_trace_with_rule_and_reason(market, 
     await market.write(proposal)
     lines = [l for l in market.trace() if l["step"] == step]
     assert lines and lines[0]["reason"] and (step == "rewrite" or lines[0]["rule"])
+
+
+async def test_a_door_token_never_reaches_a_trace(market, monkeypatch):
+    """A service may repeat our token in its fault. The relay remembers every token that comes in, and here one comes in."""
+    monkeypatch.setattr(redaction, "_known_secrets", set())
+    redaction.remember_secrets_in({"door": {"token": DOOR_TOKEN}})
+
+    async def refuses(message):
+        raise NotTaken(f"401: the token {DOOR_TOKEN} is not valid here")
+
+    market.doors["mail"].send = refuses
+    assert (await market.write(mail("hanna"))).status == "later"
+    [line] = [line for line in market.trace() if line["step"] == "later"]
+    assert line["fault"] == "401: the token [REDACTED] is not valid here"
+    assert DOOR_TOKEN not in (market.folder / "traces" / "week-1.jsonl").read_text(encoding="utf-8")
 
 
 def test_raw_traces_stay_out_of_the_repository():
