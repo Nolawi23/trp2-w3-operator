@@ -29,6 +29,18 @@ class RelayTiming:
 
 RELAY = RelayTiming()
 
+
+@dataclass(frozen=True)
+class CoreTiming:
+    """Technical limits of the one exit. Limits of the owner are in the registry, never here."""
+
+    door_gives_up_s: float = 8  # one door call, with the look-up before it
+    stop_waits_s: float = 10  # longer than a door call, shorter than the 15 s that Sim Hours gives `stop`
+    retry_after_min: tuple[float, ...] = (15, 60, 240, 720)  # virtual minutes after a failed call; then the owner gets an item
+
+
+CORE = CoreTiming()
+
 MAX_REPLY_BYTES = 65_536  # 64 KiB, relay limit
 MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0
 
