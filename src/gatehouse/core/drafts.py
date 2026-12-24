@@ -96,10 +96,11 @@ def evidence(live, claims: list[str]) -> list[dict]:
 
 
 def request(live, id: str, item: dict) -> str:
-    """What the owner reads in the approval queue."""
+    """What the owner reads in the approval queue. The text that waits is quoted, so that nothing in it can pass for a line of ours."""
     why = f"Rule {item['rule']}: {rule_text(live, item['rule'])} ({item['reason']})" if item["rule"] else item["reason"]
     files = [f"Evidence for {e['claim']}: {', '.join(e['files'])} at commit {e['commit'][:7]}" for e in item["evidence"]]
-    return "\n".join([f"Please decide: {item['action']}", f"Why it waits: {why}", "", item["text"], "", *files, f"On yes: {item['on_yes']}", f"On no: {item['on_no']}", f"Request: {id}"])
+    quoted = [f"> {line}" for line in item["text"].splitlines()]
+    return "\n".join([f"Please decide: {item['action']}", f"Why it waits: {why}", "", *quoted, "", *files, f"On yes: {item['on_yes']}", f"On no: {item['on_no']}", f"Request: {id}"])
 
 
 def for_the_service(office: Office, proposal: dict, aim: Aim, cents: int, item: dict | None) -> dict[str, Any]:

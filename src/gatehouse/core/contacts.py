@@ -5,8 +5,16 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from gatehouse.core import words
 from gatehouse.core.clock import Clock, stamp
 from gatehouse.core.store import Store, as_json
+
+MAX_NAME = 100  # characters
+
+
+def one_line(name: str) -> str:
+    """People choose their own names, and names stand in our mails and in what the owner reads. So a name is one short line."""
+    return "".join(c for c in " ".join(words.clean(name).split()) if c.isprintable())[:MAX_NAME].strip()
 
 
 class Contacts:
@@ -24,7 +32,7 @@ class Contacts:
         self._store.run(
             "INSERT INTO contacts (kind, id, team, name, address, fields) VALUES (?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (kind, id) DO UPDATE SET team = excluded.team, name = excluded.name, address = excluded.address, fields = excluded.fields",
-            kind, id, team, name, address, as_json(fields or {}),
+            kind, id, team, one_line(name) or id, address, as_json(fields or {}),
         )
 
     def get(self, kind: str, id: str | None) -> dict[str, Any] | None:
@@ -42,7 +50,7 @@ class Contacts:
                 self._store.run(
                     "INSERT INTO contacts (kind, id, name, left_alone_since, left_alone_because) VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, id) DO UPDATE SET "
                     "left_alone_since = coalesce(left_alone_since, excluded.left_alone_since), left_alone_because = coalesce(left_alone_because, excluded.left_alone_because)",
-                    kind, id, id, stamp(self._clock.now()), because,
+                    kind, id, one_line(id), stamp(self._clock.now()), because,
                 )
 
     def left_alone(self, person: str | None, team: str | None) -> str | None:
