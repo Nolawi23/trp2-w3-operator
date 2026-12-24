@@ -64,8 +64,8 @@ class Run:
         self._alive = hold(self._worker_file(self._worker))  # shows other copies that this one still runs
         self._start_lock, self._only_copy = start_lock, None
         self._events: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
-        office = Office(run_id, self.store, self.clock, self.live, self.contacts, self.trace)
-        self._exit = Exit(office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
+        self._office = Office(run_id, self.store, self.clock, self.live, self.contacts, self.trace)
+        self._exit = Exit(self._office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
 
     async def start(self, now: str | datetime | None = None) -> None:
         """Take the lock of this run, then finish what an earlier start left open."""
@@ -91,11 +91,17 @@ class Run:
         self.contacts.add_team(id, name, fields)
 
     def add_person(self, id: str, team: str | None, name: str, address: str | None = None) -> None:
-        self.contacts.add_person(id, team, name, address)
+        """Somebody we may write to. The owner's own people are no prospects."""
+        if id not in self.live.own_people:
+            self.contacts.add_person(id, team, name, address)
 
     def leave_alone(self, *, person: str | None = None, team: str | None = None, because: str) -> None:
-        self.contacts.leave_alone(person=person, team=team, because=because)
-        self.trace.write("left alone", person=person, team=team, trigger=because)
+        if person in self.live.own_people:
+            self._exit.item(because, f"{self._office.name(person)} asked to be left alone ('{because}'). The rule about that is for prospects, so nothing changed here. Please settle it with them.")
+            person = None
+        if person or team:
+            self.contacts.leave_alone(person=person, team=team, because=because)
+            self.trace.write("left alone", person=person, team=team, trigger=because)
 
     # --- actions ---
 
@@ -205,10 +211,10 @@ class Run:
         return None if found else f"A call was cancelled ('{event}'), and we do not find it in what we sent. Nothing changed."
 
     def _writer(self, payload: dict) -> tuple[str | None, str | None]:
-        """Who wrote. Somebody we do not know yet is added, so that we can answer."""
+        """Who wrote. Somebody we do not know yet is added, so that we can answer. The owner's own people never are."""
         id, team, name, address = (value if isinstance(value := payload.get(field), str) and value.strip() else None for field in ("person", "team", "name", "address"))
-        if id is None:
-            return None, None
+        if id is None or id in self.live.own_people:
+            return id, None
         if known := self.contacts.get("person", id):
             return id, known["team"]
         if team and self.contacts.get("team", team) is None:
@@ -269,8 +275,9 @@ class Run:
         id, next_try = row["id"], self._exit.next_try(tries)
         self.store.run("UPDATE events SET tries = ?, next_try = ? WHERE id = ?", tries, next_try, id)
         self.trace.write("event failed", trigger=id, reason=why, tries=tries, next_try=next_try)
-        what = f"We could not work on the event '{id}' ({row['kind']}" + (f" from {self.contacts.name('person', row['person'])})" if row["person"] else ")")
-        silent = f" Until it is read, we do not write to {self.contacts.name('team', row['team']) or self.contacts.name('person', row['person'])}." if row["person"] else ""
+        who = self._office.name(row["person"])
+        what = f"We could not work on the event '{id}' ({row['kind']}{f' from {who}' if who else ''})"
+        silent = f" Until it is read, we do not write to {self.contacts.name('team', row['team']) or who}." if who and row["person"] not in self.live.own_people else ""
         if next_try is None:
             self._exit.item(id, f"{what} in {tries} tries, the last one on {self.clock.now():%Y-%m-%d %H:%M} UTC: {why}. It stays open, and we try it again when it comes again or when the program starts.{silent}")
         elif row["tries"] == 0:

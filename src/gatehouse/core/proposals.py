@@ -145,8 +145,11 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             event = store.one("SELECT * FROM events WHERE id = ? AND kind = 'mail.received' AND person IS NOT NULL", proposal["event"])
             if event is None:
                 raise Unfit(f"there is no mail from a person with the event id '{proposal['event']}'")
+            key = f"reply:{_part(_told_by(event))}"
+            if event["person"] in live.own_people:
+                return Aim(key, event["person"], event["person"])
             person = _known(contacts, "person", event["person"])
-            return Aim(f"reply:{_part(_told_by(event))}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
+            return Aim(key, person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
         case "call":
             person = _known(contacts, "person", proposal["person"])
             return Aim(f"call:{_part(person['team'] or person['id'])}:{slot_time(proposal['slot']):%Y-%m-%dT%H:%MZ}", person["id"], person["id"], person["team"])
@@ -166,10 +169,9 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 raise Unfit(f"there is no event or action '{proposal['follows']}' that this record could follow")
             return Aim(f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}", team, team=team)
         case "ask":
-            owner = live.owner
-            if proposal["person"] not in {p["id"] for p in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if p}:
+            if proposal["person"] not in live.own_people:
                 raise Unfit(f"'{proposal['person']}' is not the owner or one of the owner's own people")
-            return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"])
+            return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"], proposal["person"])
         case "approval_request":
             approval = store.one("SELECT action_key, fingerprint, team FROM approvals WHERE id = ?", proposal["approval"])
             return Aim(f"approval:{approval['action_key']}:{approval['fingerprint'][:16]}", live.owner["owner"]["id"], team=approval["team"])
@@ -178,6 +180,11 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 if what in proposal:
                     _known(contacts, what, proposal[what])
             return Aim(f"{_part(kind)}:{hash_of(proposal)[:16]}", "", proposal.get("person"), proposal.get("team"))
+
+
+def for_the_rules(proposal: dict, aim: Aim, live) -> dict:
+    """A reply to the owner or to one of the owner's own people stays in the house. The rules treat it like a question to them."""
+    return {**proposal, "kind": "ask"} if proposal["kind"] == "reply" and aim.person in live.own_people else proposal
 
 
 def slot_time(slot: str):

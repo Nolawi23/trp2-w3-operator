@@ -19,3 +19,7 @@ class Office:
     live: Live
     contacts: Contacts
     trace: Trace
+
+    def name(self, person: str | None) -> str:
+        """The full name of a prospect or of one of the owner's own people."""
+        return self.live.own_people.get(person) or self.contacts.name("person", person)

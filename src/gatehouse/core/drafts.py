@@ -19,7 +19,7 @@ def currency(office: Office, aim: Aim) -> str:
 def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved: Callable[[str], dict | None]) -> Finished:
     """The text as it would leave now. `problems` says why it has to go back to the agent."""
     live, contacts, kind = office.live, office.contacts, proposal["kind"]
-    person, team = ({"name": contacts.name(what, id)} for what, id in (("person", aim.person), ("team", aim.team)))
+    person, team = {"name": office.name(aim.person)}, {"name": contacts.name("team", aim.team)}
     values = {"person": person, "team": team, "claims": proposal.get("claims", ()), "approved": approved}
     match kind:
         case "ask" | "approval_request" if by_code:
@@ -51,7 +51,7 @@ def _lines(values: dict[str, Any]) -> str:
 
 def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
     """The action in a few plain words."""
-    person, team = office.contacts.name("person", aim.person), office.contacts.name("team", aim.team)
+    person, team = office.name(aim.person), office.contacts.name("team", aim.team)
     who, amount = f"{person} ({team})" if person and team else person or team, money(cents, currency(office, aim))
     match proposal["kind"]:
         case "mail":
@@ -67,7 +67,7 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
         case "pipeline":
             return f"Pipeline record of {team}"
         case "ask":
-            return f"Question to {aim.recipient}"
+            return f"Question to {who}"
         case "approval_request":
             return f"Request {proposal['approval']} to the owner"
         case kind:

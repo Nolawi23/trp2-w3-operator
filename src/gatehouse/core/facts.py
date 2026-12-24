@@ -126,7 +126,7 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         mail_before=mail_before,
         last_mail=parse(last_mail) if last_mail else None,
         open_mails=tuple(row["key"] for row in open_mails),
-        writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes),
+        writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes if row["person"] not in live.own_people),
         call_at=slot_time(proposal["slot"]) if kind == "call" else None,
         call_lasts=timedelta(minutes=live.owner["call_minutes"]),
         calls=tuple(sorted(calls, key=lambda call: call.at)),

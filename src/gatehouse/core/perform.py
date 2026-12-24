@@ -25,7 +25,7 @@ from gatehouse.core.clock import parse, stamp
 from gatehouse.core.facts import gather, unapproved, unread_mail, versions
 from gatehouse.core.office import Office
 from gatehouse.core.policy import Decision, decide
-from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, kind_of
+from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, for_the_rules, kind_of
 from gatehouse.core.store import as_json, hash_of
 from gatehouse.core.text import Finished
 from gatehouse.doors.base import Door, Message, NotTaken
@@ -148,14 +148,14 @@ class Exit:
 
     def _check(self, proposal: dict, origin: Origin, aim: Aim) -> Draft:
         """Facts, decision and text, all as they are at this moment."""
-        office, kind = self._office, proposal["kind"]
+        office, proposal = self._office, for_the_rules(proposal, aim, self._office.live)
         finished = drafts.finish(office, proposal, aim, by_code=origin.agent is None, approved=lambda id: self.approvals.discount(id, aim.team))
         fingerprint = hash_of({"text": finished.text, "cents": finished.cents, "team": aim.team, "prices": finished.prices})
         facts = gather(
             office, proposal, origin, aim, finished, approved_by=self.approvals.yes_by(aim.key, fingerprint),
             said_no=self.approvals.said_no(aim.key, fingerprint), asked=self.approvals.asked(aim.key),
         )
-        return Draft(finished, decide(proposal, facts), fingerprint, versions(office.live, kind, finished, origin.agent))
+        return Draft(finished, decide(proposal, facts), fingerprint, versions(office.live, proposal["kind"], finished, origin.agent))
 
     def _insert(self, state: str, proposal: dict, origin: Origin, aim: Aim, draft: Draft) -> int:
         return self._store.add("actions", state=state, kind=proposal["kind"], proposal=as_json(proposal), origin=as_json(asdict(origin)), **asdict(aim), **self._columns(draft), saved_at=self._now())
@@ -240,7 +240,7 @@ class Exit:
             return self._result(self._get(id))
         if not self.is_due(row):
             return self._result(row)
-        if kind_of(proposal).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
+        if kind_of(for_the_rules(proposal, aim, self._office.live)).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
             return self._hold(row, mail, reason_before)
         texts = self._to_look_up(row, door)
         if missing := [text for text in texts if text not in known]:

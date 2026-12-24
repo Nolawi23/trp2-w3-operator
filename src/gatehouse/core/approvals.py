@@ -78,8 +78,7 @@ class Approvals:
         return "owner" if person == owner["owner"]["id"] else "stand_in" if person and person == owner.get("stand_in", {}).get("id") else None
 
     def _name(self, person: Any) -> str:
-        owner = self._office.live.owner
-        return {p["id"]: p["name"] for p in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if p}.get(person, str(person or "somebody"))
+        return self._office.live.own_people.get(person, str(person or "somebody"))
 
     # --- asking ---
 
