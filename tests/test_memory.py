@@ -56,6 +56,17 @@ async def test_forget_deletes_the_value_and_every_older_version(market):
     assert b"secret-number" not in raw and b"stays here" in raw, "the value is gone from the files too"
 
 
+async def test_forget_works_as_a_part_of_a_larger_step(market):
+    memory, store = market.run.memory, market.run.store
+    entry = memory.remember("prospect", "hanna", "phone", "secret-number", source="in-1")
+    with store.transaction():
+        memory.forget(entry)
+        memory.remember("prospect", "hanna", "wish", "stays here", source="in-2")
+    assert values(market, "prospect", "hanna") == ["stays here"]
+    raw = b"".join(p.read_bytes() for p in store.path.parent.iterdir())
+    assert b"secret-number" not in raw and b"stays here" in raw, "the value is gone from the files when the step is over"
+
+
 async def test_forgetting_an_old_version_leaves_the_current_one(market):
     memory = market.run.memory
     first = memory.remember("prospect", "hanna", "phone", "one", source="in-1")

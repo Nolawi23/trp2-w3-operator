@@ -81,6 +81,7 @@ class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
+        self._log_to_empty = False
         self.db = sqlite3.connect(path, timeout=10, isolation_level=None)
         self.db.row_factory = sqlite3.Row
         for setting in ("journal_mode = WAL", "synchronous = FULL", "secure_delete = ON"):
@@ -102,6 +103,8 @@ class Store:
                 self.db.execute(statement)
             raise
         self.db.execute(end)
+        if self._log_to_empty and not self.db.in_transaction:
+            self.empty_log()
 
     def one(self, sql: str, *values: Any) -> sqlite3.Row | None:
         return self.db.execute(sql, _plain(values)).fetchone()
@@ -127,8 +130,13 @@ class Store:
         self.run("INSERT INTO control (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, as_json(value))
 
     def empty_log(self) -> None:
-        """Bring the write-ahead log into the main file and cut it, so that a deleted value is in neither."""
-        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        """Bring the write-ahead log into the main file and cut it, so that a deleted value is in neither.
+
+        SQLite cannot do that inside a transaction. As a part of a larger step it is done when that step is over.
+        """
+        self._log_to_empty = self.db.in_transaction
+        if not self._log_to_empty:
+            self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def close(self) -> None:
         self.db.close()
