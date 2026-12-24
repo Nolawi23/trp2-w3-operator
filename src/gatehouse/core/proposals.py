@@ -138,8 +138,9 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             if template["step"] != proposal["step"]:
                 raise Unfit(f"template '{template['id']}' is for step {template['step']}")
             campaign = store.get("campaign", FIRST_CAMPAIGN)
-            key = f"mail:{_part(template['product'])}-{_part(campaign)}:{_part(person['id'])}:{proposal['step']}"
-            return Aim(key, person["id"], person["id"], person["team"], campaign, template["product"])
+            keys = [f"mail:{_part(template['product'])}-{_part(campaign)}:{_part(id)}:{proposal['step']}" for id in contacts.same_person(person["id"])]
+            used = (key for key in keys if store.one("SELECT 1 FROM actions WHERE key = ? AND state NOT IN ('refused', 'replaced')", key))
+            return Aim(next(used, keys[0]), person["id"], person["id"], person["team"], campaign, template["product"])
         case "reply":
             event = store.one("SELECT * FROM events WHERE id = ? AND kind = 'mail.received' AND person IS NOT NULL", proposal["event"])
             if event is None:

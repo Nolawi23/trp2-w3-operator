@@ -48,6 +48,14 @@ class Contacts:
         found = self.get(kind, id)
         return found["name"] if found else str(id or "")
 
+    def same_person(self, id: str | None) -> list[str]:
+        """Everybody with the same address is one person. All their ids, the one that we knew first at the front."""
+        rows = self._store.every(
+            "SELECT one.id FROM contacts one JOIN contacts me ON me.kind = 'person' AND me.id = ? "
+            f"WHERE one.kind = 'person' AND (one.id = me.id OR {same_address('one', 'me')}) ORDER BY one.rowid", id,
+        )
+        return [row["id"] for row in rows]
+
     def leave_alone(self, *, person: str | None = None, team: str | None = None, because: str) -> None:
         """One person or a whole team asked for silence. Nothing in this program takes that back."""
         for kind, id in (("person", person), ("team", team)):

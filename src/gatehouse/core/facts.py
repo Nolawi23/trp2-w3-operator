@@ -68,21 +68,34 @@ def unread_mail(office: Office, proposal: dict, origin: Origin, aim: Aim) -> sql
 def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: Finished, *, approved_by: str | None, said_no: bool, asked: bool) -> Facts:
     store, live, contacts, kind, moment = office.store, office.live, office.contacts, proposal["kind"], office.clock.now()
     agent = live.get("agent", origin.agent) if origin.agent else None
+    ids = contacts.same_person(aim.person)
+
+    def who(id: str | None) -> str | None:
+        """Everybody with the same address is the person that this action is for."""
+        return aim.person if id in ids else id
+
     before, open_mails, orders_at_once, over = None, [], None, None
     if kind == "mail":
+        mails = f"SELECT key, done_at FROM actions WHERE kind = 'mail' AND person IN ({', '.join('?' * len(ids))})"
         before = store.one(
-            "SELECT done_at FROM actions WHERE kind = 'mail' AND state = 'done' AND product = ? AND campaign = ? AND person = ? AND json_extract(proposal, '$.step') = ?",
-            aim.product, aim.campaign, aim.person, proposal["step"] - 1,
+            f"{mails} AND state = 'done' AND product = ? AND campaign = ? AND json_extract(proposal, '$.step') = ? ORDER BY done_at DESC LIMIT 1",
+            *ids, aim.product, aim.campaign, proposal["step"] - 1,
         )
-        open_mails = store.every(f"SELECT key FROM actions WHERE kind = 'mail' AND person = ? AND key != ? AND state IN {_NOT_FINISHED}", aim.person, aim.key)
+        open_mails = store.every(f"{mails} AND key != ? AND state IN {_NOT_FINISHED}", *ids, aim.key)
     elif kind == "pilot":
         orders_at_once = live.get("product", aim.product)["capacity"]["at_once"]
     elif kind == "approval_request":
         state = store.one("SELECT state FROM approvals WHERE id = ?", proposal["approval"])["state"]
         over = None if state == "open" else "this request was answered or replaced before it left"
     replied = store.every(
-        "SELECT DISTINCT person FROM events WHERE kind = 'mail.received' AND campaign = ? AND (person = ? OR team = ?) ORDER BY n",
-        aim.campaign or store.get("campaign", FIRST_CAMPAIGN), aim.person, aim.team,
+        f"""
+        SELECT DISTINCT mail.person FROM events mail
+        LEFT JOIN contacts writer ON writer.kind = 'person' AND writer.id = mail.person
+        LEFT JOIN contacts one ON one.kind = 'person' AND (one.id = :person OR one.team = :team)
+        WHERE mail.kind = 'mail.received' AND mail.campaign = :campaign AND (mail.person IN (:person, one.id) OR mail.team = :team OR {same_address('writer', 'one')})
+        ORDER BY mail.n
+        """,
+        {"campaign": aim.campaign or store.get("campaign", FIRST_CAMPAIGN), "person": aim.person, "team": aim.team},
     )
     writes = store.every(
         f"SELECT kind, person, team, coalesce(done_at, ?) AS at FROM actions WHERE state IN {_GONE_OUT} AND key != ? AND coalesce(done_at, ?) > ?",
@@ -101,10 +114,10 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         agent_tier=agent["tools"].get(kind) if agent else None,
         approval_mode=store.get("approval_mode", live.owner["approval_mode"]),
         left_alone=contacts.left_alone(aim.person, aim.team),
-        replied={row["person"]: contacts.name("person", row["person"]) for row in replied},
+        replied={who(row["person"]): contacts.name("person", row["person"]) for row in replied},
         mail_before=parse(before["done_at"]) if before else None,
         open_mails=tuple(row["key"] for row in open_mails),
-        writes=tuple(Write(row["kind"], row["person"], row["team"], parse(row["at"])) for row in writes),
+        writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes),
         call_at=slot_time(proposal["slot"]) if kind == "call" else None,
         unapproved=unapproved(live, kind, finished),
         approved_by=approved_by,

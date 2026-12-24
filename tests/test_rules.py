@@ -283,6 +283,81 @@ async def test_another_gap_in_the_registry_changes_what_is_refused(tmp_path):
     await market.close()
 
 
+# --- one address is one person --------------------------------------------------------------------
+
+
+@pytest.fixture
+def twice(market):
+    """Ines stands in our contacts twice: at Quayside Freight and, with the same address in another spelling, at Loomtide."""
+    market.run.add_person("ines2", "loomtide", "Ines C.", " INES@quayside-freight.example")
+    return market
+
+
+@pytest.mark.parametrize("first, second", [("ines", "ines2"), ("ines2", "ines")])
+async def test_one_address_gets_one_mail_per_step(twice, first, second):
+    one, other = await twice.write(mail(first)), await twice.write(mail(second))
+    assert (one.status, one.key) == (other.status, other.key) == ("done", "mail:delivery-harness-1:ines:1"), "the key holds the id that we knew first"
+    early = await twice.write(mail(second, 2))
+    assert (early.status, early.rule) == ("refused", 2) and "2026-12-31" in early.reason
+    await twice.later(days=3)
+    assert {(await twice.write(mail(person, 2))).key for person in (second, first)} == {"mail:delivery-harness-1:ines:2"}
+    assert len(twice.sent()) == 2 and len(twice.sent(to=first)) == 1 and len(twice.sent(to=second)) == 1
+
+
+async def test_a_mail_to_the_same_address_that_is_still_open_counts(twice):
+    twice.doors["mail"].down = True
+    await twice.write(mail("ines"))
+    newer = await twice.write(mail("ines2", slots={"topic": "A better topic", "observation": "You told us more."}))
+    assert newer.key == "mail:delivery-harness-1:ines:1"
+    await twice.changes(fact="campaign", value="2")
+    next_one = await twice.write(mail("ines"))
+    assert (next_one.status, next_one.rule) == ("refused", 2) and "still open" in next_one.reason
+    twice.doors["mail"].down = False
+    await twice.later(hours=1)
+    [text] = twice.sent()
+    assert text.startswith("A better topic")
+
+
+async def test_an_address_that_we_learn_later_gets_no_second_mail(market):
+    """The id that we knew first had no address yet when the mail went to the other one."""
+    market.run.add_person("noor", None, "Noor")
+    market.run.add_person("n-haddad", None, "Noor Haddad", "noor@home.example")
+    assert (await market.write(mail("n-haddad"))).key == "mail:delivery-harness-1:n-haddad:1"
+    market.run.add_person("noor", None, "Noor", "noor@home.example")
+    again = await market.write(mail("noor"))
+    assert (again.status, again.key) == ("done", "mail:delivery-harness-1:n-haddad:1") and len(market.sent()) == 1
+    assert (await market.write(mail("noor", 2))).rule == 2, "the gap counts as well"
+
+
+async def test_a_reply_counts_for_every_id_of_the_same_address(twice):
+    await twice.write(mail("ines"))
+    await twice.write(mail("marcus"))
+    await twice.later(days=3)
+    await twice.hears("ines2", "Not now, thank you.")
+    stopped, paused = await twice.write(mail("ines", 2)), await twice.write(mail("marcus", 2))
+    assert (stopped.status, stopped.rule) == (paused.status, paused.rule) == ("refused", 2)
+    assert "so the sequence has stopped" in stopped.reason and "paused for the whole team" in paused.reason, "she is in both teams"
+    assert (await twice.write(mail("hanna"))).status == "done"
+
+
+async def test_weekly_limits_count_one_address_once(tmp_path):
+    files = changed_registry(tmp_path, "rules.yaml", lambda rules: rules.append(new_rule(13, "max_per_week", count=1, per="person", kinds=["reply"])))
+    market = await Market(tmp_path, files=files).open()
+    market.run.add_person("ines2", "loomtide", "Ines C.", "ines@quayside-freight.example")
+    assert (await market.write(reply(await market.hears("ines")))).status == "done"
+    second = await market.write(reply(await market.hears("ines2")))
+    assert (second.status, second.rule) == ("refused", 13)
+    assert (await market.write(reply(await market.hears("marcus")))).status == "done"
+    await market.close()
+
+
+async def test_people_without_an_address_are_not_the_same_person(market):
+    for person, address in (("ana", None), ("ben", None), ("cleo", ""), ("dan", " ")):
+        market.run.add_person(person, None, person.title(), address)
+        assert (await market.write(mail(person))).key == f"mail:delivery-harness-1:{person}:1"
+    assert len(market.sent()) == 4
+
+
 # --- other rule types, as entries only ------------------------------------------------------------
 
 
