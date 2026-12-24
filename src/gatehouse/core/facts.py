@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import timedelta
 
 from gatehouse.core.clock import parse, stamp
+from gatehouse.core.contacts import same_address
 from gatehouse.core.office import Office
 from gatehouse.core.policy import Facts, Write
 from gatehouse.core.proposals import FIRST_CAMPAIGN, Aim, Origin, kind_of, slot_time
@@ -42,6 +44,25 @@ def versions(live, kind: str, finished: Finished, agent: str | None) -> dict[str
     """Which version of each entry this decision used."""
     used = [("rule", rule["id"]) for rule in rules_in_play(live, kind, finished)] + list(dict.fromkeys(finished.uses)) + ([("agent", agent)] if agent else [])
     return {f"{entry} {id}": live.get(entry, id)["version"] for entry, id in used}
+
+
+def unread_mail(office: Office, proposal: dict, origin: Origin, aim: Aim) -> sqlite3.Row | None:
+    """A mail from this person, this address or this team that nobody has read yet. It may ask us to stop.
+
+    The mail that an action answers or comes from does not count, and neither does a repeat of it: there is nothing new in it.
+    """
+    return office.store.one(
+        f"""
+        SELECT mail.id, mail.person FROM events mail
+        LEFT JOIN contacts writer ON writer.kind = 'person' AND writer.id = mail.person
+        LEFT JOIN contacts me ON me.kind = 'person' AND me.id = :person
+        WHERE mail.kind = 'mail.received' AND mail.handled_at IS NULL
+            AND (mail.person = :person OR :team IN (mail.team, writer.team) OR {same_address('writer', 'me')})
+            AND NOT EXISTS (SELECT 1 FROM events own WHERE own.id IN (:event, :trigger) AND coalesce(own.same_as, own.id) = coalesce(mail.same_as, mail.id))
+        ORDER BY mail.n LIMIT 1
+        """,
+        {"person": aim.person, "team": aim.team, "event": proposal.get("event"), "trigger": origin.trigger},
+    )
 
 
 def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: Finished, *, approved_by: str | None, said_no: bool, asked: bool) -> Facts:

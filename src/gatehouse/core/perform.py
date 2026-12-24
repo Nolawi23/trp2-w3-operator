@@ -22,7 +22,7 @@ from gatehouse.config import CoreTiming
 from gatehouse.core import drafts
 from gatehouse.core.approvals import Approvals
 from gatehouse.core.clock import parse, stamp
-from gatehouse.core.facts import gather, unapproved, versions
+from gatehouse.core.facts import gather, unapproved, unread_mail, versions
 from gatehouse.core.office import Office
 from gatehouse.core.policy import Decision, decide
 from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, kind_of
@@ -211,6 +211,7 @@ class Exit:
         row = self._get(id)
         if row["state"] not in _CAN_GO:
             return self._result(row)
+        reason_before = row["reason"]
         if self.stopped:
             return Result("stopped", row["key"], reason="the kill switch is on")
         proposal, aim = json.loads(row["proposal"]), Aim(*(row[name] for name in Aim.__dataclass_fields__))
@@ -229,6 +230,8 @@ class Exit:
             return self._result(self._get(id))
         if not self._is_due(row):
             return self._result(row)
+        if kind_of(proposal).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
+            return self._hold(row, mail, reason_before)
         texts = self._to_look_up(row, door)
         if missing := [text for text in texts if text not in known]:
             return missing
@@ -249,6 +252,14 @@ class Exit:
         )
         self._trace_row("sending", id)
         return self._message(row)
+
+    def _hold(self, row: sqlite3.Row, mail: sqlite3.Row, reason_before: str | None) -> Result:
+        """Somebody there wrote after us, and nobody has read it yet. The action keeps its state and goes on when the mail is read."""
+        reason = f"waits until the mail '{mail['id']}' from {self._office.contacts.name('person', mail['person'])} is read, because it may ask us to stop"
+        self._set(row["id"], reason=reason)
+        if reason != reason_before:  # one line when the hold starts, not one for every try
+            self._trace_row("held", row["id"])
+        return Result("later", row["key"], reason=reason)
 
     def _refuse(self, id: int, draft: Draft) -> Result:
         """It was saved before, and now it may not leave any more."""

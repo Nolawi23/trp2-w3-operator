@@ -12,6 +12,11 @@ from gatehouse.core.store import Store, as_json
 MAX_NAME = 100  # characters
 
 
+def same_address(one: str, other: str) -> str:
+    """SQL: two rows of `contacts` have the same address. An empty address is like none."""
+    return f"nullif(lower(trim({one}.address)), '') = lower(trim({other}.address))"
+
+
 def one_line(name: str) -> str:
     """People choose their own names, and names stand in our mails and in what the owner reads. So a name is one short line."""
     return "".join(c for c in " ".join(words.clean(name).split()) if c.isprintable())[:MAX_NAME].strip()
@@ -56,11 +61,11 @@ class Contacts:
     def left_alone(self, person: str | None, team: str | None) -> str | None:
         """Why nobody may write to this person or team, or None. The same address under another name counts too."""
         row = self._store.one(
-            """
+            f"""
             SELECT asked.kind, asked.name, asked.left_alone_since AS since FROM contacts asked
             LEFT JOIN contacts me ON me.kind = 'person' AND me.id = :person
             WHERE asked.left_alone_since IS NOT NULL AND (
-                (asked.kind = 'person' AND (asked.id = :person OR lower(trim(asked.address)) = lower(trim(me.address))))
+                (asked.kind = 'person' AND (asked.id = :person OR {same_address('asked', 'me')}))
                 OR (asked.kind = 'team' AND asked.id IN (:team, me.team))
             ) ORDER BY asked.left_alone_since LIMIT 1
             """,

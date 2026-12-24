@@ -9,7 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -126,7 +126,14 @@ class Run:
             new = self._hear(event)
         if new:
             self._at("event_saved", event["event_id"])
-        return await self._work_on(event["event_id"])
+        try:
+            worked = await self._work_on(event["event_id"])
+        except Exception:
+            await self.work_due()  # the rest goes on, and the owner hears of it
+            raise
+        if worked:
+            await self.work_due()
+        return json.loads(self.store.one("SELECT answer FROM events WHERE id = ?", event["event_id"])["answer"])
 
     def _hear(self, event: dict) -> bool:
         """Save the event with everything that code can read from it itself. After this no crash can lose it."""
@@ -208,30 +215,28 @@ class Run:
             self.store.set("approval_mode", changes["approval_mode"])
         return None
 
-    async def _work_on(self, id: str) -> dict:
-        """Work on a saved event, once. A repeat waits for the first and gets its answer."""
+    async def _work_on(self, id: str) -> bool:
+        """Work on a saved event, once. A repeat waits for the first. Gives whether there was something to do.
+
+        What is due goes out after this, not in here: a mail that is still open holds back its own team.
+        """
         lock = self._events.get(id) or self._events.setdefault(id, asyncio.Lock())
         async with lock:
             row = self.store.one("SELECT * FROM events WHERE id = ?", id)
-            if row["handled_at"] is None:
-                stopped = self._exit.stopped
-                if not stopped:
-                    try:
-                        if row["same_as"] is None:
-                            await self._think(row)
-                    except Exception as fault:  # the event stays open
-                        self.trace.write("event failed", trigger=id, reason=f"{type(fault).__name__}: {fault}")
-                        self._exit.item(id, f"We could not work on the event '{id}' ({row['kind']}): {type(fault).__name__}: {fault}. It is tried again when it comes again or when the program starts.")
-                        raise
-                    finally:
-                        await self._exit.work_due()
-                answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
-                self.store.run(
-                    "UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id
-                )
-                self.trace.write("event ignored" if stopped else "event handled", trigger=id)
-                row = self.store.one("SELECT * FROM events WHERE id = ?", id)
-            return json.loads(row["answer"])
+            if row["handled_at"] is not None:
+                return False
+            stopped = self._exit.stopped
+            if not stopped and row["same_as"] is None:
+                try:
+                    await self._think(row)
+                except Exception as fault:  # the event stays open
+                    self.trace.write("event failed", trigger=id, reason=f"{type(fault).__name__}: {fault}")
+                    self._exit.item(id, f"We could not work on the event '{id}' ({row['kind']}): {type(fault).__name__}: {fault}. It is tried again when it comes again or when the program starts.")
+                    raise
+            answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
+            self.store.run("UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id)
+            self.trace.write("event ignored" if stopped else "event handled", trigger=id)
+            return True
 
     async def _think(self, row: sqlite3.Row) -> None:
         """Give the event to the agents and carry out what they return: opt-outs first, then memory, then proposals."""
@@ -249,16 +254,16 @@ class Run:
             for entry in work.memory:
                 self.memory.remember(**entry, source=id, source_time=row["at"])
         for proposal in work.proposals:
-            await self.perform(proposal, work.origin)
+            await self.perform(proposal, replace(work.origin, trigger=id))
 
     async def _catch_up(self) -> None:
-        """Events that were not finished, then every open action. The fixed keys keep anything from going out twice."""
+        """First every event that was not finished, then every open action. The fixed keys keep anything from going out twice."""
         if self._exit.stopped:
             return
         for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
             with suppress(Exception):  # the owner has an item about it, and the others must go on
                 await self._work_on(row["id"])
-        await self._exit.work_due()
+        await self.work_due()
 
     # --- other copies of this program ---
 
