@@ -101,6 +101,16 @@ async def test_only_a_cancelled_call_is_free_and_hearing_it_again_is_no_news(mar
     assert market.notes("item") == []
 
 
+async def test_an_old_cancellation_that_comes_again_leaves_the_new_call_alone(market):
+    """It names the team and no time. Read a second time, it would mean the call that we booked since then."""
+    notice = {"call_id": "their-own-id", "team": "fennel-labs", "state": "cancelled"}
+    await market.write(call("hanna"))
+    await market.event("call.updated", notice)
+    assert (await market.write(call("hanna", "2026-12-31T10:00Z"))).status == "done"
+    await market.event("call.updated", notice)
+    assert "2026-12-31 10:00" in (await market.write(call("marcus", "2026-12-31T10:00Z"))).reason, "its time is still taken"
+
+
 async def test_how_long_a_call_lasts_is_an_entry(market):
     market.doors["calendar"].down = True
     assert [(await market.write(call(person, slot))).status for person, slot in (("hanna", "2026-12-30T14:00Z"), ("marcus", "2026-12-30T14:30Z"))] == ["later"] * 2

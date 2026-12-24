@@ -174,6 +174,12 @@ def test_a_number_may_stand_in_a_record_but_not_as_an_offer(live):
     assert "'250' is typed by you" in write(live, "OK, 250 then.").problems[0]
 
 
+@pytest.mark.parametrize("wish", ["They want a full refund if it fails", "They pay only for three seats today", "Asked whether the first change is on us"])
+def test_a_record_may_say_what_a_team_asks_for_and_a_mail_may_not_promise_it(live, wish):
+    assert write(live, wish, internal=True).problems == []
+    assert "is typed by you" in write(live, wish).problems[0]
+
+
 @pytest.mark.parametrize("strange", ["9" * 5000, "1.2" * 1660, "one two and three " * 277, "hundred and " * 416, "250 x " * 830, "$ " * 2500, "{{" * 2500, "price is " * 555])
 def test_a_strange_text_does_not_hold_everything_up(live, strange):
     """Nothing else runs while a text is checked, also no stop. An agent's text has 5000 characters at most, a name from outside may be longer."""
