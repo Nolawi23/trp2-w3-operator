@@ -28,6 +28,21 @@ def changed_registry(folder: Path, name: str, change):
     return found
 
 
+def with_a_second_product(folder: Path):
+    """The real registry and, in this folder only, a second product with a first mail of its own."""
+    files = Path(shutil.copytree(REGISTRY_DIR, folder / "registry"))
+    product = yaml.safe_load((files / "products/delivery-harness.yaml").read_text(encoding="utf-8"))
+    price = {**product["prices"][0], "id": "second_price"}
+    product |= {"id": "second", "claims": [], "objections": [], "prices": [price], "capacity": {"price": price["id"], "at_once": 1}}
+    template = yaml.safe_load((files / "templates/first-mail.yaml").read_text(encoding="utf-8"))
+    template |= {"id": "second-first-mail", "product": "second", "claims": [], "body": "Hello {{person.name}},\n\n{{slot.observation}}\n\nThis one costs {{price.second_price}}."}
+    for name, data in (("products/second.yaml", product), ("templates/second-first-mail.yaml", template)):
+        (files / name).write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    found = registry.load(files)
+    assert found.problems == []
+    return found
+
+
 # --- one way out, one key, one send ---------------------------------------------------------------
 
 
@@ -253,11 +268,30 @@ async def test_a_reply_stops_a_follow_up_that_is_saved_but_not_sent(market):
     assert len(market.sent()) == 1 and market.action("mail:delivery-harness-1:hanna:2")["state"] == "refused"
 
 
+async def test_the_gap_holds_across_products(tmp_path):
+    market = await Market(tmp_path, files=with_a_second_product(tmp_path)).open()
+    other = mail("ines", template="second-first-mail")
+    assert (await market.write(mail("ines"))).status == "done"
+    early = await market.write(other)
+    assert (early.status, early.rule) == ("refused", 2) and "2026-12-31 09:00" in early.reason
+    await market.later(days=3)
+    assert (await market.write(other)).key == "mail:second-1:ines:1"
+    assert (await market.write(mail("ines", 2))).rule == 2, "the last mail to her was the one about the other product"
+    await market.later(days=3)
+    assert (await market.write(mail("ines", 2))).status == "done"
+    assert len(market.sent(to="ines")) == 3
+    await market.close()
+
+
 async def test_a_new_campaign_starts_clean_but_an_opt_out_stays(market):
+    """The steps start at 1 again and old replies do not count. The gap still does: she had a mail from us just now."""
     await market.write(mail("marcus"))
     await market.hears("marcus")
     market.run.leave_alone(person="derek", because="in-derek")
     await market.changes(fact="campaign", value="2")
+    early = await market.write(mail("marcus"))
+    assert (early.status, early.rule) == ("refused", 2) and "2026-12-31 09:00" in early.reason
+    await market.later(days=3)
     result = await market.write(mail("marcus"))
     assert (result.status, result.key) == ("done", "mail:delivery-harness-2:marcus:1")
     assert (await market.write(mail("derek"))).rule == 1
@@ -385,7 +419,19 @@ async def test_people_without_a_team_do_not_share_a_limit(tmp_path):
         market.run.add_person(person, None, person.title(), f"{person}@home.example")
         assert (await market.write(mail(person))).status == "done", person
     market.run.store.set("campaign", "2")
+    await market.later(days=3)
     assert (await market.write(mail("ana"))).rule == 13, "alone, a person counts like a team of one"
+    await market.close()
+
+
+async def test_without_a_rule_for_the_gap_a_further_mail_waits(tmp_path):
+    market = await Market(tmp_path, files=changed_registry(tmp_path, "rules.yaml", lambda rules: rules.pop(1))).open()
+    assert (await market.write(mail("hanna"))).status == "done"
+    follow_up = await market.write(mail("hanna", 2))
+    await market.changes(fact="campaign", value="2")
+    for result in (follow_up, await market.write(mail("hanna"))):
+        assert result.status == "waiting" and "no rule says how long" in result.reason, result.key
+    assert len(market.sent()) == 1
     await market.close()
 
 

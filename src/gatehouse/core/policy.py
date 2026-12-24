@@ -46,7 +46,8 @@ class Facts:
     approval_mode: bool = False
     left_alone: str | None = None  # why nobody may write to them
     replied: dict[str, str] = field(default_factory=dict)  # who of the team replied in this campaign: id -> name
-    mail_before: datetime | None = None  # when the step before this one went out
+    mail_before: bool = False  # the step before this one went out
+    last_mail: datetime | None = None  # our last mail of a sequence to this person, for any product and in any campaign
     open_mails: tuple[str, ...] = ()  # keys of other mails to this person that are not finished
     writes: tuple[Write, ...] = ()
     call_at: datetime | None = None
@@ -113,16 +114,14 @@ def _too_early(proposal: dict, facts: Facts) -> Found:
     for one_open in facts.of_type("follow_up_gap"):
         if len(facts.open_mails) >= one_open["values"]["open_per_person"]:
             return one_open["id"], f"another mail to this person is still open ({', '.join(facts.open_mails)})"
-    if proposal["step"] == 1:
-        return None
-    if facts.replied:
+    if proposal["step"] > 1 and facts.replied:
         return rule, f"{', '.join(facts.replied.values())} replied, so the sequence is paused for the whole team"
-    if facts.mail_before is None:
+    if proposal["step"] > 1 and not facts.mail_before:
         return rule, "the mail before this one has not gone out"
-    for gap in facts.of_type("follow_up_gap"):
-        due = facts.mail_before + timedelta(days=gap["values"]["days"])
+    for gap in facts.of_type("follow_up_gap") if facts.last_mail else ():
+        due = facts.last_mail + timedelta(days=gap["values"]["days"])
         if facts.moment < due:
-            return gap["id"], f"the next follow-up may go out from {due:%Y-%m-%d %H:%M} UTC"
+            return gap["id"], f"our last mail to this person went out on {facts.last_mail:%Y-%m-%d %H:%M}, so the next one may go out from {due:%Y-%m-%d %H:%M} UTC"
     return None
 
 
@@ -181,8 +180,7 @@ def _filter_says_wait(proposal: dict, facts: Facts) -> Found:
 
 
 def _no_gap_rule(proposal: dict, facts: Facts) -> Found:
-    follow_up = proposal["kind"] == "mail" and proposal["step"] > 1
-    return (None, "no rule says how long a follow-up waits") if follow_up and not facts.of_type("follow_up_gap") else None
+    return (None, "no rule says how long the next mail to a person waits") if facts.last_mail and not facts.of_type("follow_up_gap") else None
 
 
 def _first_mail_after_a_reply(proposal: dict, facts: Facts) -> Found:

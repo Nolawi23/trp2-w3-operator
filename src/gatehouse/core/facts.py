@@ -74,14 +74,14 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         """Everybody with the same address is the person that this action is for."""
         return aim.person if id in ids else id
 
-    before, open_mails, orders_at_once, over = None, [], None, None
+    mail_before, last_mail, open_mails, orders_at_once, over = False, None, [], None, None
     if kind == "mail":
-        mails = f"SELECT key, done_at FROM actions WHERE kind = 'mail' AND person IN ({', '.join('?' * len(ids))})"
-        before = store.one(
-            f"{mails} AND state = 'done' AND product = ? AND campaign = ? AND json_extract(proposal, '$.step') = ? ORDER BY done_at DESC LIMIT 1",
-            *ids, aim.product, aim.campaign, proposal["step"] - 1,
-        )
-        open_mails = store.every(f"{mails} AND key != ? AND state IN {_NOT_FINISHED}", *ids, aim.key)
+        mails = f"FROM actions WHERE kind = 'mail' AND person IN ({', '.join('?' * len(ids))})"
+        mail_before = store.one(
+            f"SELECT 1 {mails} AND state = 'done' AND product = ? AND campaign = ? AND json_extract(proposal, '$.step') = ?", *ids, aim.product, aim.campaign, proposal["step"] - 1
+        ) is not None
+        last_mail = store.one(f"SELECT max(done_at) AS at {mails}", *ids)["at"]
+        open_mails = store.every(f"SELECT key {mails} AND key != ? AND state IN {_NOT_FINISHED}", *ids, aim.key)
     elif kind == "pilot":
         orders_at_once = live.get("product", aim.product)["capacity"]["at_once"]
     elif kind == "approval_request":
@@ -115,7 +115,8 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         approval_mode=store.get("approval_mode", live.owner["approval_mode"]),
         left_alone=contacts.left_alone(aim.person, aim.team),
         replied={who(row["person"]): contacts.name("person", row["person"]) for row in replied},
-        mail_before=parse(before["done_at"]) if before else None,
+        mail_before=mail_before,
+        last_mail=parse(last_mail) if last_mail else None,
         open_mails=tuple(row["key"] for row in open_mails),
         writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes),
         call_at=slot_time(proposal["slot"]) if kind == "call" else None,
