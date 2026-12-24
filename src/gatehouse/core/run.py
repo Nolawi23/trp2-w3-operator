@@ -261,7 +261,9 @@ class Run:
                     self._failed(row, row["tries"] + 1 if again else 1, f"{type(fault).__name__}: {fault}")
                     raise
             answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
-            self.store.run("UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id)
+            with self.store.transaction():
+                self.store.run("UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id)
+                self.memory.empty_events(id)
             self.trace.write("event ignored" if stopped else "event handled", trigger=id)
             return True
 

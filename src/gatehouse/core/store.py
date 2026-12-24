@@ -64,6 +64,14 @@ def hash_of(value: Any) -> str:
     return hashlib.sha256(as_json(value).encode()).hexdigest()
 
 
+def same_event(one: str, other: str) -> str:
+    """SQL: two rows of `events` tell the same thing. One is an exact repeat of the other, or they are copies of one mail."""
+    return (
+        f"(coalesce({one}.same_as, {one}.id) = coalesce({other}.same_as, {other}.id) "
+        f"OR {one}.kind = 'mail.received' AND {other}.kind = 'mail.received' AND {one}.inner_id = {other}.inner_id)"
+    )
+
+
 def _plain(values: tuple) -> Any:
     """Values come one by one or, for :name parameters, as one dict."""
     return values[0] if len(values) == 1 and isinstance(values[0], dict) else values
