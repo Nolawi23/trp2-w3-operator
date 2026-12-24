@@ -1,4 +1,5 @@
 # Reused from my Week 2 harness, commit e4a03cdc
+# Changed since: secrets seen at run time are also scrubbed by value; oversized replies keep the operator@1.0.0 fields.
 """Strict secret redaction and Relay output sanitization helpers."""
 
 from __future__ import annotations
@@ -58,6 +59,36 @@ _SECRET_VALUE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+# Secrets seen while running (relay key, door tokens). In memory only: pattern matching alone
+# would miss an opaque token that somebody repeats in a text field.
+_known_secrets: set[str] = set()
+_MIN_SECRET_LEN = 8
+
+
+def remember_secret(value: Any) -> None:
+    """Scrub this exact value from every later log line, capture and database row."""
+    if isinstance(value, str) and len(value.strip()) >= _MIN_SECRET_LEN:
+        _known_secrets.add(value.strip())
+
+
+def remember_secrets_in(value: Any, *, under_sensitive_key: bool = False) -> None:
+    """Remember every string held under a sensitive key, also inside JSON text."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            remember_secrets_in(v, under_sensitive_key=under_sensitive_key or is_sensitive_key(str(k)))
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            remember_secrets_in(v, under_sensitive_key=under_sensitive_key)
+    elif isinstance(value, str):
+        if under_sensitive_key:
+            remember_secret(value)
+        elif value.lstrip()[:1] in ("{", "["):
+            try:
+                remember_secrets_in(json.loads(value))
+            except (ValueError, RecursionError):
+                pass
+
+
 def is_sensitive_key(key: str) -> bool:
     """Return True if a mapping key name likely holds a secret or credential."""
     lowered = key.strip().lower().replace("-", "_")
@@ -69,9 +100,20 @@ def is_sensitive_key(key: str) -> bool:
 def redact_string(value: str) -> str:
     """Scrub known secret/token patterns from a string."""
     redacted = value
+    for secret in sorted(_known_secrets, key=len, reverse=True):
+        redacted = redacted.replace(secret, "[REDACTED]")
     for pattern, replacement in _SECRET_VALUE_PATTERNS:
         redacted = pattern.sub(replacement, redacted)
     return redacted
+
+
+def redact_values(value: Any) -> Any:
+    """Scrub secret values but keep every key. For tool schemas, where a key like page_token is a field name."""
+    if isinstance(value, dict):
+        return {str(k): redact_values(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_values(item) for item in value]
+    return redact_string(value) if isinstance(value, str) else value
 
 
 def redact_data(value: Any) -> Any:
@@ -122,7 +164,7 @@ def sanitize_relay_output(output: dict[str, Any], max_bytes: int = MAX_REPLY_BYT
 
     # Iteratively trim large string fields until the JSON payload fits within max_bytes.
     trimmed = dict(cleaned)
-    for field_name in ("summary", "note", "message", "details", "error"):
+    for field_name in ("summary", "message", "ack"):
         val = trimmed.get(field_name)
         if isinstance(val, str) and len(val) > 256:
             trimmed[field_name] = val[:256] + "...[truncated]"
@@ -131,20 +173,20 @@ def sanitize_relay_output(output: dict[str, Any], max_bytes: int = MAX_REPLY_BYT
 
     # Still too large: drop non-essential oversized keys while preserving core contract keys.
     preserved_keys = (
+        "contract",
         "contract_version",
         "name",
         "version",
         "accepted",
-        "product_id",
-        "state",
-        "stage",
-        "release",
-        "request_id",
+        "message",
+        "event_id",
         "status",
-        "served_by_version",
-        "ok",
-        "received",
-        "duplicate",
+        "ack",
+        "state",
+        "in_flight",
+        "memory_version",
+        "stopped",
+        "open_actions",
     )
     compact = {k: trimmed[k] for k in preserved_keys if k in trimmed}
     if "summary" in trimmed and isinstance(trimmed["summary"], str):

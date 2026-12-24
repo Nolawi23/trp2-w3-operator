@@ -1,4 +1,5 @@
 # Reused from my Week 2 harness, commit e4a03cdc
+# Changed since: list_tools follows nextCursor.
 """MCP Streamable HTTP client shared by Relay and World endpoints."""
 
 from __future__ import annotations
@@ -369,12 +370,23 @@ class MCPHttpClient:
             raise
 
     async def list_tools(self) -> list[dict[str, Any]]:
-        """Call tools/list and return the server's advertised tool descriptors."""
-        envelope = await self._request_with_session_retry("tools/list", {})
-        result = envelope.get("result", {})
-        if isinstance(result, dict) and isinstance(result.get("tools"), list):
-            return [t for t in result["tools"] if isinstance(t, dict)]
-        return []
+        """Call tools/list, following nextCursor, and return the advertised tool descriptors."""
+        tools: list[dict[str, Any]] = []
+        params: dict[str, Any] = {}
+        seen: set[str] = set()
+        while True:
+            envelope = await self._request_with_session_retry("tools/list", params)
+            result = envelope.get("result", {})
+            if not isinstance(result, dict):
+                return tools
+            page = result.get("tools")
+            if isinstance(page, list):
+                tools.extend(t for t in page if isinstance(t, dict))
+            cursor = result.get("nextCursor")
+            if not isinstance(cursor, str) or not cursor or cursor in seen:
+                return tools
+            seen.add(cursor)
+            params = {"cursor": cursor}
 
     async def call_tool(
         self,
