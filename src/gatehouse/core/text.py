@@ -80,7 +80,7 @@ class _Writer:
         own_words = words.clean(own_words)
         bare = _PLACEHOLDER.sub(_GAP, own_words)
         names = {name.strip() for name in _PLACEHOLDER.findall(own_words)}
-        for typed in words.typed_money(bare):
+        for typed in words.typed_money(bare, outside=not internal):
             self.problem(f"'{typed}' is typed by you. Never type an amount, a percentage or a discount word, use a placeholder")
         for product in () if internal else self.products.values():
             for limit in product["limits"]:

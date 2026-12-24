@@ -41,7 +41,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
         case _:
             done = text.reply(live, _lines({name: value for name, value in proposal.items() if name != "kind"}), **values)
     for promise in proposal.get("promises", ()):
-        done.problems += [f"'{typed}' is typed by you in a promise. Leave the amount out" for typed in words.typed_money(promise["text"])]
+        done.problems += [f"'{typed}' is typed by you in a promise. Leave the amount out" for typed in words.typed_money(promise["text"], outside=True)]
     return done
 
 

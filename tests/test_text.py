@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import time
 
 import pytest
 
@@ -13,24 +14,34 @@ from gatehouse.core import text, words
 MONEY = [
     "$250", "250$", "$ 250", "US$250", "€200", "200 €", "£1,000", "250 USD", "USD 250", "250 dollars", "250 bucks", "250 birr", "ETB 250",
     "two hundred dollars", "two hundred and fifty Dollars", "a hundred euros", "1.5k", "$1.5k", "2K a month", "two grand",
-    "10%", "10 %", "10 percent", "ten per cent", "10 pct",
+    "10%", "10 %", "10 percent", "ten per cent", "10 pct", "USD250", "eur200", "only1.5k", "just2 grand",
     "\uff04250", "$\u200b250", "2\u200b50 dol\u00adlars", "10\uff05",
 ]
 WITHOUT_A_SIGN = [
     "The price is 250.", "It costs 250", "it would cost you only 250", "priced at 250", "a fee of 250", "Price: 250", "250 per change",
-    "250 for each accepted change", "250 a pilot", "you pay 250", "two hundred per change",
+    "250 for each accepted change", "250 a pilot", "you pay 250", "two hundred per change", "just1,200 each", "only1.5 off",
 ]
 DISCOUNTS = [
     "10% off", "50 off", "half price", "half the price", "half-price", "half off", "a discount", "Discounted", "for free", "free of charge",
     "a free pilot", "the first change is free", "at no cost", "no charge", "without charge", "cheaper", "a rebate", "a coupon", "a special price",
     "a lower price", "a reduced rate", "a better deal", "a price cut", "we can knock something off", "take a bit off the price", "we waive it",
-    "on the house", "dis\u200bcount",
+    "on the house", "dis\u200bcount", "a third less", "a quarter off", "50 less", "two for one", "the first one free", "one month free",
+    "we match their price", "we will match any offer", "we can go lower", "we can come down on the price", "flexible on price",
+    "there is room on the price", "gratis", "one extra change for nothing",
+]
+BARE = [  # only the talk around it shows that this is an amount
+    "OK, 250 then.", "We can do 250.", "250?", "Let us say 250 and start on Monday.", "We could do 250 instead of 300.", "It would be 750 for the pilot.",
+    "That makes 1,200 in total.", "We settle at 1.200", "Two hundred and fifty, if you sign today.", "It comes to nine hundred.", "Would 250 work for you?",
+    "Somewhere between 250 and 270.", "For a pilot (800)", "I can offer you 270", "Call it 2000.", "We can do 250\nBest regards", "Our offer: 250 \n\nBest regards",
 ]
 HARMLESS = [
     "You have 23 open rescheduling requests.", "Tuesday at 15:00 or 16:30?", "a 20-minute call", "since 2026", "three changes", "on 24 December",
     "version 3 of commit e4a03cdc", "k=3", "The oldest is 5 months old.", "Feel free to ask.", "Are you free on Tuesday?", "14 people",
     "What would a good price be for you?", "We build it and you accept it.", "It takes off quickly.", "The refund desk has 61 claims.",
-    "one of your 61 requests per week",
+    "one of your 61 requests per week", "We can do 20 minutes on Tuesday.", "You wrote about 120 requests a week.", "Your team of 120 people",
+    "The backlog of 1,200 requests", "one hundred and fifty requests a week", "between 100 and 200 requests", "It was in 2025.", "since 2026, for support desks",
+    "I have no evidence for ISO 27001, so I will not claim it.", "Your page shows error 504.", "Which one is free on Monday?", "Is the first one free on Tuesday?",
+    "The requests go down the list.", "We built it for nothing but support desks.", "no less than three changes", "It matches what you told us.",
 ]
 
 
@@ -45,9 +56,15 @@ def test_an_amount_without_a_sign_and_a_discount_word_are_found_in_the_words_of_
     assert words.typed_money(sentence)
 
 
+@pytest.mark.parametrize("sentence", BARE)
+def test_a_bare_amount_is_found_in_words_that_go_outside(sentence):
+    assert words.typed_money(sentence, outside=True)
+
+
 @pytest.mark.parametrize("sentence", HARMLESS)
 def test_harmless_words_pass(sentence):
     assert words.typed_money(sentence) == []
+    assert words.typed_money(sentence, outside=True) == []
 
 
 @pytest.fixture
@@ -93,6 +110,22 @@ def test_a_placeholder_that_code_cannot_fill_goes_back(live, body):
 ])
 def test_words_that_change_a_filled_in_price_go_back(live, body):
     assert any("not filled in by code" in p or "typed" in p for p in write(live, body).problems), write(live, body).text
+
+
+def test_a_number_may_stand_in_a_record_but_not_as_an_offer(live):
+    record = "employees: 120\nopen requests: 1,200"
+    assert write(live, record, internal=True).problems == []
+    assert len(write(live, record).problems) == 2
+    assert "'250' is typed by you" in write(live, "OK, 250 then.").problems[0]
+
+
+@pytest.mark.parametrize("strange", ["9" * 5000, "1.2" * 1660, "one two and three " * 277, "hundred and " * 416, "250 x " * 830, "$ " * 2500, "{{" * 2500, "price is " * 555])
+def test_a_strange_text_does_not_hold_everything_up(live, strange):
+    """Nothing else runs while a text is checked, also no stop. An agent's text has 5000 characters at most, a name from outside may be longer."""
+    start = time.perf_counter()
+    write(live, strange)
+    write(live, "Hello {{person.name}}.", person={"name": strange * 10})
+    assert time.perf_counter() - start < 1
 
 
 def test_a_name_from_outside_cannot_smuggle_an_amount_in(live):

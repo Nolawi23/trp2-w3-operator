@@ -352,8 +352,9 @@ async def test_a_typed_price_or_discount_goes_back_to_the_agent_and_not_to_the_o
 
 async def test_a_promise_cannot_hold_a_typed_price_either(market):
     event = await market.hears("marcus")
-    result = await market.write(reply(event, promises=[{"text": "An offer with 10% off", "due": "2026-12-30"}]))
-    assert result.status == "rewrite"
+    for typed in ("An offer with 10% off", "The pilot for 250."):
+        result = await market.write(reply(event, promises=[{"text": typed, "due": "2026-12-30"}]))
+        assert result.status == "rewrite", typed
 
 
 async def test_a_new_price_reaches_a_saved_draft_and_the_old_one_never_leaves(market):
