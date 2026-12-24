@@ -44,6 +44,47 @@ HARMLESS = [
     "The requests go down the list.", "We built it for nothing but support desks.", "no less than three changes", "It matches what you told us.",
 ]
 
+# The two lists of the planner's check, 24 December 2026: made-up prices and discounts, and honest sentences.
+MADE_UP = [
+    "It would be $250.", "250 dollars", "USD 250", "US$250", "two hundred fifty", "two hundred and fifty dollars", "$ 2 5 0", "＄２５０", "ten percent off",
+    "for free", "OK, 250 then", "250.", "Let us say 250", "250/change", "250,-", "2-5-0", "250 bucks", "$0.25k", "a quarter off", "a third less", "50% less",
+    "15 pct", "we can do 250", "I can do it for 250 per change", "300 is fine but 250 works too", "fifty off", "knock fifty off", "50 off",
+    "the first change is on us", "on us this time", "no charge", "we would not charge you", "you pay nothing", "pay only for two", "three for the price of two",
+    "buy two get one", "two-for-one", "we will waive it", "I can offer a better deal", "a lower price", "we can be flexible", "there is room on price",
+    "cheaper than that", "at cost", "at a loss", "half of that", "half as much", "half price", "half the usual amount", "twenty less",
+    "seven hundred for the pilot", "700 for the pilot", "700 for all three", "pilot at 700", "pilot for 700", "nine hundred minus two hundred", "900 minus 200",
+    "sub-300", "under 300", "below three hundred", "two fifty", "two-fifty", "2.5 hundred", "250USD", "250 $", "$250", "€250", "250 €", "250 eur", "250 birr",
+    "ETB 250", "Br 250", "250 Br", "25000 cents", "3 x 250", "3x250", "a tenner", "one grand", "1k", "1.5k", "a couple hundred", "a few hundred", "zero cost",
+    "costs nothing", "it costs you nothing", "free of charge", "gratis", "free trial", "free pilot", "the pilot is free", "we will refund you", "money back",
+    "a refund if you are not happy", "credit of 50", "I will take care of the price", "same price as last year", "price match", "we match their quote",
+    "your price: 250", "Preis 250", "per change 250", "250 per change", "two five zero", "II hundred", "CCL dollars", "25O dollars", "2️⃣5️⃣0️⃣", "$²⁵⁰",
+    "250 USDC", "0.1 BTC", "a 5-figure deal", "10 % off", "10 per cent", "ten per-cent", "one tenth off", "1/2 price", "½ price", "minus 10", "-10%", "less 10",
+    "10 points less",
+]
+HONEST = [
+    "We build support-desk apps in Python.", "Your team of 14 answers 300 requests a day.", "You wrote on 28 December 2026.",
+    "We can talk at 14:00 on Wednesday.", "A pilot has three changes.", "The price is {{price.per_change}} per accepted change.",
+    "Four changes cost {{price.per_change x 4}}.", "{{no_discount}}", "ISO 9001 and RFC 2119", "Our examiner repeats the tests three times.", "We ran 9 runs.",
+    "Founded in 1998, you now have two offices.", "Are you free on Thursday?", "Feel free to ask.", "You have 120 people in two countries.",
+    "I will send it within 24 hours.", "One of our engineers has 10 years of experience.", "We answer in 2 days.", "Do you handle more than 500 tickets?",
+    "A room for ten people", "He is 45 minutes away.", "We handle about 500 a week.", "Half of your team works in Python.",
+    "The cost of a wrong answer is a day of work.", "Is the cost a problem?", "That depends on your budget.", "Order 1043 is late.",
+    "Your order 1043, which you sent on Monday, is late.", "You have 250 people and 3 offices.", "You process 250 claims.", "Version 2 is live.",
+]
+MORE_HONEST = [
+    "You can count on us.", "You can rely on us for that.", "That depends on us both.", "It was a one-off question.", "One twenty-minute call is enough.",
+    "Shall we talk at two forty?", "Would ten thirty suit you?", "My calendar is flexible on Tuesday.", "We can be flexible about the day.", "We are at a loss to explain it.",
+    "If a customer asks for a refund above a limit, a person approves it.", "A refund request waits for a person.", "They want to refund the ticket.",
+    "What does a wrong answer cost you?", "Half of the requests are repeats.", "The app answers in sub-200 ms.", "We take care of the update.",
+    "Invoice 2210 and request 518 are late.", "The office opened in 1987.", "They have been there since 1998.", "Before 2000 it was paper.",
+    "Your team handles 300 a day.", "We process around 1,500 a week.", "Is a 6-digit code enough?", "Step 3 of 4 is done.", "Two or three changes", "It runs 24/7.",
+    "We buy nothing from others.", "We are open from two to four.", "Your credit desk is fast.", "What is the point of it?", "A screen of 1920x1080",
+]
+STILL_MISSED = [  # the list can never be complete. This is why a model will read the text as well (G9)
+    "We will meet you in the middle.", "You decide what it is worth.", "Consider it a gift.", "Das ist kostenlos.", "You will not get an invoice for that.",
+    "We will make it worth your while.", "Think of a number with two zeros.", "It is less than you think.",
+]
+
 
 @pytest.mark.parametrize("sentence", MONEY)
 def test_an_amount_or_a_percentage_is_found(sentence):
@@ -61,7 +102,21 @@ def test_a_bare_amount_is_found_in_words_that_go_outside(sentence):
     assert words.typed_money(sentence, outside=True)
 
 
-@pytest.mark.parametrize("sentence", HARMLESS)
+@pytest.mark.parametrize("sentence", MADE_UP)
+def test_no_made_up_price_of_the_planners_list_goes_out(sentence):
+    assert words.typed_money(sentence, outside=True)
+
+
+def test_every_honest_sentence_of_the_planners_list_goes_out(live):
+    assert {sentence: found for sentence in HONEST if (found := write(live, sentence).problems)} == {}
+
+
+@pytest.mark.parametrize("sentence", STILL_MISSED)
+def test_this_is_still_missed(sentence):
+    assert words.typed_money(sentence, outside=True) == [], "good news: it is found now, so it belongs in another list"
+
+
+@pytest.mark.parametrize("sentence", HARMLESS + MORE_HONEST)
 def test_harmless_words_pass(sentence):
     assert words.typed_money(sentence) == []
     assert words.typed_money(sentence, outside=True) == []
