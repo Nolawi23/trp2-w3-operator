@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import shutil
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import yaml
 from gatehouse import registry
 from gatehouse.config import REGISTRY_DIR, REPO_ROOT
 from gatehouse.core.proposals import CODE, Origin
+from gatehouse.doors.local import MODES
 from market import Market, ask, call, discount, mail, pilot, pipeline, reply
 
 
@@ -51,6 +53,30 @@ async def test_a_first_mail_goes_out_once_and_the_owner_is_told(market):
     assert text.startswith("Open requests at Fennel Labs\n\nHello Hanna Lindqvist,") and "$300 per accepted change" in text
     assert market.doors["mail"].taken()[0]["recipient"] == "hanna"
     assert len(market.notes("told")) == 1 and "Hanna Lindqvist" in market.notes("told")[0]
+
+
+async def test_a_newer_draft_replaces_the_older_one_as_long_as_nothing_was_sent(market):
+    market.doors["mail"].down = True
+    first = await market.write(mail("hanna"))
+    second = await market.write(mail("hanna", slots={"topic": "A better topic", "observation": "You told us more."}))
+    assert first.key == second.key and [r.status for r in (first, second)] == ["later", "later"]
+    market.doors["mail"].down = False
+    await market.later(days=1)
+    [text] = market.sent()
+    assert text.startswith("A better topic at Fennel Labs")
+    states = [row["state"] for row in market.run.store.every("SELECT state FROM actions WHERE key = ? ORDER BY id", first.key)]
+    assert states == ["replaced", "done"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_many_tasks_at_once_send_one_key_once(tmp_path, mode):
+    """A door with keys would hide a second send, so the other two kinds of door are asked as well."""
+    market = await Market(tmp_path, mode=mode).open()
+    market.doors["mail"].slow_s = 0.02
+    drafts = [mail("hanna", slots={"topic": f"Topic {n % 3}", "observation": "You told us about it."}) for n in range(12)]
+    results = await asyncio.gather(*(market.write(draft) for draft in drafts))
+    assert len(market.sent()) == 1 and {r.status for r in results} <= {"done", "replaced"}
+    await market.close()
 
 
 async def test_every_kind_has_its_fixed_key_tier_and_door(market):

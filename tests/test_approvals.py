@@ -397,3 +397,11 @@ async def test_a_saved_text_that_does_not_hold_any_more_is_not_sent_and_the_owne
     await market.later(days=1)
     assert market.sent() == [] and market.action(promise.key)["state"] == "refused"
     assert any("Marcus Oyelaran" in note and "was not sent" in note for note in market.notes("item"))
+
+
+@pytest.mark.parametrize("cents, orders", [(100000, 1), (100001, 0)])
+async def test_the_limit_of_the_stand_in_is_exact(market, cents, orders):
+    await market.changes(fact="away", value=True)
+    await market.changes(entry="price", id="pilot", set={"cents": cents})
+    await market.decides((await market.write(pilot("fennel-labs"))).approval, "yes", by="biniam")
+    assert len(market.sent("orders")) == orders

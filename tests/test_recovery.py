@@ -303,12 +303,12 @@ async def test_after_a_crash_the_checks_run_again_before_it_is_sent(tmp_path):
 @pytest.mark.parametrize("mode", MODES)
 def test_two_copies_at_once_send_each_follow_up_once(tmp_path, copies_table, mode, start_lock):
     results = lab.two_copies(tmp_path, mode, start_lock, rounds=20)
-    once = Counter({(person, "What happens when a build fails"): 1 for person in lab.FOLLOW_UPS})
-    for codes, mails, notes in results:
+    once = Counter({(person, "What happens when a build fails"): 1 for person in lab.FOLLOW_UPS} | {("nora", "Of course. I will send you an example."): 1})
+    for codes, mails, records, promises, notes in results:
         assert codes == ([0, lab.REFUSED_TO_START] if start_lock else [0, 0])
         assert Counter(m for m in mails if not m[1].startswith("Open requests")) == once
-        assert notes == []
-    copies_table.append((mode, start_lock, len(results), sorted({n for _, mails, _ in results for n in Counter(mails).values()})))
+        assert (records, promises, notes) == (1, ["Send an example"], [])
+    copies_table.append((mode, start_lock, len(results), sorted({n for _, mails, *_ in results for n in Counter(mails).values()})))
 
 
 async def test_a_second_copy_refuses_to_start_until_the_first_has_ended(tmp_path):

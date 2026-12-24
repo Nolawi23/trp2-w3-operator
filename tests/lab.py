@@ -81,7 +81,7 @@ def _child(folder, mode, script, crash, now):
 
 def _copy(folder, mode, start_lock, ready, tried):
     async def work():
-        market = Market(folder, mode=mode, files=FILES, start_lock=start_lock)
+        market = Market(folder, mode=mode, files=FILES, start_lock=start_lock, think=thinks)
         market.doors["mail"].slow_s = 0.005  # so that the two really overlap
         ready.wait(20)
         try:
@@ -89,6 +89,7 @@ def _copy(folder, mode, start_lock, ready, tried):
         except AlreadyRunning:
             tried.wait(20)
             os._exit(REFUSED_TO_START)
+        await market.hears("nora", "Hello, is this still open?", id="in-1", mail_id="m-1")  # both hear the same mail
         for person in FOLLOW_UPS[3:]:
             await market.write(mail(person, 2))
         tried.wait(20)
@@ -136,6 +137,8 @@ def two_copies(folder, mode, start_lock, rounds):
         ready, tried = processes.Barrier(2), processes.Barrier(2)
         codes = together(_copy, [(place, mode, start_lock, ready, tried)] * 2)
         market = Market(place, mode=mode, files=FILES, start_lock=False)
-        results.append((sorted(codes), [(m["recipient"], m["text"].splitlines()[0]) for m in market.doors["mail"].taken()], market.notes("item")))
+        mails = [(m["recipient"], m["text"].splitlines()[0]) for m in market.doors["mail"].taken()]
+        promises = [row["text"] for row in market.run.store.every("SELECT text FROM commitments")]
+        results.append((sorted(codes), mails, len(market.sent("pipeline")), promises, market.notes("item")))
         market.run.close()
     return results

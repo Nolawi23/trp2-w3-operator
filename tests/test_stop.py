@@ -38,6 +38,18 @@ async def test_only_the_owner_lifts_a_stop_and_the_saved_actions_go_on(market):
     assert (await market.write(mail("marcus"))).status == "done"
 
 
+async def test_an_approved_order_goes_on_once_after_the_resume(market):
+    item = (await market.write(pilot("fennel-labs"))).approval
+    await market.run.stop("test")
+    await market.decides(item, "yes")
+    await market.later(days=1)
+    assert market.sent("orders") == [] and market.action("pilot:fennel-labs:1")["state"] == "approved"
+    await market.run.resume("selam")
+    assert len(market.sent("orders")) == 1, "the resume itself goes on with it"
+    await market.later(days=1)
+    assert len(market.sent("orders")) == 1
+
+
 async def test_a_stopped_sim_hours_run_stays_stopped(tmp_path):
     market = await Market(tmp_path, sim_hours=True).open()
     await market.run.stop("test")

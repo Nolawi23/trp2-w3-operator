@@ -119,6 +119,22 @@ async def test_a_payload_with_strange_types_is_kept_and_blocks_nothing(market, k
     assert (await market.write(mail("marcus"))).status == "done"
 
 
+async def test_a_part_that_fails_is_undone_and_the_rest_of_the_step_stays(market):
+    store = market.run.store
+    with store.transaction():
+        store.set("first", 1)
+        with pytest.raises(ZeroDivisionError), store.transaction():
+            store.set("second", 1)
+            1 / 0
+        store.set("third", 1)
+    assert [store.get(name) for name in ("first", "second", "third")] == [1, None, 1]
+    with pytest.raises(ZeroDivisionError), store.transaction():
+        with store.transaction():
+            store.set("fourth", 1)
+        1 / 0
+    assert store.get("fourth") is None
+
+
 async def test_an_opt_out_is_kept_even_if_the_rest_of_its_event_fails(tmp_path):
     market = await Market(tmp_path, think=answering(opt_outs=[{"person": "derek"}], memory=[{"scope": "gossip", "subject": "derek", "key": "x", "value": "y"}])).open()
     with pytest.raises(ValueError):
