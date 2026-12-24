@@ -27,6 +27,7 @@ class FakeSimHours:
         self.requests: list[tuple[str, str, dict[str, Any], str]] = []  # host, method, params, auth
         self.world_pages: list[list[dict[str, Any]]] = [[{"name": "mail_send", "description": "d", "inputSchema": {}}]]
         self.world_status = 200
+        self.relay_status = 200
         self.world_hangs = False
         self._ids = itertools.count(1)
 
@@ -42,6 +43,8 @@ class FakeSimHours:
         url = str(request.url)
         self.requests.append((url, method, params, request.headers.get("authorization", "")))
         is_relay = url.endswith("/api/mcp/relay")
+        if is_relay and self.relay_status != 200:
+            return httpx.Response(self.relay_status, text="refused")
         if not is_relay:
             if self.world_hangs:
                 await asyncio.Event().wait()
