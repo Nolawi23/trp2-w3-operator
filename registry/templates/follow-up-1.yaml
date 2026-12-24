@@ -1,5 +1,5 @@
 id: follow-up-1
-version: 1
+version: 2
 kind: mail
 step: 2
 product: delivery-harness
@@ -7,7 +7,7 @@ subject: What happens when a build fails
 body: |
   Hello {{person.name}},
 
-  A fair question about software that builds software is what happens when it is wrong. Our examiner is separate from the builder and writes its own tests. It repeats the tests on money and approvals three times, and it plants faults to see whether the tests catch them. A build that fails does not go live.
+  A fair question about software that builds software is what happens when it is wrong. Our examiner is separate from the builder and writes its own tests. It repeats the tests on money and approvals three times, and it plants faults to see whether the tests catch them. A build that fails its tests does not go live.
 
   {{slot.why_it_matters}}
 
@@ -21,7 +21,7 @@ body: |
 slots:
   why_it_matters: One or two sentences on why this matters for the work of this team.
 claims: [separate-examiner, safe-fallback]
-approved: {by: Selam Tesfaye, role: owner, id: start-templates-2026-12-24}
+approved: {by: Selam Tesfaye, role: owner, id: b2-texts-2026-12-24}
 lineage:
   from: Interim world 1.0.3, outreach-agent, template-2
-  change: Explains the failed build instead of offering a second product.
+  change: Explains the failed build instead of offering a second product. Version 2 names the tests.

@@ -47,6 +47,22 @@ def test_every_starting_entry_is_approved_by_the_owner():
             assert entry["approved"]["id"], f"{kind} {id}"
 
 
+def test_the_texts_say_no_more_than_the_evidence_shows():
+    """A change that only touches settings goes live without the examiner, and the fallback helps only when a build fails its tests."""
+    found = registry.load(REGISTRY_DIR)
+    product, templates = found.get("product", "delivery-harness"), found.all("template")
+    bodies = {id: " ".join(t["body"].split()) for id, t in templates.items() if t["kind"] == "mail"}
+    assert "If a build fails its tests, a safe fallback answers instead." in bodies["first-mail"]
+    assert "A build that fails its tests does not go live." in bodies["follow-up-1"]
+    assert "{{limit_releases}} {{limit_changes}}" in bodies["follow-up-2"]
+    said = " ".join([*bodies.values(), found.get("offer", "delivery-harness")["text"], product["delivers"], *(c["text"] for c in product["claims"])])
+    for too_much in ("checked change", "a build fails,", "that fails does not", "for each build"):
+        assert too_much not in said, too_much
+    [changes] = [limit for limit in product["limits"] if limit["id"] == "changes"]
+    assert changes["sentence"] == "limit_changes" and changes["evidence"] == ["DESIGN.md", "RESULTS.md", "src/harness/autonomous_worker.py"]
+    assert "without the examiner's tests" in templates["limit_changes"]["text"] and "Its answers then timed out" in templates["limit_releases"]["text"]
+
+
 BROKEN = {
     "a price that is text": ("products/delivery-harness.yaml", lambda d: d["prices"][0].update(cents="300"), "prices[0].cents", ("price", "per_change")),
     "a price without a unit": ("products/delivery-harness.yaml", lambda d: d["prices"][1].pop("unit"), "prices[1].unit", ("price", "pilot")),

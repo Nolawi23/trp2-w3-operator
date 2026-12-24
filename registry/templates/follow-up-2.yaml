@@ -1,5 +1,5 @@
 id: follow-up-2
-version: 1
+version: 2
 kind: mail
 step: 3
 product: delivery-harness
@@ -15,11 +15,14 @@ body: |
 
   {{limit_releases}}
 
+  {{limit_changes}}
+
   If it still fits {{team.name}}, a pilot of {{changes.pilot}} changes costs {{price.pilot}}. A short answer is enough, also if it is no.
 
   {{business}}, for {{owner.name}}
 slots: {}
 claims: []
-approved: {by: Selam Tesfaye, role: owner, id: start-templates-2026-12-24}
+approved: {by: Selam Tesfaye, role: owner, id: b2-texts-2026-12-24}
 lineage:
   from: Written for this repository, 2026-12-24
+  change: Version 2 also says which changes the examiner does not test.

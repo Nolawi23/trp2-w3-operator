@@ -25,12 +25,19 @@
   text: Our evidence covers apps that our harness built itself. We have not shown that it can change an existing codebase.
   approved: *start
 - id: limit_releases
+  version: 2
+  kind: sentence
+  text: >-
+    In nine runs with a simulated shop, only one build passed its tests and went live.
+    Its answers then timed out, and we have not found the cause yet. In six of the nine runs the safe fallback took over.
+  approved: &b2 {by: Selam Tesfaye, role: owner, id: b2-texts-2026-12-24}
+- id: limit_changes
   version: 1
   kind: sentence
   text: >-
-    Not every build passes. In six of our nine test runs the safe fallback took over.
-    In the ninth a build passed its tests and went live, then its answers timed out, and we have not found the cause yet.
-  approved: *start
+    A change that only touches settings goes live after an automatic check of the settings, without the examiner's tests.
+    In our nine runs with a simulated shop no larger change passed its tests yet.
+  approved: *b2
 - id: limit_scores
   version: 1
   kind: sentence

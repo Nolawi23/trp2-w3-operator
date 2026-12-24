@@ -194,6 +194,9 @@ def test_a_word_from_the_limits_needs_the_standard_sentence(live):
     done = write(live, "You asked about PHP. {{limit_stacks}}")
     assert done.problems == []
     assert write(live, "You asked about PHP on your legacy code. {{limit_stacks}}").problems, "the sentence for one limit does not cover another"
+    for body in ("Every change is tested.", "With us each change is tested first.", "You get tested changes.", "Every change passes."):
+        assert write(live, body).problems, body
+    assert write(live, "You ask whether every change is tested. {{limit_changes}}").problems == []
     assert write(live, "Let us go on Tuesday, and go through it.").problems == []
 
 

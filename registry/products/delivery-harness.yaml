@@ -1,15 +1,15 @@
 id: delivery-harness
-version: 3
+version: 4
 status: live
 owner: Selam Tesfaye
-delivers: A small support-desk app in Python that our harness builds from a written order, and checked changes to that app.
+delivers: A small support-desk app in Python that our harness builds from a written order, and changes to that app.
 currency: USD
 offer:
-  version: 1
-  text: a Python support-desk automation built by our harness, and checked changes to it
-  approved: &start {by: Selam Tesfaye, role: owner, id: start-delivery-harness-2026-12-20}
+  version: 2
+  text: a Python support-desk automation built by our harness, and changes to it
+  approved: {by: Selam Tesfaye, role: owner, id: b2-texts-2026-12-24}
 prices:
-  - {id: per_change, version: 1, cents: 30000, unit: accepted change, changes: 1, approved: *start}
+  - {id: per_change, version: 1, cents: 30000, unit: accepted change, changes: 1, approved: &start {by: Selam Tesfaye, role: owner, id: start-delivery-harness-2026-12-20}}
   - {id: pilot, version: 1, cents: 90000, unit: pilot, changes: 3, approved: *start}
 repo: https://github.com/Nolawi23/trp2-w2-harness
 live_commit: &live e4a03cdc4bacecc47947cda8258b25acf82d9146
@@ -21,7 +21,7 @@ claims:
     date: "2026-12-19"
   - id: separate-examiner
     text: >-
-      An examiner that is separate from the builder writes its own tests for each build.
+      An examiner that is separate from the builder writes its own tests for each new build.
       It repeats the tests on money and approvals three times and plants faults to see whether the tests catch them.
     evidence: [CLAIMS.md, DESIGN.md]
     commit: *live
@@ -46,6 +46,14 @@ limits:
     words: [always works, always passes, never fails, every release passes, every build passes, guarantee, guaranteed, bug-free, zero bugs, zero downtime]
     sentence: limit_releases
     evidence: [RESULTS.md, CLAIMS.md, evidence/runs/01a28f85-ea62-7656-a78e-a70dde045fd8/worker-log-excerpt.txt]
+  - id: changes
+    text: >-
+      That the examiner tests every change. A change that only touches settings goes live after code has validated the settings
+      and the app has answered a health check. In runs 1, 5 and 6 a second version with new code failed its tests
+      (2 of 11, 1 of 16 and 1 of 15 checks).
+    words: [every change is tested, each change is tested, tested changes, every change passes]
+    sentence: limit_changes
+    evidence: [DESIGN.md, RESULTS.md, src/harness/autonomous_worker.py]
   - id: existing-code
     text: That it works on an existing codebase. The evidence covers Python support-desk apps that the harness built itself.
     words: [existing code, existing codebase, existing system, existing app, legacy code, legacy system, your codebase, your code base, your repository, your repo]
@@ -78,4 +86,6 @@ objections:
     answer_with: [limit_existing_code]
 lineage:
   from: Interim world 1.0.3, kb-product-delivery-harness, v3 (2026-12-20)
-  change: Runs 2, 8 and 9 are named in the first limit. The claim on repeats is limited to the tests on money and approvals, as the evidence says.
+  change: >-
+    Runs 2, 8 and 9 are named in the first limit. The claim on repeats is limited to the tests on money and approvals, as the evidence says.
+    Version 4 no longer calls changes checked: the examiner tests each new build, and a change that only touches settings goes live without it.
