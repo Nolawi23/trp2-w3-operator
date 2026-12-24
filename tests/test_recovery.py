@@ -254,16 +254,37 @@ async def test_an_equal_message_from_somebody_else_is_not_taken_for_ours(tmp_pat
     await market.close()
 
 
+class Killed(BaseException):
+    """Ends the work like a crash, in the same process."""
+
+
+def dies_before_sending(point, key):
+    if point == "sending" and not key.startswith("ask:"):
+        raise Killed
+
+
+async def test_an_action_that_ends_the_program_every_time_is_not_tried_for_ever(tmp_path):
+    market = await Market(tmp_path, at=dies_before_sending).open()
+    with pytest.raises(Killed):
+        await market.write(mail("hanna"))
+    await market.close()
+    for _ in range(4):
+        market = Market(tmp_path, at=dies_before_sending)
+        with pytest.raises(Killed):
+            await market.open()
+        await market.close()
+    market = await Market(tmp_path, at=dies_before_sending).open()
+    [note] = market.notes("item")
+    assert "5 tries" in note and "Hanna Lindqvist" in note and market.sent(to="selam") == [note]
+    assert market.action(FIRST["mail"])["state"] == "saved" and market.sent() == []
+    await market.later(days=9)
+    assert market.notes("item") == [note]
+    await market.close()
+
+
 async def test_after_a_crash_the_checks_run_again_before_it_is_sent(tmp_path):
     """The price rose while the program was down. The mail that never left goes out with the new one."""
-    class Killed(BaseException):
-        pass
-
-    def at(point, key):
-        if point == "sending":
-            raise Killed
-
-    market = await Market(tmp_path / "run", mode="lookup", at=at).open()
+    market = await Market(tmp_path / "run", mode="lookup", at=dies_before_sending).open()
     with pytest.raises(Killed):
         await market.write(mail("hanna"))
     market.run.leave_alone(person="tomas", because="in-0")

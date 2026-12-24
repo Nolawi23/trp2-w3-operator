@@ -89,17 +89,19 @@ class Store:
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
-        """All or nothing. No other program can write in between, so what we read inside is still true when we write."""
-        if self.db.in_transaction:  # part of a larger step
-            yield
-            return
-        self.db.execute("BEGIN IMMEDIATE")
+        """All or nothing, also as a part of a larger step.
+
+        No other program can write in between, so what we read inside is still true when we write.
+        """
+        begin, end, undo = ("SAVEPOINT part", "RELEASE part", "ROLLBACK TO part; RELEASE part") if self.db.in_transaction else ("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK")
+        self.db.execute(begin)
         try:
             yield
         except BaseException:
-            self.db.execute("ROLLBACK")
+            for statement in undo.split("; "):
+                self.db.execute(statement)
             raise
-        self.db.execute("COMMIT")
+        self.db.execute(end)
 
     def one(self, sql: str, *values: Any) -> sqlite3.Row | None:
         return self.db.execute(sql, _plain(values)).fetchone()

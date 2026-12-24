@@ -101,6 +101,33 @@ async def test_unknown_kinds_and_strange_payloads_are_handled_quietly(market):
         assert answer == {"event_id": f"e-{n}", "status": "handled"}, kind
 
 
+@pytest.mark.parametrize("kind, payload", [
+    ("mail.received", {"mail_id": {"id": 1}, "person": "hanna", "text": {"html": "Hello"}}), ("mail.received", {"mail_id": "m-1", "person": 5, "text": "x"}),
+    ("mail.received", {"mail_id": "m-1", "person": "new", "team": ["a", "b"], "name": {"first": "N"}}), ("mail.received", "just a text"), ("mail.received", ["a", "list"]),
+    ("approval.decided", {"approval_id": {"a": 1}, "decision": ["yes"], "by": {"id": "selam"}}), ("approval.decided", {"approval_id": 7, "decision": True, "by": ["selam"]}),
+    ("owner.changed", {"fact": ["away"], "value": True}), ("owner.changed", {"entry": ["price"], "id": 1, "set": {}}), ("owner.changed", {"entry": "rule", "id": 2, "set": {"values": "five"}}),
+    ("owner.changed", {"entry": "price", "id": "per_change", "set": {"cents": {"a": 1}}, "by": ["selam"]}), ("delivery.updated", {"team": ["fennel-labs"], "number": {"n": 1}, "state": "finished"}),
+])
+async def test_a_payload_with_strange_types_is_kept_and_blocks_nothing(market, kind, payload):
+    """What the world really sends is not known yet."""
+    before = market.run.live.all("rule"), market.run.live.all("price")
+    assert await market.event(kind, payload, "e-odd") == {"event_id": "e-odd", "status": "handled"}
+    assert market.run.store.one("SELECT handled_at FROM events WHERE id = 'e-odd'")["handled_at"]
+    assert (market.run.live.all("rule"), market.run.live.all("price")) == before and market.run.store.get("away") is None
+    answer = await market.run.handle_event({"event_id": "e-odd-time", "kind": "tick", "virtual_now": "soon", "payload": {}})
+    assert answer["status"] == "handled"
+    assert (await market.write(mail("marcus"))).status == "done"
+
+
+async def test_an_opt_out_is_kept_even_if_the_rest_of_its_event_fails(tmp_path):
+    market = await Market(tmp_path, think=answering(opt_outs=[{"person": "derek"}], memory=[{"scope": "gossip", "subject": "derek", "key": "x", "value": "y"}])).open()
+    with pytest.raises(ValueError):
+        await market.hears("marcus", "Please leave Derek alone.")
+    assert (await market.write(mail("derek"))).rule == 1
+    assert len(market.notes("item")) == 1
+    await market.close()
+
+
 async def test_a_mail_from_an_unknown_person_can_be_answered(talking):
     await talking.event("mail.received", {"mail_id": "m-9", "person": "new-colleague", "team": "fennel-labs", "name": "Nora New", "text": "Hello"}, "e-9")
     assert len(talking.sent(to="new-colleague")) == 1

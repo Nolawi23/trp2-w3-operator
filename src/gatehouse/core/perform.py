@@ -184,15 +184,15 @@ class Exit:
             async with asyncio.timeout(self._timing.door_gives_up_s):
                 while True:
                     with self._store.transaction():
-                        next = self._take(id, door, known)
-                    if isinstance(next, Result):
-                        return next
-                    if isinstance(next, Message):
+                        taken = self._take(id, door, known)
+                    if isinstance(taken, Result):
+                        return taken
+                    if isinstance(taken, Message):
                         break
-                    for text in next:
+                    for text in taken:
                         known[text] = await door.look_up(replace(self._message(row), text=text))
                 self._at("sending", row["key"])
-                ref = await door.send(next)
+                ref = await door.send(taken)
         except Exception as fault:  # also the end of its time
             return self._failed(id, fault)
         self._at("sent", row["key"])
@@ -343,6 +343,7 @@ class Exit:
                 self._ready(id)
                 if crashed:  # that was our own fault, not the service's
                     self._set(id, next_try=None)
+                    self._after_the_last_try(row, "each time the program ended while it was being sent")
                 self._trace_row("not arrived", id)
         result = self._result(self._get(id))
         return Result("go on", key) if result.status == "later" and crashed else result
@@ -367,9 +368,13 @@ class Exit:
                 self._set(id, tries=row["tries"] + 1, next_try=next_try, fault=why)
             row = self._get(id)
             self._trace_row("later", id, fault=why, tries=row["tries"])
-            if row["tries"] > len(waits) and not self._is_item(row):
-                self.item(row["key"], f"{self._describe(row)} did not go out after {row['tries']} tries, the last one on {self._now()[:16]} UTC: {why}. It stays open.")
+            self._after_the_last_try(row, why)
         return self._result(row)
+
+    def _after_the_last_try(self, row: sqlite3.Row, why: str) -> None:
+        """The owner hears of it. The action stays open, and proposing it again starts anew."""
+        if row["tries"] > len(self._timing.retry_after_min) and not self._is_item(row):
+            self.item(row["key"], f"{self._describe(row)} did not go out after {row['tries']} tries, the last one on {self._now()[:16]} UTC: {why}. It stays open.")
 
     # --- small parts ---
 

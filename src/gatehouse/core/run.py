@@ -133,45 +133,60 @@ class Run:
         id, kind, payload = event["event_id"], event["kind"], event.get("payload") or {}
         if self.store.one("SELECT 1 FROM events WHERE id = ?", id):
             return False
-        if event.get("virtual_now"):
-            self.clock.move_to(event["virtual_now"])
+        if not isinstance(payload, dict):
+            payload = {"payload": payload}
+        if isinstance(event.get("virtual_now"), str):
+            with suppress(ValueError):  # a time that we cannot read moves nothing
+                self.clock.move_to(event["virtual_now"])
         inner, content = payload.get(_INNER_ID.get(kind)), hash_of(payload)
-        same = self.store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE kind = ? AND inner_id = ? AND content = ? ORDER BY n LIMIT 1", kind, str(inner), content) if inner else None
-        person = team = None
-        if kind == "mail.received" and isinstance(payload.get("person"), str):
-            person, team = self._writer(payload)
+        inner = str(inner) if inner and isinstance(inner, (str, int)) else None
+        same = self.store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE kind = ? AND inner_id = ? AND content = ? ORDER BY n LIMIT 1", kind, inner, content)
+        person, team = self._writer(payload) if kind == "mail.received" else (None, None)
         self.store.add(
-            "events", id=id, kind=kind, inner_id=str(inner) if inner else None, content=content, payload=as_json(payload), person=person, team=team,
+            "events", id=id, kind=kind, inner_id=inner, content=content, payload=as_json(payload), person=person, team=team,
             campaign=self.store.get("campaign", FIRST_CAMPAIGN), at=stamp(self.clock.now()), same_as=same["id"] if same else None,
         )
         self.trace.write("event", trigger=id, kind=kind, same_as=same["id"] if same else None)
-        problem = None
-        if kind == "approval.decided":
-            problem = self._exit.approvals.decide(payload, id, repeated=same is not None)
-            self.trace.write("decision", trigger=id, approval=payload.get("approval_id"), decision=payload.get("decision"), by=payload.get("by"), reason=problem)
-        elif kind == "owner.changed" and not same:
-            what = str(payload.get("fact") or f"{payload.get('entry')} '{payload.get('id')}'")
-            problem = self._owner_changed(what, payload, id)
-            self.trace.write("owner change", trigger=id, what=what, reason=problem)
-        elif kind == "delivery.updated" and payload.get("state") == "finished":
-            self.store.run(
-                "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state IN ('done', 'unknown') AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
-                stamp(self.clock.now()), payload.get("team"), payload.get("number"),
-            )
+        try:
+            with self.store.transaction():
+                problem = self._read(kind, payload, id, person, repeated=same is not None)
+        except Exception as fault:  # what the world sends may look different from what we expect
+            problem = f"The event '{id}' ({kind}) has values that we cannot read, so nothing changed: {type(fault).__name__}: {fault}"
         if problem:
             self._exit.item(id, problem)
         return True
 
-    def _writer(self, payload: dict) -> tuple[str, str | None]:
+    def _read(self, kind: str, payload: dict, id: str, person: str | None, *, repeated: bool) -> str | None:
+        """What code can take from an event without any agent. Gives a line for the owner if something is wrong with it."""
+        if kind == "mail.received" and payload and not person:
+            return f"A mail came in ('{id}'), and we cannot tell who wrote it."
+        if kind == "approval.decided":
+            problem = self._exit.approvals.decide(payload, id, repeated=repeated)
+            self.trace.write("decision", trigger=id, approval=payload.get("approval_id"), decision=payload.get("decision"), by=payload.get("by"), reason=problem)
+            return problem
+        if kind == "owner.changed" and not repeated:
+            what = str(payload.get("fact") or f"{payload.get('entry')} '{payload.get('id')}'")
+            problem = self._owner_changed(what, payload, id)
+            self.trace.write("owner change", trigger=id, what=what, reason=problem)
+            return problem
+        if kind == "delivery.updated" and payload.get("state") == "finished":
+            self.store.run(
+                "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state IN ('done', 'unknown') AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
+                stamp(self.clock.now()), payload.get("team"), payload.get("number"),
+            )
+        return None
+
+    def _writer(self, payload: dict) -> tuple[str | None, str | None]:
         """Who wrote. Somebody we do not know yet is added, so that we can answer."""
-        known = self.contacts.get("person", payload["person"])
-        if known is None:
-            team = payload.get("team")
-            if team and self.contacts.get("team", team) is None:
-                self.contacts.add_team(team, team)
-            self.contacts.add_person(payload["person"], team, payload.get("name") or payload["person"], payload.get("address"))
-            return payload["person"], team
-        return known["id"], known["team"]
+        id, team, name, address = (value if isinstance(value := payload.get(field), str) and value.strip() else None for field in ("person", "team", "name", "address"))
+        if id is None:
+            return None, None
+        if known := self.contacts.get("person", id):
+            return id, known["team"]
+        if team and self.contacts.get("team", team) is None:
+            self.contacts.add_team(team, team)
+        self.contacts.add_person(id, team, name or id, address)
+        return id, team
 
     def _owner_changed(self, what: str, payload: dict, event: str) -> str | None:
         """A change by the owner counts from now on, and is itself the approval of the new version. Gives what went wrong."""
@@ -228,9 +243,9 @@ class Run:
         if self.think is None:
             return
         work = await self.think({"event_id": id, "kind": row["kind"], "virtual_now": row["at"], "payload": payload}, self)
+        for opt_out in work.opt_outs:  # saved one by one: nothing that goes wrong after it takes an opt-out back
+            self.leave_alone(**opt_out, because=id)
         with self.store.transaction():
-            for opt_out in work.opt_outs:
-                self.leave_alone(**opt_out, because=id)
             for entry in work.memory:
                 self.memory.remember(**entry, source=id, source_time=row["at"])
         for proposal in work.proposals:

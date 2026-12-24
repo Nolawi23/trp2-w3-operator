@@ -128,6 +128,8 @@ async def test_a_yes_from_the_stand_in_ends_when_the_limit_is_lowered_before_sen
     market.doors["orders"].down = False
     await market.later(days=1)
     assert market.sent("orders") == [] and market.action(PILOT)["state"] == "waiting"
+    [note] = market.notes("item")
+    assert "rule 12" in note and "decide again" in note, "the owner is asked, because the queue has only the old request"
 
 
 async def test_the_stand_in_cannot_release_a_price_that_the_owner_never_approved(tmp_path):
@@ -373,3 +375,25 @@ async def test_the_stand_in_cannot_overturn_what_the_owner_decided(market):
     await market.decides(item, "no")
     await market.decides(item, "yes", by="biniam")
     assert market.sent("orders") == [] and len(market.notes("item")) == 1
+
+
+async def test_asking_the_owner_never_waits_for_the_owner(market):
+    rule = {"version": 1, "scope": "all agents", "owner": "Selam Tesfaye", "text": "A rule that goes too far.", "type": "needs_approval", "values": {"kinds": ["approval_request", "ask"]}}
+    await market.changes(entry="rule", id=13, set=rule)
+    assert (await market.write(pilot("fennel-labs"))).status == "waiting"
+    [request] = market.sent("approvals")
+    assert "Fennel Labs" in request
+
+
+async def test_a_saved_text_that_does_not_hold_any_more_is_not_sent_and_the_owner_hears_it(market):
+    asked = await market.write(discount("quayside-freight"))
+    await market.decides(asked.approval, "yes")
+    event = await market.hears("marcus")
+    market.doors["mail"].down = True
+    promise = await market.write(reply(event, "Good news: {{approved.%s}}." % asked.approval))
+    assert promise.status == "later"
+    await market.decides(asked.approval, "no")
+    market.doors["mail"].down = False
+    await market.later(days=1)
+    assert market.sent() == [] and market.action(promise.key)["state"] == "refused"
+    assert any("Marcus Oyelaran" in note and "was not sent" in note for note in market.notes("item"))

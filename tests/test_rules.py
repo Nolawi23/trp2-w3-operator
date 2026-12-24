@@ -11,7 +11,7 @@ import yaml
 
 from gatehouse import registry
 from gatehouse.config import REGISTRY_DIR, REPO_ROOT
-from gatehouse.core.proposals import Origin
+from gatehouse.core.proposals import CODE, Origin
 from market import Market, ask, call, discount, mail, pilot, pipeline, reply
 
 
@@ -90,9 +90,10 @@ async def test_a_key_holds_no_time_and_nothing_random(tmp_path):
     assert keys[0] == keys[1] and len(keys[0]) == 6
 
 
-async def test_an_unknown_kind_waits_and_goes_nowhere(market):
-    result = await market.write({"kind": "press_release", "text": "We are on television."})
-    assert result.status == "waiting"
+@pytest.mark.parametrize("origin", [Origin(agent="conversation"), CODE], ids=["by an agent", "by code"])
+async def test_an_unknown_kind_waits_and_goes_nowhere(market, origin):
+    result = await market.run.perform({"kind": "press_release", "text": "We are on television."}, origin)
+    assert result.status == "waiting" and "press_release" in result.reason
     assert [d for d in market.doors if market.sent(d)] == ["approvals"]
 
 

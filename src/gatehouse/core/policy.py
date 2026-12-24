@@ -71,7 +71,7 @@ def decide(proposal: dict, facts: Facts) -> Decision:
         if found := check(proposal, facts):
             return Decision("never", *found)
     no_room = _no_room(proposal, facts)  # holds even after a yes
-    for check in () if facts.approved_by else _WAIT:
+    for check in () if facts.approved_by or kind_of(proposal).by_code_only else _WAIT:  # asking the owner never waits for the owner
         if found := check(proposal, facts):
             return Decision("wait", found[0], f"{found[1]}. {no_room[1]}" if no_room else found[1])
     if no_room:
