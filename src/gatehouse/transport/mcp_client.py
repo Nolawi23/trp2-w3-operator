@@ -1,5 +1,6 @@
 # Reused from my Week 2 harness, commit e4a03cdc
-# Changed since: list_tools follows nextCursor.
+# Changed since: list_tools follows nextCursor; endpoint_reply is tried once here, because the relay worker sends
+# the copies; room for more connections, so that a second copy never waits for the first.
 """MCP Streamable HTTP client shared by Relay and World endpoints."""
 
 from __future__ import annotations
@@ -19,6 +20,8 @@ from gatehouse.transport.redaction import redact_string
 logger = logging.getLogger(__name__)
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
+# The relay worker repeats these itself, on its own clock.
+_TRIED_ONCE = frozenset({"endpoint_inbox_next", "endpoint_reply"})
 DEFAULT_MCP_TIMEOUT = httpx.Timeout(connect=20.0, read=30.0, write=15.0, pool=15.0)
 
 
@@ -153,7 +156,7 @@ class MCPHttpClient:
         self._client = httpx.AsyncClient(
             timeout=self.timeout,
             limits=httpx.Limits(
-                max_connections=32,
+                max_connections=128,
                 max_keepalive_connections=16,
                 keepalive_expiry=60.0,
             ),
@@ -237,9 +240,8 @@ class MCPHttpClient:
         expect_response: bool = True,
     ) -> dict[str, Any]:
         tool_name = str((payload.get("params") or {}).get("name") or "")
-        # Long-poll endpoint_inbox_next is retried by RelayWorker._poll_worker itself;
-        # all other RPCs (initialize, tools/list, world calls, endpoint_reply) retry transient 5xx/network hiccups.
-        max_attempts = 1 if tool_name == "endpoint_inbox_next" else 5
+        # All other RPCs (initialize, tools/list, endpoint_inbox_ack, world calls) retry transient 5xx/network hiccups.
+        max_attempts = 1 if tool_name in _TRIED_ONCE else 5
         response: httpx.Response | None = None
         for attempt in range(1, max_attempts + 1):
             delay = backoff_delay(attempt) if attempt < max_attempts else 0.0

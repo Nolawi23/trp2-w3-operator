@@ -131,10 +131,11 @@ class ProbeHandler:
 
 def build_worker(relay_key: str, *, state_dir: Path = config.STATE_DIR, captures_dir: Path = config.CAPTURES_DIR,
                  transport: httpx.AsyncBaseTransport | None = None,
-                 handler_cls: type[ProbeHandler] = ProbeHandler) -> RelayWorker:
+                 handler_cls: type[ProbeHandler] = ProbeHandler,
+                 timing: config.RelayTiming = config.RELAY) -> RelayWorker:
     store, captures = ProbeStore(state_dir / STORE_FILE), Captures(captures_dir)
     return RelayWorker(handler_cls(store, captures, transport), store, captures, relay_key=relay_key,
-                       transport=transport)
+                       transport=transport, timing=timing)
 
 
 class _RedactingFormatter(logging.Formatter):

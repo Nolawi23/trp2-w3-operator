@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 AGENT_NAME = "gatehouse-operator"
@@ -9,8 +10,24 @@ AGENT_VERSION = "0.0.1"
 
 RELAY_URL = "https://simhours.10academy.org/api/mcp/relay"
 WORLD_HOST = "simhours.10academy.org"  # the only host that may ever receive a door token
-POLL_WAIT_S = 20  # the relay allows 0-25
-POLL_CONCURRENCY = 2  # the relay allows 4
+
+
+@dataclass(frozen=True)
+class RelayTiming:
+    """How long we wait for the relay. In Week 2 health checks expired because one lost reply cost 30 s."""
+
+    polls: int = 4  # at once; the relay allows 4
+    poll_wait_s: float = 5  # the relay allows 0-25
+    poll_gives_up_s: float = 10  # one whole poll, so that a dead connection cannot hold it for long
+    poll_retry_cap_s: float = 5  # longest wait after failed polls, so that we are back soon after a break
+    reply_again_s: float = 1.5  # no confirmation yet: send the same reply on another connection
+    reply_copies: int = 4  # at the same time
+    reply_copy_gives_up_s: float = 6  # a stuck copy makes room for a new one
+    reply_after_deadline_s: float = 5  # then nobody waits for the reply any more
+    reply_default_limit_s: float = 60  # for an item that carries no deadline
+
+
+RELAY = RelayTiming()
 
 MAX_REPLY_BYTES = 65_536  # 64 KiB, relay limit
 MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0

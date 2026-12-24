@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from gatehouse.config import RelayTiming
 from gatehouse.simhours.probe import ProbeHandler, build_worker
 
 RELAY_KEY = "swrelay.v1.test-relay-key-000"
@@ -28,6 +29,14 @@ class FakeSimHours:
         self.world_pages: list[list[dict[str, Any]]] = [[{"name": "mail_send", "description": "d", "inputSchema": {}}]]
         self.world_status = 200
         self.relay_status = 200
+        # What the relay does with the copies of a reply, in order: "ok", "swallow" (never arrives),
+        # "silent" (arrives, but the confirmation is lost), "expired", "unknown". After the list: "ok".
+        self.reply_script: dict[str, list[str]] = {}
+        self.copies: dict[str, int] = {}  # copies sent to the relay, also the swallowed ones
+        self.copies_open = self.most_copies_open = 0
+        self.hanging_polls = 0  # the next polls never answer
+        self.polls_open = self.most_polls_open = 0
+        self.poll_waits: set[Any] = set()
         self.world_hangs = False
         self._ids = itertools.count(1)
 
@@ -67,25 +76,51 @@ class FakeSimHours:
 
     async def _relay_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "endpoint_inbox_next":
-            if not self.inbox:
-                await asyncio.sleep(0.005)
-            return {"item": self.inbox.pop(0) if self.inbox else None}
+            self.poll_waits.add(args["wait_s"])
+            self.polls_open += 1
+            self.most_polls_open = max(self.most_polls_open, self.polls_open)
+            try:
+                if self.hanging_polls:
+                    self.hanging_polls -= 1
+                    await asyncio.Event().wait()
+                if not self.inbox:
+                    await asyncio.sleep(0.005)
+                return {"item": self.inbox.pop(0) if self.inbox else None}
+            finally:
+                self.polls_open -= 1
         if name == "endpoint_inbox_ack":
             self.acked.append(args["message_id"])
             return {"acked": True}
         if name == "endpoint_reply":
-            self.replies.append(args)
-            return {"message_id": args["message_id"], "status": "accepted"}
+            return await self._take_reply(args)
         raise AssertionError(f"unexpected relay tool {name}")
 
+    async def _take_reply(self, args: dict[str, Any]) -> dict[str, Any]:
+        mid = args["message_id"]
+        script = self.reply_script.get(mid) or []
+        said = script[self.copies.get(mid, 0)] if self.copies.get(mid, 0) < len(script) else "ok"
+        self.copies[mid] = self.copies.get(mid, 0) + 1
+        self.copies_open += 1
+        self.most_copies_open = max(self.most_copies_open, self.copies_open)
+        try:
+            if said == "swallow":
+                await asyncio.Event().wait()
+            again = any(r["message_id"] == mid for r in self.replies)
+            self.replies.append(args)
+            if said == "silent":
+                await asyncio.Event().wait()
+            return {"message_id": mid, "status": said if said != "ok" else "duplicate" if again else "accepted"}
+        finally:
+            self.copies_open -= 1
+
     def push(self, tool: str | None, args: dict[str, Any] | None = None, *, kind: str = "call",
-             run_id: str | None = None, message_id: str | None = None, **extra: Any) -> str:
+             run_id: str | None = None, message_id: str | None = None, limit_s: float = 5, **extra: Any) -> str:
         """Queue one envelope with the keys Week 2 really received."""
         mid = message_id or f"msg_{next(self._ids)}"
         now = time.time()
         item = {"message_id": mid, "kind": kind, "tool": tool, "args": args or {}, "run_id": run_id, "delivery": 1,
                 "sent_at": "2026-12-25T06:00:00+00:00", "deadline": "2026-12-25T06:00:05+00:00",
-                "deadline_ms": int((now + 5) * 1000), **extra}
+                "deadline_ms": int((now + limit_s) * 1000), **extra}
         self.inbox.append(item)
         return mid
 
@@ -96,10 +131,11 @@ class FakeSimHours:
 class Rig:
     """One running probe on a folder. Make a second Rig on the same folder to act as a restart."""
 
-    def __init__(self, root: Path, sim: FakeSimHours, handler_cls: type[ProbeHandler] = ProbeHandler) -> None:
+    def __init__(self, root: Path, sim: FakeSimHours, handler_cls: type[ProbeHandler] = ProbeHandler,
+                 timing: RelayTiming = RelayTiming()) -> None:
         self.root, self.sim = root, sim
         self.worker = build_worker(RELAY_KEY, state_dir=root / "state", captures_dir=root / "captures",
-                                   transport=sim.transport(), handler_cls=handler_cls)
+                                   transport=sim.transport(), handler_cls=handler_cls, timing=timing)
         self.handler = self.worker.handler
         self._loop_task: asyncio.Task[None] | None = None
 

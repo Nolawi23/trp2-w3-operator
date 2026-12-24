@@ -130,7 +130,7 @@ class Once:
             self._store.claim(key)
             reply = await work()
             self._store.complete(key, reply)
-            return reply, False
+            return self._store.get(key) or reply, False
         finally:
             del self._running[key]
             done.set()
