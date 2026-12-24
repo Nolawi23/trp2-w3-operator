@@ -30,6 +30,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+def set_aside(path: Path) -> Path | None:
+    """Move a closed store and its -wal and -shm files into old-<time>/ next to it. Deletes nothing."""
+    files = [f for f in (path, Path(f"{path}-wal"), Path(f"{path}-shm")) if f.exists()]
+    if not files:
+        return None
+    folder = path.parent / f"old-{datetime.now(timezone.utc):%Y%m%dT%H%M%S.%fZ}"
+    folder.mkdir()
+    for f in files:
+        f.rename(folder / f.name)
+    return folder
+
+
 class ProbeStore:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

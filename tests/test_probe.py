@@ -374,6 +374,69 @@ async def test_a_refused_key_stops_the_probe(tmp_path: Path, sim: FakeSimHours, 
         await asyncio.wait_for(serving, 3)
 
 
+# --- a corrected shape and the next check ------------------------------------------------------------------------
+
+@pytest.fixture
+def start_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The real main() on a temporary folder. Only the serving itself is left out: a Rig does that."""
+    async def no_serving(_key: str) -> None:
+        return None
+    keys = tmp_path / "keys.env"
+    keys.write_text(f"{config.RELAY_KEY_NAME}={RELAY_KEY}\n")
+    monkeypatch.setattr(config, "KEYS_FILE", keys)
+    monkeypatch.setattr(config, "STATE_DIR", tmp_path / "state")
+    monkeypatch.setattr(probe, "_run", no_serving)
+    monkeypatch.setattr(probe, "setup_logging", lambda: None)
+    return probe.main
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+async def test_a_second_check_after_a_shape_change(tmp_path: Path, sim: FakeSimHours, start_command: Any,
+                                                   monkeypatch: pytest.MonkeyPatch, fresh: bool) -> None:
+    """Week 2 checks used the same made-up ids every time, with a null run_id in the envelope."""
+    async def check() -> list[dict[str, Any]]:
+        async with Rig(tmp_path, sim) as rig:
+            return [await rig.call("start_session", start_args("check-run_id", mcp_url="check-mcp_url"), run_id=None),
+                    await rig.call("deliver", event_args("check-event_id"), run_id=None),
+                    await rig.call("stop", stop_args("check-stop_id"), run_id=None)]
+
+    first = await check()
+    monkeypatch.setattr(probe.shapes, "start_session_reply", lambda: {"accepted": True, "message": "new"})
+    monkeypatch.setattr(probe.shapes, "deliver_reply",
+                        lambda event_id, stopped=False: {"event_id": event_id, "status": "accepted"})
+    monkeypatch.setattr(probe.shapes, "stop_reply", lambda: {"stopped": True, "open_actions": 1})
+    assert await asyncio.to_thread(start_command, ["--fresh"] if fresh else []) == 0
+    second = await check()
+
+    new = [{"accepted": True, "message": "new"}, {"event_id": "check-event_id", "status": "accepted"},
+           {"stopped": True, "open_actions": 1}]
+    assert second == (new if fresh else first)
+
+
+def test_fresh_moves_the_old_files_and_deletes_nothing(tmp_path: Path, start_command: Any) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    old = {"probe.db": b"db", "probe.db-wal": b"wal", "probe.db-shm": b"shm"}
+    for name, data in old.items():
+        (state / name).write_bytes(data)
+    (state / "run-1.db").write_bytes(b"another store")
+    assert start_command(["--fresh"]) == 0
+    (moved,) = state.glob("old-*")
+    assert {p.name: p.read_bytes() for p in moved.iterdir()} == old
+    assert sorted(p.name for p in state.iterdir()) == [moved.name, "run-1.db"]
+
+
+def test_fresh_with_nothing_saved_and_with_no_key(tmp_path: Path, start_command: Any,
+                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    assert start_command(["--fresh"]) == 0
+    assert not list(tmp_path.glob("state/old-*"))
+    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state" / "probe.db").write_bytes(b"db")
+    monkeypatch.setattr(config, "KEYS_FILE", tmp_path / "none")
+    assert start_command(["--fresh"]) == 2  # no key, no start: the saved replies stay where they are
+    assert (tmp_path / "state" / "probe.db").read_bytes() == b"db"
+
+
 # --- start command -----------------------------------------------------------------------------------------------
 
 def test_missing_key_says_so_and_stops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -381,7 +444,7 @@ def test_missing_key_says_so_and_stops(tmp_path: Path, monkeypatch: pytest.Monke
     keys = tmp_path / "keys.env"
     keys.write_text("export OTHER_KEY=do-not-print-me\n")
     monkeypatch.setattr(config, "KEYS_FILE", keys)
-    assert probe.main() == 2
+    assert probe.main([]) == 2
     out = "".join(capsys.readouterr())
     assert "SIMHOURS_RELAY_KEY_OPERATOR is missing" in out and "do-not-print-me" not in out
 

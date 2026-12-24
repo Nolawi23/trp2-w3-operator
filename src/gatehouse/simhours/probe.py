@@ -1,10 +1,12 @@
 """Contract probe: answers the five operator tools over Relay and records what Sim Hours really sends.
 
 Start with: python -m gatehouse.simhours.probe
+After a change of contract_shapes.py add --fresh: a check repeats its ids, so it would get the old first replies.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import logging
@@ -21,9 +23,11 @@ from gatehouse.simhours.world_tools import refused_host, save_world_tools
 from gatehouse.transport.captures import Captures
 from gatehouse.transport.redaction import redact_string
 from gatehouse.transport.relay import CallError, RelayAuthError, RelayWorker
-from gatehouse.transport.store import Once, ProbeStore
+from gatehouse.transport.store import Once, ProbeStore, set_aside
 
 logger = logging.getLogger(__name__)
+
+STORE_FILE = "probe.db"
 
 
 def _key(*parts: Any) -> str:
@@ -128,7 +132,7 @@ class ProbeHandler:
 def build_worker(relay_key: str, *, state_dir: Path = config.STATE_DIR, captures_dir: Path = config.CAPTURES_DIR,
                  transport: httpx.AsyncBaseTransport | None = None,
                  handler_cls: type[ProbeHandler] = ProbeHandler) -> RelayWorker:
-    store, captures = ProbeStore(state_dir / "probe.db"), Captures(captures_dir)
+    store, captures = ProbeStore(state_dir / STORE_FILE), Captures(captures_dir)
     return RelayWorker(handler_cls(store, captures, transport), store, captures, relay_key=relay_key,
                        transport=transport)
 
@@ -159,13 +163,19 @@ async def _run(relay_key: str) -> None:
     await worker.run_forever()
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m gatehouse.simhours.probe", description="Operator contract probe.")
+    parser.add_argument("--fresh", action="store_true",
+                        help="move the saved first replies to state/old-<time>/ and start empty; use after a shape change")
+    options = parser.parse_args(argv)
     try:
         relay_key = config.read_key(config.KEYS_FILE, config.RELAY_KEY_NAME)
     except config.ConfigError as exc:
         print(exc, file=sys.stderr)
         return 2
     setup_logging()
+    if options.fresh:
+        logger.info("Fresh start. Old replies moved to: %s", set_aside(config.STATE_DIR / STORE_FILE) or "none saved")
     try:
         asyncio.run(_run(relay_key))
     except RelayAuthError as exc:
@@ -175,4 +185,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
