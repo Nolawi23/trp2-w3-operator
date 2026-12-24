@@ -276,6 +276,100 @@ async def test_one_event_that_fails_does_not_hold_up_the_others(tmp_path):
     await market.close()
 
 
+class Unsure:
+    """Agents that answer every mail, but fail for these events."""
+
+    def __init__(self, *failing):
+        self.failing, self.tries = set(failing), []
+
+    async def __call__(self, event, run):
+        self.tries.append((event["event_id"], run.clock.now()))
+        if event["event_id"] in self.failing:
+            raise RuntimeError("the model gave no answer")
+        proposals = [reply(event["event_id"])] if event["kind"] == "mail.received" else []
+        return Work(Origin(agent="conversation", trigger=event["event_id"]), proposals=proposals)
+
+    def waits(self, id):
+        times = [at for event, at in self.tries if event == id]
+        return [(b - a).total_seconds() / 60 for a, b in zip(times, times[1:])]
+
+
+async def test_an_event_that_failed_is_tried_again_with_the_waits_of_the_doors(tmp_path):
+    market = await Market(tmp_path, think=Unsure("in-1")).open()
+    with pytest.raises(RuntimeError):
+        await market.hears("ines", "Hello?", id="in-1", mail_id="m-1")
+    [first] = market.notes("item")
+    assert "in-1" in first and "Ines Carvalho" in first and "the model gave no answer" in first and "first on 2026-12-28 09:15" in first
+    assert "we do not write to Quayside Freight" in first
+    for _ in range(24 * 4 * 3):
+        await market.later(minutes=15)
+    assert market.run.think.waits("in-1") == [15, 60, 240, 720]
+    [again, last] = market.notes("item")
+    assert again == first and "5 tries" in last and "in-1" in last and "the model gave no answer" in last and "stays open" in last
+    assert market.sent(to="selam") == [first, last] and market.sent(to="ines") == []
+    assert market.run.store.one("SELECT handled_at FROM events WHERE id = 'in-1'")["handled_at"] is None
+    market.run.think.failing.clear()
+    assert (await market.run.handle_event({"event_id": "in-1", "kind": "mail.received", "payload": {}}))["status"] == "handled", "it was still open"
+    assert len(market.sent(to="ines")) == 1
+    await market.close()
+
+
+async def test_any_other_event_brings_the_next_try_and_does_not_fail_with_it(tmp_path):
+    market = await Market(tmp_path, think=Unsure("in-1", "in-2")).open()
+    for person, id in (("ines", "in-1"), ("hanna", "in-2")):
+        with pytest.raises(RuntimeError):
+            await market.hears(person, "Hello?", id=id)
+    market.run.think.failing.remove("in-2")
+    market.run.clock.move_to("2026-12-28T09:14:59Z")
+    await market.event("tick", {})
+    assert market.sent() == [], "it is not tried again before its time"
+    market.run.clock.move_to("2026-12-28T09:15:00Z")
+    assert (await market.event("mail.received", {"mail_id": "m-3", "person": "yuki", "text": "Hi"}, "in-3"))["status"] == "handled"
+    assert [m["recipient"] for m in market.doors["mail"].taken() if m["recipient"] != "selam"] == ["yuki", "hanna"], "the event that fails holds up no other team"
+    assert market.run.think.waits("in-1") == [15]
+    await market.close()
+
+
+async def test_an_event_that_comes_again_or_a_new_start_begins_the_waits_anew(tmp_path):
+    """The world may send an event again and again while the model is down. That does not use the tries up."""
+    market = await Market(tmp_path, think=Unsure("in-1")).open()
+    for _ in range(7):
+        with pytest.raises(RuntimeError):
+            await market.hears("ines", "Hello?", id="in-1")
+    assert len(market.notes("item")) == 1
+    await market.later(minutes=15)
+    await market.close()
+    market = await Market(tmp_path, think=Unsure("in-1")).open()
+    for _ in range(24 * 4 * 2):
+        await market.later(minutes=15)
+    assert market.run.think.waits("in-1") == [15, 60, 240, 720] and len(market.notes("item")) == 2
+    await market.close()
+
+
+async def test_an_event_that_is_being_worked_on_is_not_waited_for_and_one_that_was_cut_off_is_worked_on(tmp_path):
+    never, slow = asyncio.Event(), {"in-1"}
+
+    async def think(event, run):
+        if event["event_id"] in slow:
+            await never.wait()
+        return Work(Origin(agent="conversation", trigger=event["event_id"]), proposals=[reply(event["event_id"])] if event["kind"] == "mail.received" else [])
+
+    market = await Market(tmp_path, think=think).open()
+    working = asyncio.create_task(market.hears("ines", "Hello?", id="in-1"))
+    await asyncio.sleep(0.01)
+    async with asyncio.timeout(1):
+        await market.hears("hanna", "Hi", id="in-2")
+        await market.later(hours=1)
+    assert market.sent(to="ines") == [] and len(market.sent(to="hanna")) == 1
+    slow.clear()
+    working.cancel()
+    await asyncio.wait([working])
+    assert market.sent(to="ines") == []
+    await market.event("tick", {})
+    assert len(market.sent(to="ines")) == 1
+    await market.close()
+
+
 async def test_the_last_word_on_approval_mode_counts(market):
     await market.changes(fact="approval_mode", value=True)
     await market.changes(entry="owner", id="gatehouse", set={"approval_mode": False})

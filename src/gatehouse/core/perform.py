@@ -77,6 +77,15 @@ class Exit:
                 return
             await self._advance(row["id"])
 
+    def is_due(self, row: sqlite3.Row) -> bool:
+        """Whether the wait of an action or an event is over. After the last try we do not try again on our own."""
+        return row["tries"] <= len(self._timing.retry_after_min) and (row["next_try"] is None or parse(row["next_try"]) <= self._office.clock.now())
+
+    def next_try(self, tries: int) -> str | None:
+        """When to try again after so many tries that failed. None after the last one."""
+        waits = self._timing.retry_after_min
+        return stamp(self._office.clock.now() + timedelta(minutes=waits[tries - 1])) if tries <= len(waits) else None
+
     def item(self, about: str, text: str) -> None:
         """Something that only the owner can settle: a note, and a mail that tells the owner."""
         with self._store.transaction():
@@ -228,7 +237,7 @@ class Exit:
         if door is None:
             self._finish(row, None)
             return self._result(self._get(id))
-        if not self._is_due(row):
+        if not self.is_due(row):
             return self._result(row)
         if kind_of(proposal).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
             return self._hold(row, mail, reason_before)
@@ -239,10 +248,9 @@ class Exit:
             if ours := self._ours(row, text, known[text], door):
                 self._finish(row, ours[0], text)  # an earlier try had arrived after all
                 return self._result(self._get(id))
-        waits = self._timing.retry_after_min
-        next_try = stamp(self._office.clock.now() + timedelta(minutes=waits[row["tries"]])) if row["tries"] < len(waits) else None
         taken = self._store.run(
-            "UPDATE actions SET state = 'sending', worker = ?, tries = tries + 1, next_try = ? WHERE id = ? AND state IN ('saved', 'approved')", self._worker, next_try, id,
+            "UPDATE actions SET state = 'sending', worker = ?, tries = tries + 1, next_try = ? WHERE id = ? AND state IN ('saved', 'approved')",
+            self._worker, self.next_try(row["tries"] + 1), id,
         )
         if not taken:
             return self._result(self._get(id))
@@ -328,7 +336,7 @@ class Exit:
         crashed = row["worker"] != self._worker
         if self.stopped:
             return Result("stopped", key, reason="the kill switch is on")
-        if not crashed and not ask and not self._is_due(row):
+        if not crashed and not ask and not self.is_due(row):
             return self._result(row)
         if crashed and not self._is_gone(row["worker"]):
             return Result("later", key, reason="another copy of this program is sending it")
@@ -368,15 +376,13 @@ class Exit:
                 self._set(id, fault=why)
                 self._trace_row("no answer", id, fault=why)
                 return Result("ask", row["key"])
-            waits = self._timing.retry_after_min
             if row["state"] == "sending" and not asked:  # surely not taken
                 self._store.run("UPDATE handed SET times = times - 1 WHERE key = ? AND text = ?", row["key"], row["text"])
                 self._store.run("DELETE FROM handed WHERE times = 0")
                 self._ready(id)
                 self._set(id, fault=why)
             else:  # only the question failed
-                next_try = stamp(self._office.clock.now() + timedelta(minutes=waits[row["tries"]])) if row["tries"] < len(waits) else None
-                self._set(id, tries=row["tries"] + 1, next_try=next_try, fault=why)
+                self._set(id, tries=row["tries"] + 1, next_try=self.next_try(row["tries"] + 1), fault=why)
             row = self._get(id)
             self._trace_row("later", id, fault=why, tries=row["tries"])
             self._after_the_last_try(row, why)
@@ -414,9 +420,6 @@ class Exit:
         if row["tier"] == "act_and_tell":
             self._store.run("INSERT OR IGNORE INTO owner_notes (id, kind, about, text, at) VALUES (?, 'told', ?, ?, ?)", f"told:{row['key']}", row["key"], drafts.told(row["kind"], self._describe(row)), self._now())
         self._trace_row("done", row["id"], ref=ref)
-
-    def _is_due(self, row: sqlite3.Row) -> bool:
-        return row["tries"] <= len(self._timing.retry_after_min) and (row["next_try"] is None or parse(row["next_try"]) <= self._office.clock.now())
 
     def _message(self, row: sqlite3.Row) -> Message:
         proposal, aim = json.loads(row["proposal"]), Aim(*(row[name] for name in Aim.__dataclass_fields__))

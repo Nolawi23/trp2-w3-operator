@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS contacts (
 );
 CREATE TABLE IF NOT EXISTS events (
     n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, inner_id TEXT, content TEXT NOT NULL, payload TEXT NOT NULL,
-    person TEXT, team TEXT, campaign TEXT, at TEXT NOT NULL, same_as TEXT, handled_at TEXT, answer TEXT
+    person TEXT, team TEXT, campaign TEXT, at TEXT NOT NULL, same_as TEXT, handled_at TEXT, answer TEXT, tries INTEGER NOT NULL DEFAULT 0, next_try TEXT
 );
 CREATE TABLE IF NOT EXISTS actions (
     id INTEGER PRIMARY KEY, key TEXT NOT NULL, kind TEXT NOT NULL,

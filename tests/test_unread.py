@@ -136,8 +136,8 @@ async def test_the_hold_is_one_line_in_the_trace_and_lasts_until_the_mail_is_rea
     assert "in-2" in held["reason"] and "Ines Carvalho" in held["reason"]
     assert (await market.write(call("hanna"))).status == "done", "another team is not held back"
     agents.broken = False
-    await market.hears("ines", "And when could you start?", id="in-2", mail_id="m-2")
-    assert market.sent(to="ines") == ["Thank you, happy to explain."]
+    await market.later(hours=1)
+    assert market.sent(to="ines") == ["Thank you, happy to explain."], "our next try read it, and in the same moment the answer left"
     await market.close()
 
 

@@ -17,7 +17,7 @@ from weakref import WeakValueDictionary
 
 from gatehouse import registry
 from gatehouse.config import CORE, CoreTiming
-from gatehouse.core.clock import Clock, stamp
+from gatehouse.core.clock import Clock, parse, stamp
 from gatehouse.core.contacts import Contacts
 from gatehouse.core.locks import hold
 from gatehouse.core.memory import Memory
@@ -103,6 +103,11 @@ class Run:
         return await self._exit.perform(proposal, origin)
 
     async def work_due(self) -> None:
+        """What is due now: first the events that we could not work on, then the actions that wait."""
+        for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
+            if self._is_due(row["id"]):
+                with suppress(Exception):  # it has its next try, and the others must go on
+                    await self._work_on(row["id"], again=True)
         await self._exit.work_due()
 
     async def stop(self, reason: str) -> int:
@@ -215,10 +220,11 @@ class Run:
             self.store.set("approval_mode", changes["approval_mode"])
         return None
 
-    async def _work_on(self, id: str) -> bool:
+    async def _work_on(self, id: str, *, again: bool = False) -> bool:
         """Work on a saved event, once. A repeat waits for the first. Gives whether there was something to do.
 
         What is due goes out after this, not in here: a mail that is still open holds back its own team.
+        `again`: we try it on our own. When the event comes again or the program starts, its waits begin anew.
         """
         lock = self._events.get(id) or self._events.setdefault(id, asyncio.Lock())
         async with lock:
@@ -229,14 +235,30 @@ class Run:
             if not stopped and row["same_as"] is None:
                 try:
                     await self._think(row)
-                except Exception as fault:  # the event stays open
-                    self.trace.write("event failed", trigger=id, reason=f"{type(fault).__name__}: {fault}")
-                    self._exit.item(id, f"We could not work on the event '{id}' ({row['kind']}): {type(fault).__name__}: {fault}. It is tried again when it comes again or when the program starts.")
+                except Exception as fault:
+                    self._failed(row, row["tries"] + 1 if again else 1, f"{type(fault).__name__}: {fault}")
                     raise
             answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
             self.store.run("UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id)
             self.trace.write("event ignored" if stopped else "event handled", trigger=id)
             return True
+
+    def _is_due(self, id: str) -> bool:
+        """Whether we may try an open event again now: nobody works on it at this moment, and its wait is over."""
+        row, lock = self.store.one("SELECT * FROM events WHERE id = ?", id), self._events.get(id)
+        return not self._exit.stopped and row["handled_at"] is None and not (lock and lock.locked()) and self._exit.is_due(row)
+
+    def _failed(self, row: sqlite3.Row, tries: int, why: str) -> None:
+        """The event stays open and is tried again. The owner hears of the first failure, and once more after the last try."""
+        id, next_try = row["id"], self._exit.next_try(tries)
+        self.store.run("UPDATE events SET tries = ?, next_try = ? WHERE id = ?", tries, next_try, id)
+        self.trace.write("event failed", trigger=id, reason=why, tries=tries, next_try=next_try)
+        what = f"We could not work on the event '{id}' ({row['kind']}" + (f" from {self.contacts.name('person', row['person'])})" if row["person"] else ")")
+        silent = f" Until it is read, we do not write to {self.contacts.name('team', row['team']) or self.contacts.name('person', row['person'])}." if row["person"] else ""
+        if next_try is None:
+            self._exit.item(id, f"{what} in {tries} tries, the last one on {self.clock.now():%Y-%m-%d %H:%M} UTC: {why}. It stays open, and we try it again when it comes again or when the program starts.{silent}")
+        elif row["tries"] == 0:
+            self._exit.item(id, f"{what}: {why}. We try it again on our own, first on {parse(next_try):%Y-%m-%d %H:%M} UTC.{silent}")
 
     async def _think(self, row: sqlite3.Row) -> None:
         """Give the event to the agents and carry out what they return: opt-outs first, then memory, then proposals."""
