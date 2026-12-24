@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import subprocess
 import time
 
 import pytest
 
-from gatehouse.config import CORE
+from gatehouse.config import CORE, REPO_ROOT, STATE_DIR, TRACES_DIR
 from gatehouse.core.proposals import Origin
 from market import Market, ask, call, mail, pilot, pipeline, reply
 
@@ -152,6 +153,17 @@ async def test_what_does_not_leave_is_in_the_trace_with_rule_and_reason(market, 
     await market.write(proposal)
     lines = [l for l in market.trace() if l["step"] == step]
     assert lines and lines[0]["reason"] and (step == "rewrite" or lines[0]["rule"])
+
+
+def test_raw_traces_stay_out_of_the_repository():
+    """They hold names and reasons. The folder `traces/` is only for the ones that somebody copies there on purpose."""
+
+    def ignored(path):
+        return subprocess.run(["git", "-C", str(REPO_ROOT), "check-ignore", "-q", str(path)]).returncode == 0
+
+    assert TRACES_DIR == STATE_DIR / "traces"
+    if (REPO_ROOT / ".git").exists():  # a copy of the code has none
+        assert ignored(TRACES_DIR / "run-1.jsonl") and not ignored(REPO_ROOT / "traces" / "run-1.jsonl")
 
 
 async def test_every_line_of_the_trace_has_the_same_fields(market):

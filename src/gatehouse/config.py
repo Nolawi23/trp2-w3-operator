@@ -47,7 +47,7 @@ MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = REPO_ROOT / "state"
 CAPTURES_DIR = REPO_ROOT / "captures"
-TRACES_DIR = REPO_ROOT / "traces"
+TRACES_DIR = STATE_DIR / "traces"  # git ignores them. `traces/` in the repository is only for the ones that we copy there on purpose
 REGISTRY_DIR = REPO_ROOT / "registry"
 
 KEYS_FILE = Path.home() / ".config" / "trp2" / "keys.env"
