@@ -6,6 +6,7 @@ a field that its kind does not have is refused.
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -144,7 +145,7 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             if event is None:
                 raise Unfit(f"there is no mail from a person with the event id '{proposal['event']}'")
             person = _known(contacts, "person", event["person"])
-            return Aim(f"reply:{_part(event['same_as'] or event['id'])}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
+            return Aim(f"reply:{_part(_told_by(event))}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
         case "call":
             person = _known(contacts, "person", proposal["person"])
             return Aim(f"call:{_part(person['team'] or person['id'])}:{slot_time(proposal['slot']):%Y-%m-%dT%H:%MZ}", person["id"], person["id"], person["team"])
@@ -159,10 +160,10 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             return Aim(_numbered(store, "discount", team, proposal["number"]), team, team=team, product=product_of(store, live, team))
         case "pipeline":
             team = _known(contacts, "team", proposal["team"])["id"]
-            event = store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE id = ?", proposal["follows"])
+            event = store.one("SELECT * FROM events WHERE id = ?", proposal["follows"])
             if event is None and store.one("SELECT 1 FROM actions WHERE key = ?", proposal["follows"]) is None:
                 raise Unfit(f"there is no event or action '{proposal['follows']}' that this record could follow")
-            return Aim(f"pipeline:{_part(team)}:{_part(event['id']) if event else proposal['follows']}", team, team=team)
+            return Aim(f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}", team, team=team)
         case "ask":
             owner = live.owner
             if proposal["person"] not in {p["id"] for p in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if p}:
@@ -199,6 +200,12 @@ def _known(contacts: Contacts, kind: str, id: str) -> dict:
     if found is None:
         raise Unfit(f"there is no {kind} '{id}'")
     return found
+
+
+def _told_by(event: sqlite3.Row) -> str:
+    """The id that stays the same when something is told twice. A mail keeps its own id, also when a copy of it looks different."""
+    own = event["inner_id"] if event["kind"] == "mail.received" else None
+    return own or event["same_as"] or event["id"]
 
 
 def _numbered(store: Store, name: str, team: str, number: int) -> str:

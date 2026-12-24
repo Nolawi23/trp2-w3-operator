@@ -71,7 +71,7 @@ def test_the_start_alone_finishes_what_was_saved(tmp_path, mode, kind):
 # --- 2: crash while an event is handled -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("point, key", [("event_saved", "in-1"), ("sent", "reply:in-1"), ("done", "reply:in-1")])
+@pytest.mark.parametrize("point, key", [("event_saved", "in-1"), ("sent", "reply:m-1"), ("done", "reply:m-1")])
 @pytest.mark.parametrize("mode", MODES)
 def test_an_event_is_finished_after_a_crash(tmp_path, mode, point, key):
     assert lab.children([(tmp_path, mode, "an_event", (point, key), MONDAY)]) == [lab.KILLED]

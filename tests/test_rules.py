@@ -83,11 +83,11 @@ async def test_every_kind_has_its_fixed_key_tier_and_door(market):
     event = await market.hears("hanna")
     expected = {
         "mail:delivery-harness-1:marcus:1": (mail("marcus"), "done", "act_and_tell", "mail"),
-        f"reply:{event}": (reply(event), "done", "act_and_tell", "mail"),
+        f"reply:m-{event}": (reply(event), "done", "act_and_tell", "mail"),
         "call:fennel-labs:2026-12-30T14:00Z": (call("hanna", "2026-12-30T17:00+03:00"), "done", "act_and_tell", "calendar"),
         "pilot:fennel-labs:1": (pilot("fennel-labs"), "waiting", "wait", None),
         "discount:fennel-labs:1": (discount("fennel-labs"), "waiting", "wait", None),
-        f"pipeline:fennel-labs:{event}": (pipeline("fennel-labs", event), "done", "act", "pipeline"),
+        f"pipeline:fennel-labs:m-{event}": (pipeline("fennel-labs", event), "done", "act", "pipeline"),
     }
     for key, (proposal, status, tier, door) in expected.items():
         before = {name: len(d.taken()) for name, d in market.doors.items()}
@@ -159,7 +159,7 @@ async def test_the_agent_record_can_only_make_it_stricter(market):
     assert (await market.write(pipeline("fennel-labs", event), agent="outreach")).status == "waiting", "a tool that is not in the record waits"
     assert market.sent() == []
     assert (await market.write(pipeline("loomtide", event), agent="research")).status == "done"
-    assert market.action(f"pipeline:loomtide:{event}")["tier"] == "act_and_tell"
+    assert market.action(f"pipeline:loomtide:m-{event}")["tier"] == "act_and_tell"
     assert (await market.write(mail("marcus"), agent="nobody")).status == "refused"
 
 

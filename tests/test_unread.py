@@ -162,6 +162,24 @@ async def test_a_mail_never_holds_back_what_comes_from_it(tmp_path):
     await market.close()
 
 
+async def test_a_second_copy_with_an_opt_out_holds_back_the_answer_to_the_first_one(tmp_path, agents):
+    """The same mail comes again, and this time it says more. It is no plain repeat: somebody has to read it."""
+    market = await Market(tmp_path, think=agents).open()
+    await market.hears("ines", "What does it cost?", id="in-1", mail_id="m-1")
+    market.doors["mail"].down = True
+    old = await market.write(reply("in-1"))
+    market.doors["mail"].down = False
+    agents.may_read.clear()
+    reading = asyncio.create_task(market.hears("ines", STOP, id="in-2", mail_id="m-1"))
+    await asyncio.sleep(0.01)
+    await market.later(hours=1)
+    assert market.sent(to="ines") == []
+    agents.may_read.set()
+    await reading
+    assert market.sent(to="ines") == [] and market.action(old.key)["state"] == "refused"
+    await market.close()
+
+
 async def test_people_without_a_team_or_an_address_do_not_hold_each_other_back(tmp_path, agents):
     market = await Market(tmp_path, think=agents).open()
     for person, address in (("ana", None), ("ben", None), ("cleo", ""), ("dan", " ")):

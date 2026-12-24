@@ -197,7 +197,7 @@ async def test_a_yes_for_a_replaced_text_releases_nothing(market):
     old = await market.write(reply(event, "The first text."))
     new = await market.write(reply(event, "Another text."))
     await market.decides(old.approval, "yes")
-    assert market.sent() == [] and market.action(f"reply:{event}")["state"] == "waiting"
+    assert market.sent() == [] and market.action(f"reply:m-{event}")["state"] == "waiting"
     assert len(market.notes("item")) == 1, "the owner hears that this yes was for an old text"
     await market.decides(new.approval, "yes")
     assert market.sent() == ["Another text."]

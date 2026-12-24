@@ -10,7 +10,7 @@ import pytest
 from gatehouse.config import REPO_ROOT
 from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
-from market import Market, mail, pipeline, reply
+from market import Market, mail, pilot, pipeline, reply
 
 
 def answering(*more, opt_outs=(), memory=(), text="Thank you, happy to explain."):
@@ -45,12 +45,48 @@ async def test_the_same_mail_under_a_new_event_id_gives_one_reply(talking):
     await talking.hears("hanna", "Hello", id="e-2", mail_id="m-1")
     assert len(talking.sent()) == 1 and talking.run.think.seen == ["e-1"]
     result = await talking.write(reply("e-2", "A second answer."))
-    assert (result.status, result.key) == ("done", "reply:e-1"), "both events are the same mail"
+    assert (result.status, result.key) == ("done", "reply:m-1"), "both events are the same mail"
     assert len(talking.sent()) == 1
-    await talking.hears("hanna", "Hello again", id="e-3", mail_id="m-1")
-    assert len(talking.sent()) == 2, "other content is a new event"
     await talking.hears("hanna", "Hello", id="e-4", mail_id="m-2")
-    assert len(talking.sent()) == 3, "another mail with the same words is a new event"
+    assert len(talking.sent()) == 2, "another mail with the same words is a new event"
+
+
+async def test_a_second_copy_that_looks_different_is_read_but_the_mail_gets_one_answer(tmp_path):
+    """The copy may hold an opt-out that the first one lacked, so the agents get it too."""
+    seen = []
+
+    async def think(event, run):
+        seen.append((event["event_id"], event["payload"]["text"]))
+        opt_outs = [{"person": "derek"}] if "leave Derek out" in event["payload"]["text"] else []
+        return Work(Origin(agent="conversation"), opt_outs=opt_outs, proposals=[reply(event["event_id"], f"Answer to {event['event_id']}."), pipeline("quayside-freight", event["event_id"], stage=event["event_id"])])
+
+    market = await Market(tmp_path, think=think).open()
+    mail_1 = {"mail_id": "m-1", "person": "ines", "text": "Hello"}
+    await market.event("mail.received", {**mail_1, "delivered_at": "09:00"}, "e-1")
+    await market.event("mail.received", {**mail_1, "delivered_at": "09:05"}, "e-2")
+    await market.event("mail.received", {**mail_1, "text": "Hello, and please leave Derek out of this."}, "e-3")
+    assert [id for id, _ in seen] == ["e-1", "e-2", "e-3"]
+    assert market.sent(to="ines") == ["Answer to e-1."], "one mail gets one answer"
+    assert market.sent("pipeline") == ["stage: e-1"], "and one record"
+    assert (await market.write(mail("derek"))).rule == 1
+    await market.close()
+
+
+async def test_a_mail_without_an_id_of_its_own_is_known_by_its_event(talking):
+    for id in ("e-1", "e-2"):
+        await talking.event("mail.received", {"person": "hanna", "text": "Hello"}, id)
+    assert len(talking.sent()) == 2 and talking.action("reply:e-1") and talking.action("reply:e-2")
+
+
+async def test_other_content_of_a_decision_is_a_new_event(market):
+    """Only a mail is one mail whatever it looks like. A yes that became a no is a new decision."""
+    asked = await market.write(pilot("fennel-labs"))
+    market.doors["orders"].down = True
+    await market.decides(asked.approval, "yes", id="d-1")
+    await market.decides(asked.approval, "no", id="d-2")
+    assert market.action("pilot:fennel-labs:1")["state"] == "refused"
+    records = [(await market.write(pipeline("fennel-labs", id))).key for id in ("d-1", "d-2")]
+    assert records == ["pipeline:fennel-labs:d-1", "pipeline:fennel-labs:d-2"]
 
 
 async def test_a_repeat_during_the_work_waits_for_the_first_answer(tmp_path):

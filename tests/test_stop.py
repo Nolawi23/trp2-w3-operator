@@ -135,14 +135,14 @@ async def test_every_step_is_one_line_in_the_trace(market):
     event = await market.hears("marcus")
     origin = Origin(agent="conversation", trigger=event, context=({"source": "thread", "size": 120},))
     await market.run.perform(reply(event, "One change costs {{price.per_change}}. {{no_discount}}"), origin)
-    line = next(l for l in market.trace() if l.get("action") == f"reply:{event}")
+    line = next(l for l in market.trace() if l.get("action") == f"reply:m-{event}")
     assert line["trigger"] == event and line["agent"] == "conversation" and line["agent_version"] == 1
     assert line["context"] == [{"source": "thread", "size": 120}]
     assert (line["tier"], line["rule"]) == ("act_and_tell", None) and line["reason"]
     assert line["versions"]["price per_change"] == 1 and line["versions"]["template no_discount"] == 1 and line["versions"]["rule 1"] == 1
     assert line["model"] is None and line["tokens"] is None and line["cost_cents"] is None
     assert line["virtual_time"].startswith("2026-12-28T09:00") and line["wall_time"]
-    steps = [l["step"] for l in market.trace() if l.get("action") == f"reply:{event}"]
+    steps = [l["step"] for l in market.trace() if l.get("action") == f"reply:m-{event}"]
     assert steps[0] == "decided" and steps[-1] == "done"
 
 
