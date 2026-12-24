@@ -1,0 +1,21 @@
+# The owner is made up. In another market this file names other people, and no code changes.
+id: gatehouse
+version: 1
+business: Gatehouse
+currency: USD
+about: Solo business in Addis Ababa. Sells what its own delivery harness builds.
+owner: {id: selam, name: Selam Tesfaye}
+stand_in: {id: biniam, name: Biniam Haile}
+staff:
+  - {id: rahel, name: Rahel Mekonnen}
+goal:
+  text: 8 qualified calls in 4 weeks
+  measure: qualified calls in the calendar
+  target: 8
+  weeks: 4
+tone: Direct, plain English, backed by evidence, no hype. Never promise a stack we have no evidence for.
+approval_mode: false
+approved: {by: Selam Tesfaye, role: owner, id: start-owner-2026-12-07}
+lineage:
+  from: Interim world 1.0.3, kb-owner (2026-12-07)
+  change: Approval mode starts off, as the owner said in the owner chat of the interim world.

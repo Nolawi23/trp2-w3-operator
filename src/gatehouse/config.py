@@ -35,6 +35,8 @@ MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = REPO_ROOT / "state"
 CAPTURES_DIR = REPO_ROOT / "captures"
+TRACES_DIR = REPO_ROOT / "traces"
+REGISTRY_DIR = REPO_ROOT / "registry"
 
 KEYS_FILE = Path.home() / ".config" / "trp2" / "keys.env"
 RELAY_KEY_NAME = "SIMHOURS_RELAY_KEY_OPERATOR"

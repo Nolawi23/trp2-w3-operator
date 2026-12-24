@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A mail template or a standard sentence. Amounts are placeholders, never typed",
+  "type": "object",
+  "required": ["id", "version", "kind"],
+  "properties": {
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "kind": {"enum": ["mail", "sentence"]},
+    "approved": {"$ref": "common.schema.json#/$defs/approved"},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  },
+  "if": {"properties": {"kind": {"const": "mail"}}, "required": ["kind"]},
+  "then": {
+    "required": ["step", "product", "subject", "body", "slots", "claims"],
+    "properties": {
+      "id": true, "version": true, "kind": true, "approved": true, "lineage": true,
+      "step": {"description": "1 is the first mail, 2 and up are follow-ups.", "type": "integer", "minimum": 1},
+      "product": {"$ref": "common.schema.json#/$defs/id"},
+      "subject": {"$ref": "common.schema.json#/$defs/text"},
+      "body": {"$ref": "common.schema.json#/$defs/text"},
+      "slots": {
+        "description": "What the agent may fill in, and what belongs there.",
+        "type": "object",
+        "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+        "additionalProperties": {"$ref": "common.schema.json#/$defs/text"}
+      },
+      "claims": {"description": "Ids of the product claims that the text makes.", "$ref": "common.schema.json#/$defs/texts"}
+    },
+    "additionalProperties": false
+  },
+  "else": {
+    "required": ["text"],
+    "properties": {
+      "id": true, "version": true, "kind": true, "approved": true, "lineage": true,
+      "text": {"$ref": "common.schema.json#/$defs/text"}
+    },
+    "additionalProperties": false
+  }
+}

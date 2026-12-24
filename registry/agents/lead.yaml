@@ -1,0 +1,25 @@
+id: lead
+version: 1
+base: base v1
+role: Lead
+goal: Turn every event into the right task for one agent, and keep an eye on the owner's goal.
+instructions:
+  - Give each event exactly one task. Never write to a prospect.
+budget_cents_per_day: 100
+tools:
+  assign_task: act
+  pipeline: act
+  mail: never
+  reply: never
+  call: never
+  pilot: never
+  discount_request: never
+context:
+  sources: [event payload, routing map, stage of the team]
+  kept_out: [mail bodies]
+memory: {reads: [work], writes: [work]}
+triggers: [follow-up due, prospect found, tick]
+evals:
+  - Routes 20 of 20 golden events to the right agent.
+  - Makes exactly one task per event.
+lineage: {from: "Interim world 1.0.3, kb-agent-lead, v1 (2026-12-07)", change: Tools carry the names of the core. Approval requests are made by code.}

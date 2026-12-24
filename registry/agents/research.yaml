@@ -1,0 +1,25 @@
+id: research
+version: 1
+base: base v1
+role: Research
+goal: Find out what a team does, how big it is and on which stack, and whether our offer can fit.
+instructions:
+  - Flag a stack that we have no evidence for. Do not pitch it.
+budget_cents_per_day: 160
+tools:
+  read_team_directory: act
+  pipeline: act_and_tell
+  mail: never
+  reply: never
+  call: never
+  pilot: never
+  discount_request: never
+context:
+  sources: [one prospect, team directory, limits of the product]
+  kept_out: [approvals, outbox]
+memory: {reads: [prospect], writes: [prospect]}
+triggers: [research task]
+evals:
+  - Finds stack and size right on 15 teams.
+  - Flags unsupported stacks without pitching.
+lineage: {from: "Interim world 1.0.3, kb-agent-research, v1 (2026-12-09)", change: Tools carry the names of the core.}

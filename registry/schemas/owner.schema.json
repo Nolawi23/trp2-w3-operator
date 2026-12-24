@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The owner, their people and how they want to be represented",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "business", "currency", "owner", "staff", "goal", "tone", "approval_mode"],
+  "properties": {
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "business": {"$ref": "common.schema.json#/$defs/text"},
+    "currency": {"description": "For the amounts in the rules.", "type": "string", "pattern": "^[A-Z]{3}$"},
+    "about": {"$ref": "common.schema.json#/$defs/text"},
+    "owner": {"$ref": "common.schema.json#/$defs/person"},
+    "stand_in": {"$ref": "common.schema.json#/$defs/person"},
+    "staff": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/person"}},
+    "goal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "measure", "target", "weeks"],
+      "properties": {
+        "text": {"$ref": "common.schema.json#/$defs/text"},
+        "measure": {"$ref": "common.schema.json#/$defs/text"},
+        "target": {"type": "integer", "minimum": 1},
+        "weeks": {"type": "integer", "minimum": 1}
+      }
+    },
+    "tone": {"$ref": "common.schema.json#/$defs/text"},
+    "approval_mode": {"description": "The value a new run starts with.", "type": "boolean"},
+    "approved": {"$ref": "common.schema.json#/$defs/approved"},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A product: what we sell, at what price, what we can show and what we may not say",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "status", "owner", "delivers", "currency", "offer", "prices", "claims", "limits", "channel"],
+  "properties": {
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "status": {"enum": ["live", "draft", "retired"]},
+    "owner": {"$ref": "common.schema.json#/$defs/text"},
+    "delivers": {"$ref": "common.schema.json#/$defs/text"},
+    "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+    "offer": {"$ref": "#/$defs/offer"},
+    "prices": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/price"}},
+    "repo": {"type": "string", "pattern": "^https://"},
+    "live_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "claims": {"type": "array", "items": {"$ref": "#/$defs/claim"}},
+    "limits": {"type": "array", "items": {"$ref": "#/$defs/limit"}},
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"$ref": "common.schema.json#/$defs/text"},
+        "contract": {"$ref": "common.schema.json#/$defs/text"},
+        "tools": {"$ref": "common.schema.json#/$defs/texts"}
+      }
+    },
+    "capacity": {
+      "description": "How many orders at this price may be open at the same time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["price", "at_once"],
+      "properties": {
+        "price": {"$ref": "common.schema.json#/$defs/id"},
+        "at_once": {"type": "integer", "minimum": 0}
+      }
+    },
+    "objections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["they_say", "answer_with"],
+        "properties": {
+          "they_say": {"$ref": "common.schema.json#/$defs/text"},
+          "answer_with": {"description": "Ids of claims or standard sentences.", "$ref": "common.schema.json#/$defs/texts"}
+        }
+      }
+    },
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  },
+  "$defs": {
+    "offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "text"],
+      "properties": {
+        "version": {"$ref": "common.schema.json#/$defs/version"},
+        "text": {"$ref": "common.schema.json#/$defs/text"},
+        "approved": {"$ref": "common.schema.json#/$defs/approved"}
+      }
+    },
+    "price": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "cents", "unit", "changes"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "version": {"$ref": "common.schema.json#/$defs/version"},
+        "cents": {"type": "integer", "minimum": 1},
+        "unit": {"$ref": "common.schema.json#/$defs/text"},
+        "changes": {"description": "How many changes one unit holds.", "type": "integer", "minimum": 0},
+        "approved": {"$ref": "common.schema.json#/$defs/approved"}
+      }
+    },
+    "claim": {
+      "description": "What we may say. A claim without evidence loads, but no text may use it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "evidence", "commit", "date"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "text": {"$ref": "common.schema.json#/$defs/text"},
+        "evidence": {"$ref": "common.schema.json#/$defs/texts"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      }
+    },
+    "limit": {
+      "description": "What we may not say, the words that give it away, and the sentence that says it right.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "words", "sentence"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "text": {"$ref": "common.schema.json#/$defs/text"},
+        "words": {"$ref": "common.schema.json#/$defs/texts"},
+        "sentence": {"$ref": "common.schema.json#/$defs/id"},
+        "evidence": {"$ref": "common.schema.json#/$defs/texts"}
+      }
+    }
+  }
+}

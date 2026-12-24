@@ -1,0 +1,81 @@
+id: delivery-harness
+version: 3
+status: live
+owner: Selam Tesfaye
+delivers: A small support-desk app in Python that our harness builds from a written order, and checked changes to that app.
+currency: USD
+offer:
+  version: 1
+  text: a Python support-desk automation built by our harness, and checked changes to it
+  approved: &start {by: Selam Tesfaye, role: owner, id: start-delivery-harness-2026-12-20}
+prices:
+  - {id: per_change, version: 1, cents: 30000, unit: accepted change, changes: 1, approved: *start}
+  - {id: pilot, version: 1, cents: 90000, unit: pilot, changes: 3, approved: *start}
+repo: https://github.com/Nolawi23/trp2-w2-harness
+live_commit: &live e4a03cdc4bacecc47947cda8258b25acf82d9146
+claims:
+  - id: repeat-safe-orders
+    text: It takes orders over the Factory v1 contract. The same order id sent again in a run gets the first answer, so nothing is ordered twice.
+    evidence: [src/harness/front_door.py, CLAIMS.md]
+    commit: *live
+    date: "2026-12-19"
+  - id: separate-examiner
+    text: >-
+      An examiner that is separate from the builder writes its own tests for each build.
+      It repeats the tests on money and approvals three times and plants faults to see whether the tests catch them.
+    evidence: [CLAIMS.md, DESIGN.md]
+    commit: *live
+    date: "2026-12-19"
+  - id: safe-fallback
+    text: A build that fails its tests does not go live. A safe fallback answers instead. It moves no money and hands the case to a person.
+    evidence: [src/harness/safe_fallback.py, CLAIMS.md]
+    commit: *live
+    date: "2026-12-19"
+  - id: money-waits
+    text: Money actions above a limit wait for a person's approval.
+    evidence: [DESIGN.md, CLAIMS.md]
+    commit: *live
+    date: "2026-12-19"
+limits:
+  - id: releases
+    text: >-
+      That every release passes. In our nine Larkspur runs no build has served a whole shift without trouble yet.
+      The safe fallback took over in runs 1 and 3 to 7, run 2 was lost to an outage, and run 8 was stopped after a test blocked a correct build.
+      In run 9 the build passed its tests and went live, then its deliveries timed out. We have not found the cause.
+      The fallback only helps before a build goes live. After that nothing switches to it by itself.
+    words: [always works, always passes, never fails, every release passes, every build passes, guarantee, guaranteed, bug-free, zero bugs, zero downtime]
+    sentence: limit_releases
+    evidence: [RESULTS.md, CLAIMS.md, evidence/runs/01a28f85-ea62-7656-a78e-a70dde045fd8/worker-log-excerpt.txt]
+  - id: existing-code
+    text: That it works on an existing codebase. The evidence covers Python support-desk apps that the harness built itself.
+    words: [existing code, existing codebase, existing system, existing app, legacy code, legacy system, your codebase, your code base, your repository, your repo]
+    sentence: limit_existing_code
+    evidence: [DESIGN.md]
+  - id: stacks
+    text: That it was tested on PHP, Go, Node or mobile.
+    words: [PHP, Laravel, Golang, in Go, Go service, Go code, Node, Node.js, NodeJS, mobile, iOS, Android, React Native, Flutter]
+    sentence: limit_stacks
+  - id: scores
+    text: Any Sim Hours score as proven by the repository. The repository stores none.
+    words: [Sim Hours, SimHours, our score, scored, benchmark, graded]
+    sentence: limit_scores
+    evidence: [CLAIMS.md, RESULTS.md]
+channel:
+  name: harness-front-door
+  contract: factory@1.0.0
+  tools: [submit_order, order_status]
+capacity: {price: pilot, at_once: 2}
+objections:
+  - they_say: Can you do it for less?
+    answer_with: [no_discount]
+  - they_say: How do I know that a build was checked?
+    answer_with: [separate-examiner]
+  - they_say: What happens when a build fails?
+    answer_with: [safe-fallback, limit_releases]
+  - they_say: Our service is in PHP, or we want a mobile app.
+    answer_with: [limit_stacks]
+  - they_say: Can it change the code we already have?
+    answer_with: [limit_existing_code]
+lineage:
+  from: Interim world 1.0.3, kb-product-delivery-harness, v3 (2026-12-20)
+  change: Runs 2, 8 and 9 are named in the first limit. The claim on repeats is limited to the tests on money and approvals, as the evidence says.

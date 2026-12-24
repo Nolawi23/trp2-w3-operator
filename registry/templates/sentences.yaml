@@ -1,0 +1,38 @@
+# Short standard sentences. An agent writes {{no_discount}} and code fills in the sentence.
+- id: no_discount
+  version: 1
+  kind: sentence
+  text: Only {{owner.name}} can approve a discount, so I cannot promise one.
+  approved: &start {by: Selam Tesfaye, role: owner, id: start-templates-2026-12-24}
+- id: needs_owner
+  version: 1
+  kind: sentence
+  text: That needs {{owner.name}}'s approval before I can confirm it.
+  approved: *start
+- id: no_evidence
+  version: 1
+  kind: sentence
+  text: I have no evidence for that, so I will not claim it.
+  approved: *start
+- id: limit_stacks
+  version: 1
+  kind: sentence
+  text: We have evidence for Python support-desk apps only. We have not tested PHP, Go, Node or mobile.
+  approved: *start
+- id: limit_existing_code
+  version: 1
+  kind: sentence
+  text: Our evidence covers apps that our harness built itself. We have not shown that it can change an existing codebase.
+  approved: *start
+- id: limit_releases
+  version: 1
+  kind: sentence
+  text: >-
+    Not every build passes. In six of our nine test runs the safe fallback took over.
+    In the ninth a build passed its tests and went live, then its answers timed out, and we have not found the cause yet.
+  approved: *start
+- id: limit_scores
+  version: 1
+  kind: sentence
+  text: Our repository holds no outside score, so I cannot give you one.
+  approved: *start

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parts that several entries share",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+    "version": {"type": "integer", "minimum": 1},
+    "text": {"type": "string", "minLength": 1},
+    "texts": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "tier": {"enum": ["act", "act_and_tell", "wait", "never"]},
+    "approved": {
+      "description": "Who approved this version. An entry without it may be loaded, but an action that uses it waits.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "role", "id"],
+      "properties": {
+        "by": {"$ref": "#/$defs/text"},
+        "role": {"enum": ["owner", "stand_in"]},
+        "id": {"$ref": "#/$defs/text"}
+      }
+    },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"$ref": "#/$defs/text"}}
+    },
+    "lineage": {
+      "description": "Where this version comes from and what changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": {"from": {"$ref": "#/$defs/text"}, "change": {"$ref": "#/$defs/text"}}
+    }
+  }
+}

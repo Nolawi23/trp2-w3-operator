@@ -1,0 +1,25 @@
+id: follow-up-2
+version: 1
+kind: mail
+step: 3
+product: delivery-harness
+subject: My last note, with our limits
+body: |
+  Hello {{person.name}},
+
+  This is my last note. Before you decide, here is what we cannot claim.
+
+  {{limit_stacks}}
+
+  {{limit_existing_code}}
+
+  {{limit_releases}}
+
+  If it still fits {{team.name}}, a pilot of {{changes.pilot}} changes costs {{price.pilot}}. A short answer is enough, also if it is no.
+
+  {{business}}, for {{owner.name}}
+slots: {}
+claims: []
+approved: {by: Selam Tesfaye, role: owner, id: start-templates-2026-12-24}
+lineage:
+  from: Written for this repository, 2026-12-24

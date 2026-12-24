@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An agent record, after base.yaml and the child file are put together",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "base", "role", "goal", "instructions", "model", "budget_cents_per_day", "tools", "context", "memory", "triggers", "skills", "evals", "lineage", "base_rules"],
+  "properties": {
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "base": {"description": "Id and version of the base record.", "$ref": "common.schema.json#/$defs/text"},
+    "role": {"$ref": "common.schema.json#/$defs/text"},
+    "goal": {"$ref": "common.schema.json#/$defs/text"},
+    "base_rules": {"type": "object", "additionalProperties": {"$ref": "common.schema.json#/$defs/text"}},
+    "instructions": {"$ref": "common.schema.json#/$defs/texts"},
+    "model": {
+      "description": "A class, not a name. The model gateway maps the class to a model.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "max_output_tokens"],
+      "properties": {
+        "class": {"enum": ["small", "writer"]},
+        "max_output_tokens": {"type": "integer", "minimum": 1}
+      }
+    },
+    "budget_cents_per_day": {"type": "integer", "minimum": 0},
+    "tools": {
+      "description": "Each tool with its tier. Kinds of action that reach the outside keep the name they have in the core. The strictest tier wins.",
+      "type": "object",
+      "additionalProperties": {"$ref": "common.schema.json#/$defs/tier"}
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sources", "size_budget_tokens", "kept_out"],
+      "properties": {
+        "sources": {"$ref": "common.schema.json#/$defs/texts"},
+        "size_budget_tokens": {"type": "integer", "minimum": 1},
+        "kept_out": {"$ref": "common.schema.json#/$defs/texts"}
+      }
+    },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reads", "writes"],
+      "properties": {
+        "reads": {"type": "array", "items": {"enum": ["prospect", "work", "business"]}},
+        "writes": {"type": "array", "items": {"enum": ["prospect", "work", "business"]}}
+      }
+    },
+    "triggers": {"$ref": "common.schema.json#/$defs/texts"},
+    "skills": {"$ref": "common.schema.json#/$defs/texts"},
+    "evals": {"$ref": "common.schema.json#/$defs/texts"},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

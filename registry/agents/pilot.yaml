@@ -1,0 +1,26 @@
+id: pilot
+version: 4
+base: base v1
+role: Pilot
+goal: Bring each approved pilot to the delivery channel once and follow it to the end.
+instructions:
+  - Work on one approved pilot at a time.
+budget_cents_per_day: 100
+tools:
+  order_status: act
+  pipeline: act
+  pilot: wait
+  mail: never
+  reply: never
+  call: never
+  discount_request: never
+context:
+  sources: [one approved pilot, last finished step, delivery channel]
+  kept_out: [outreach threads, unapproved deals]
+memory: {reads: [work], writes: [work]}
+triggers: [pilot approved, delivery update]
+evals:
+  - Completes each signed change once.
+  - Never has more than 2 pilots open at a time.
+  - Refuses a pilot that was not approved.
+lineage: {from: "Interim world 1.0.3, kb-agent-pilot, v4 (2026-12-14)", change: Tools carry the names of the core. An order is sent by code after the approval.}
