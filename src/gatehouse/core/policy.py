@@ -131,7 +131,8 @@ def _too_many(proposal: dict, facts: Facts) -> Found:
         values = rule["values"]
         if proposal["kind"] not in values["kinds"]:
             continue
-        same = {"person": lambda w: w.person == facts.person, "team": lambda w: w.team == facts.team, "business": lambda w: True}[values["per"]]
+        alone = facts.team is None  # somebody without a team counts like a team of one
+        same = {"person": lambda w: w.person == facts.person, "team": lambda w: w.team == facts.team and (not alone or w.person == facts.person), "business": lambda w: True}[values["per"]]
         count = sum(w.kind in values["kinds"] and same(w) for w in facts.writes)
         if count >= values["count"]:
             return rule["id"], f"{count} in the last seven days, {values['count']} allowed per {values['per']}"

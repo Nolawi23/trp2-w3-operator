@@ -303,6 +303,17 @@ async def test_max_per_week_is_an_entry(tmp_path):
     await market.close()
 
 
+async def test_people_without_a_team_do_not_share_a_limit(tmp_path):
+    files = changed_registry(tmp_path, "rules.yaml", lambda rules: rules.append(new_rule(13, "max_per_week", count=1, per="team", kinds=["mail"])))
+    market = await Market(tmp_path, files=files).open()
+    for person in ("ana", "ben"):
+        market.run.add_person(person, None, person.title(), f"{person}@home.example")
+        assert (await market.write(mail(person))).status == "done", person
+    market.run.store.set("campaign", "2")
+    assert (await market.write(mail("ana"))).rule == 13, "alone, a person counts like a team of one"
+    await market.close()
+
+
 async def test_a_contact_filter_is_an_entry(tmp_path):
     def add(rules):
         rules.append(new_rule(13, "contact_filter", field="employees", at_most=20, otherwise="never"))
