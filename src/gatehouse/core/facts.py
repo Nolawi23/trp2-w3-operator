@@ -1,0 +1,95 @@
+"""Reads everything a decision needs, at this moment, from the store and the registry."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from gatehouse.core.clock import parse, stamp
+from gatehouse.core.office import Office
+from gatehouse.core.policy import Facts, Write
+from gatehouse.core.proposals import FIRST_CAMPAIGN, Aim, Origin, kind_of, slot_time
+from gatehouse.core.text import Finished
+from gatehouse.registry import is_approved
+
+_NOT_FINISHED = "('saved', 'waiting', 'approved', 'sending', 'unknown')"
+_GONE_OUT = "('sending', 'done', 'unknown')"  # or perhaps gone out
+
+
+def rules_in_play(live, kind: str, finished: Finished) -> list[dict]:
+    """The rules that this kind of action touches."""
+    contact = kind_of({"kind": kind}).contact
+    touched = {
+        "never_contact": contact, "contact_filter": contact, "follow_up_gap": kind == "mail",
+        "price_source": bool(finished.prices), "needs_evidence": bool(finished.claims),
+    }
+    rules = [rule for _, rule in sorted(live.all("rule").items()) if "type" in rule]
+    return [rule for rule in rules if touched.get(rule["type"]) or kind in rule.get("values", {}).get("kinds", ())]
+
+
+def unapproved(live, kind: str, finished: Finished) -> tuple[tuple[int | None, str], ...]:
+    """Versions that this action uses and that the owner never approved, each with the rule that asks for the approval."""
+    rules = sorted(live.all("rule").items())
+    asks_for = {entry: id for id, rule in rules for entry in rule.get("values", {}).get("entries", ())}
+    asks_for.setdefault("price", next((id for id, rule in rules if rule.get("type") == "price_source"), None))
+    entries = [
+        (asks_for.get(entry), f"{entry} '{id}' has no approval by the owner")
+        for entry, id in dict.fromkeys(finished.uses) if not is_approved(live.get(entry, id))
+    ]
+    return (*entries, *((rule["id"], f"rule {rule['id']} has no approval by the owner") for rule in rules_in_play(live, kind, finished) if not is_approved(rule)))
+
+
+def versions(live, kind: str, finished: Finished, agent: str | None) -> dict[str, int]:
+    """Which version of each entry this decision used."""
+    used = [("rule", rule["id"]) for rule in rules_in_play(live, kind, finished)] + list(dict.fromkeys(finished.uses)) + ([("agent", agent)] if agent else [])
+    return {f"{entry} {id}": live.get(entry, id)["version"] for entry, id in used}
+
+
+def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: Finished, *, approved_by: str | None, said_no: bool, asked: bool) -> Facts:
+    store, live, contacts, kind, moment = office.store, office.live, office.contacts, proposal["kind"], office.clock.now()
+    agent = live.get("agent", origin.agent) if origin.agent else None
+    before, open_mails, orders_at_once, over = None, [], None, None
+    if kind == "mail":
+        before = store.one(
+            "SELECT done_at FROM actions WHERE kind = 'mail' AND state = 'done' AND product = ? AND campaign = ? AND person = ? AND json_extract(proposal, '$.step') = ?",
+            aim.product, aim.campaign, aim.person, proposal["step"] - 1,
+        )
+        open_mails = store.every(f"SELECT key FROM actions WHERE kind = 'mail' AND person = ? AND key != ? AND state IN {_NOT_FINISHED}", aim.person, aim.key)
+    elif kind == "pilot":
+        orders_at_once = live.get("product", aim.product)["capacity"]["at_once"]
+    elif kind == "approval_request":
+        state = store.one("SELECT state FROM approvals WHERE id = ?", proposal["approval"])["state"]
+        over = None if state == "open" else "this request was answered or replaced before it left"
+    replied = store.every(
+        "SELECT DISTINCT person FROM events WHERE kind = 'mail.received' AND campaign = ? AND (person = ? OR team = ?) ORDER BY n",
+        aim.campaign or store.get("campaign", FIRST_CAMPAIGN), aim.person, aim.team,
+    )
+    writes = store.every(
+        f"SELECT kind, person, team, coalesce(done_at, ?) AS at FROM actions WHERE state IN {_GONE_OUT} AND key != ? AND coalesce(done_at, ?) > ?",
+        stamp(moment), aim.key, stamp(moment), stamp(moment - timedelta(days=7)),
+    )
+    orders = store.one(
+        f"SELECT count(*) AS n FROM actions WHERE kind = 'pilot' AND product = ? AND key != ? AND state IN {_GONE_OUT} AND finished_at IS NULL", aim.product, aim.key
+    )
+    return Facts(
+        moment=moment,
+        rules=live.all("rule"),
+        person=aim.person,
+        team=aim.team,
+        team_fields=(contacts.get("team", aim.team) or {"fields": {}})["fields"],
+        by_agent=origin.agent is not None,
+        agent_tier=agent["tools"].get(kind) if agent else None,
+        approval_mode=store.get("approval_mode", live.owner["approval_mode"]),
+        left_alone=contacts.left_alone(aim.person, aim.team),
+        replied={row["person"]: contacts.name("person", row["person"]) for row in replied},
+        mail_before=parse(before["done_at"]) if before else None,
+        open_mails=tuple(row["key"] for row in open_mails),
+        writes=tuple(Write(row["kind"], row["person"], row["team"], parse(row["at"])) for row in writes),
+        call_at=slot_time(proposal["slot"]) if kind == "call" else None,
+        unapproved=unapproved(live, kind, finished),
+        approved_by=approved_by,
+        said_no=said_no,
+        asked=asked,
+        over=over,
+        orders_open=orders["n"],
+        orders_at_once=orders_at_once,
+    )

@@ -1,0 +1,247 @@
+"""One run of the agent. It hears events, keeps what they say, and lets the agents' proposals out through one exit."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import secrets
+import sqlite3
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from weakref import WeakValueDictionary
+
+from gatehouse import registry
+from gatehouse.config import CORE, CoreTiming
+from gatehouse.core.clock import Clock, stamp
+from gatehouse.core.contacts import Contacts
+from gatehouse.core.locks import hold
+from gatehouse.core.memory import Memory
+from gatehouse.core.office import Office
+from gatehouse.core.perform import Exit
+from gatehouse.core.proposals import CODE, FIRST_CAMPAIGN, Origin, Result
+from gatehouse.core.store import Store, as_json, hash_of, run_file
+from gatehouse.core.trace import Trace
+
+_INNER_ID = {"mail.received": "mail_id", "approval.decided": "approval_id", "owner.changed": "change_id", "delivery.updated": "delivery_id", "call.updated": "call_id"}
+_OWNER_FACTS = {"away": bool, "approval_mode": bool, "campaign": str}
+
+
+class AlreadyRunning(RuntimeError):
+    """Another copy of the agent works on this run."""
+
+
+@dataclass
+class Work:
+    """What the agents want after an event. It is all they can do: code decides what becomes of it."""
+
+    opt_outs: list[dict] = field(default_factory=list)  # {"person": id} or {"team": id}
+    memory: list[dict] = field(default_factory=list)  # {"scope", "subject", "key", "value"}
+    proposals: list[dict] = field(default_factory=list)
+    origin: Origin = CODE
+
+
+class Run:
+    def __init__(
+        self, run_id: str, files: registry.Registry, doors: dict[str, Any], *, state_dir: Path, traces_dir: Path,
+        think: Callable[[dict, Run], Awaitable[Work]] | None = None, timing: CoreTiming = CORE, sim_hours: bool = False,
+        start_lock: bool = True, at: Callable[[str, str], None] = lambda point, key: None,
+    ):
+        """`think` is the agents' part. `at` is called at the points where a crash hurts most, for the crash tests."""
+        self.id, self.think, self._sim_hours, self._at = run_id, think, sim_hours, at
+        self._file = run_file(state_dir, run_id)
+        self.store = Store(self._file)
+        self.clock = Clock(self.store)
+        self.live = registry.Live(files, self.store)
+        self.contacts = Contacts(self.store, self.clock)
+        self.memory = Memory(self.store, self.clock)
+        self.trace = Trace(Path(traces_dir) / f"{self._file.stem}.jsonl", run_id, self.clock)
+        self._worker = f"{os.getpid()}-{secrets.token_hex(4)}"
+        self._alive = hold(self._worker_file(self._worker))  # shows other copies that this one still runs
+        self._start_lock, self._only_copy = start_lock, None
+        self._events: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        office = Office(run_id, self.store, self.clock, self.live, self.contacts, self.trace)
+        self._exit = Exit(office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
+
+    async def start(self, now: str | datetime | None = None) -> None:
+        """Take the lock of this run, then finish what an earlier start left open."""
+        if self._start_lock and self._only_copy is None:
+            self._only_copy = hold(self._file.with_suffix(".lock"))
+            if self._only_copy is None:
+                raise AlreadyRunning(f"another copy of the agent already works on run '{self.id}'")
+        if now:
+            self.clock.move_to(now)
+        self.trace.write("start", worker=self._worker, stopped=self._exit.stopped)
+        await self._catch_up()
+
+    def close(self) -> None:
+        self.store.close()
+        self._worker_file(self._worker).unlink(missing_ok=True)
+        for file in (self._alive, self._only_copy):
+            if file:
+                file.close()
+
+    # --- people ---
+
+    def add_team(self, id: str, name: str, fields: dict | None = None) -> None:
+        self.contacts.add_team(id, name, fields)
+
+    def add_person(self, id: str, team: str | None, name: str, address: str | None = None) -> None:
+        self.contacts.add_person(id, team, name, address)
+
+    def leave_alone(self, *, person: str | None = None, team: str | None = None, because: str) -> None:
+        self.contacts.leave_alone(person=person, team=team, because=because)
+        self.trace.write("left alone", person=person, team=team, trigger=because)
+
+    # --- actions ---
+
+    async def perform(self, proposal: dict, origin: Origin = CODE) -> Result:
+        return await self._exit.perform(proposal, origin)
+
+    async def work_due(self) -> None:
+        await self._exit.work_due()
+
+    async def stop(self, reason: str) -> int:
+        """The kill switch. Gives the number of actions that are saved but not finished."""
+        return await self._exit.stop(reason)
+
+    async def resume(self, by: str) -> bool:
+        """Only the owner lifts a stop, and only in our own market: a stopped Sim Hours run stays stopped."""
+        lifted = not self._sim_hours and by == self.live.owner["owner"]["id"]
+        self.trace.write("resume", by=by, lifted=lifted)
+        if lifted:
+            self.store.run("DELETE FROM control WHERE key = 'stopped'")
+            await self._catch_up()
+        return lifted
+
+    # --- events ---
+
+    async def handle_event(self, event: dict) -> dict:
+        """Save an event before any work, work on it once, and give the same answer every time it comes."""
+        with self.store.transaction():
+            new = self._hear(event)
+        if new:
+            self._at("event_saved", event["event_id"])
+        return await self._work_on(event["event_id"])
+
+    def _hear(self, event: dict) -> bool:
+        """Save the event with everything that code can read from it itself. After this no crash can lose it."""
+        id, kind, payload = event["event_id"], event["kind"], event.get("payload") or {}
+        if self.store.one("SELECT 1 FROM events WHERE id = ?", id):
+            return False
+        if event.get("virtual_now"):
+            self.clock.move_to(event["virtual_now"])
+        inner, content = payload.get(_INNER_ID.get(kind)), hash_of(payload)
+        same = self.store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE kind = ? AND inner_id = ? AND content = ? ORDER BY n LIMIT 1", kind, str(inner), content) if inner else None
+        person = team = None
+        if kind == "mail.received" and isinstance(payload.get("person"), str):
+            person, team = self._writer(payload)
+        self.store.add(
+            "events", id=id, kind=kind, inner_id=str(inner) if inner else None, content=content, payload=as_json(payload), person=person, team=team,
+            campaign=self.store.get("campaign", FIRST_CAMPAIGN), at=stamp(self.clock.now()), same_as=same["id"] if same else None,
+        )
+        self.trace.write("event", trigger=id, kind=kind, same_as=same["id"] if same else None)
+        problems: list[str | None] = []
+        if kind == "approval.decided":
+            problems = [self._exit.approvals.decide(payload, id, repeated=same is not None)]
+        elif kind == "owner.changed" and not same:
+            problems = self._owner_changed(payload, id)
+        elif kind == "delivery.updated" and payload.get("state") == "finished":
+            self.store.run(
+                "UPDATE actions SET finished_at = ? WHERE kind = 'pilot' AND state = 'done' AND finished_at IS NULL AND team = ? AND json_extract(proposal, '$.number') = ?",
+                stamp(self.clock.now()), payload.get("team"), payload.get("number"),
+            )
+        for problem in filter(None, problems):
+            self._exit.item(id, problem)
+        return True
+
+    def _writer(self, payload: dict) -> tuple[str, str | None]:
+        """Who wrote. Somebody we do not know yet is added, so that we can answer."""
+        known = self.contacts.get("person", payload["person"])
+        if known is None:
+            team = payload.get("team")
+            if team and self.contacts.get("team", team) is None:
+                self.contacts.add_team(team, team)
+            self.contacts.add_person(payload["person"], team, payload.get("name") or payload["person"], payload.get("address"))
+            return payload["person"], team
+        return known["id"], known["team"]
+
+    def _owner_changed(self, payload: dict, event: str) -> list[str]:
+        """A change by the owner counts from now on, and is itself the approval of the new version."""
+        owner = self.live.owner["owner"]
+        what = payload.get("fact") or f"{payload.get('entry')} '{payload.get('id')}'"
+        if payload.get("by", owner["id"]) != owner["id"]:
+            return [f"'{payload['by']}' wanted to change {what}. Only the owner can, so nothing changed."]
+        if fact := payload.get("fact"):
+            wanted, value = _OWNER_FACTS.get(fact), payload.get("value")
+            if wanted is None or not isinstance(value, wanted) or value == "":
+                return [f"The change of {what} was not saved: " + (f"'{value}' is no value for it." if wanted else "there is no such fact.")]
+            self.store.set(fact, value)
+            return []
+        if payload.get("entry") not in registry.KINDS or not isinstance(payload.get("set"), dict) or not isinstance(payload.get("id"), (str, int)):
+            return ["A change came that names no entry that we know, so nothing changed."]
+        faults = self.live.change(payload["entry"], payload["id"], payload["set"], event)
+        return [f"The change of {what} was not saved: {'; '.join(faults)}"] if faults else []
+
+    async def _work_on(self, id: str) -> dict:
+        """Work on a saved event, once. A repeat waits for the first and gets its answer."""
+        lock = self._events.get(id) or self._events.setdefault(id, asyncio.Lock())
+        async with lock:
+            row = self.store.one("SELECT * FROM events WHERE id = ?", id)
+            if row["handled_at"] is None:
+                stopped = self._exit.stopped
+                if not stopped:
+                    if row["same_as"] is None:
+                        await self._think(row)
+                    await self._exit.work_due()
+                answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
+                self.store.run(
+                    "UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id
+                )
+                self.trace.write("event ignored" if stopped else "event handled", trigger=id)
+                row = self.store.one("SELECT * FROM events WHERE id = ?", id)
+            return json.loads(row["answer"])
+
+    async def _think(self, row: sqlite3.Row) -> None:
+        """Give the event to the agents and carry out what they return: opt-outs first, then memory, then proposals."""
+        id, payload = row["id"], json.loads(row["payload"])
+        if because := self.contacts.left_alone(row["person"], row["team"]):
+            words = " ".join(str(payload.get("text", "")).split())[:200]
+            self._exit.item(id, f"{self.contacts.name('person', row['person'])} wrote again: \"{words}\" But {because}, so we stay silent. An answer has to come from you.")
+            return
+        if self.think is None:
+            return
+        work = await self.think({"event_id": id, "kind": row["kind"], "virtual_now": row["at"], "payload": payload}, self)
+        with self.store.transaction():
+            for opt_out in work.opt_outs:
+                self.leave_alone(**opt_out, because=id)
+            for entry in work.memory:
+                self.memory.remember(**entry, source=id, source_time=row["at"])
+        for proposal in work.proposals:
+            await self.perform(proposal, work.origin)
+
+    async def _catch_up(self) -> None:
+        """Events that were not finished, then every open action. The fixed keys keep anything from going out twice."""
+        if self._exit.stopped:
+            return
+        for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
+            await self._work_on(row["id"])
+        await self._exit.work_due()
+
+    # --- other copies of this program ---
+
+    def _worker_file(self, worker: str) -> Path:
+        return self._file.with_name(f"{self._file.stem}.{worker}.worker")
+
+    def _is_gone(self, worker: str) -> bool:
+        """Whether the copy that took an action has ended. The system frees its lock when it dies, and only then."""
+        path = self._worker_file(worker)
+        held = hold(path)
+        if held is None:
+            return False
+        path.unlink(missing_ok=True)
+        held.close()
+        return True

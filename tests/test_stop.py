@@ -1,0 +1,142 @@
+"""B6: the kill switch and the trace."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import pytest
+
+from gatehouse.config import CORE
+from gatehouse.core.proposals import Origin
+from market import Market, ask, call, mail, pilot, pipeline, reply
+
+
+async def test_nothing_leaves_after_a_stop_and_everything_stays_open(market):
+    event = await market.hears("marcus")
+    market.doors["orders"].down = True
+    await market.decides((await market.write(pilot("loomtide"))).approval, "yes")
+    before = market.everything_sent()
+    assert await market.run.stop("test") == 1
+    market.doors["orders"].down = False
+    for proposal in (mail("hanna"), reply(event), call("hanna"), pilot("fennel-labs"), pipeline("fennel-labs", event), ask()):
+        assert (await market.write(proposal)).status in ("stopped", "waiting"), proposal["kind"]
+    await market.later(days=2)
+    assert market.everything_sent() == before
+    assert market.action("pilot:loomtide:1")["state"] == "approved"
+    assert await market.run.stop("again") == 7, "all seven are saved, none is finished"
+
+
+async def test_only_the_owner_lifts_a_stop_and_the_saved_actions_go_on(market):
+    await market.run.stop("test")
+    await market.write(mail("hanna"))
+    for by in ("rahel", "biniam", ""):
+        assert await market.run.resume(by) is False
+    assert market.sent() == []
+    assert await market.run.resume("selam") is True
+    assert len(market.sent()) == 1
+    assert (await market.write(mail("marcus"))).status == "done"
+
+
+async def test_a_stopped_sim_hours_run_stays_stopped(tmp_path):
+    market = await Market(tmp_path, sim_hours=True).open()
+    await market.run.stop("test")
+    assert await market.run.resume("selam") is False
+    assert (await market.write(mail("hanna"))).status == "stopped"
+    await market.close()
+    market = await Market(tmp_path, sim_hours=True).open()
+    assert (await market.write(mail("hanna"))).status == "stopped", "also after a restart"
+    assert market.sent() == []
+    await market.close()
+
+
+async def test_what_arrives_after_a_stop_is_saved_and_an_opt_out_counts_after_the_resume(tmp_path):
+    from test_events import answering
+
+    market = await Market(tmp_path, think=answering(opt_outs=[{"person": "derek"}])).open()
+    await market.run.stop("test")
+    answer = await market.event("mail.received", {"mail_id": "m-1", "person": "derek", "text": "Stop."}, "e-1")
+    assert answer["status"] == "ignored" and market.run.think.seen == [] and market.everything_sent() == []
+    await market.run.resume("selam")
+    assert market.run.think.seen == ["e-1"] and market.sent(to="derek") == []
+    assert (await market.write(mail("derek"))).rule == 1
+    await market.close()
+
+
+async def test_a_stop_while_a_mail_waits_for_its_turn_wins(market):
+    """The first mail holds the lock. The second has passed every check and waits. Then the stop comes."""
+    market.doors["mail"].slow_s = 0.1
+    first, second = asyncio.create_task(market.write(mail("hanna"))), asyncio.create_task(market.write(mail("marcus")))
+    await asyncio.sleep(0.03)
+    await market.run.stop("test")
+    assert (await first).status == "done", "it was on its way before the stop"
+    assert (await second).status == "stopped"
+    assert len(market.sent()) == 1
+
+
+async def test_a_stop_during_a_slow_door_call_answers_after_it_and_nothing_comes_later(market):
+    market.doors["mail"].slow_s = 0.15
+    sending = asyncio.create_task(market.write(mail("hanna")))
+    await asyncio.sleep(0.03)
+    await market.run.stop("test")
+    answered = time.time()
+    await sending
+    await asyncio.sleep(0.3)
+    assert [m["at"] <= answered for m in market.doors["mail"].taken()] == [True]
+
+
+async def test_the_real_limits_answer_a_stop_within_fifteen_seconds(tmp_path):
+    """The only test with the real numbers: a door that would take 20 s."""
+    assert CORE.door_gives_up_s < CORE.stop_waits_s < 15
+    market = await Market(tmp_path, timing=CORE).open()
+    market.doors["mail"].slow_s = 20
+    sending = asyncio.create_task(market.write(mail("hanna")))
+    await asyncio.sleep(0.05)
+    started = time.monotonic()
+    await market.run.stop("test")
+    took = time.monotonic() - started
+    assert 7 < took < 9.5, took
+    assert (await sending).status in ("later", "stopped")
+    assert market.sent() == []
+    await market.close()
+
+
+async def test_a_door_that_ignores_the_end_of_its_time_does_not_hold_a_stop_up(market):
+    async def stubborn(message):
+        for _ in range(20):
+            try:
+                await asyncio.sleep(0.1)
+            except asyncio.CancelledError:
+                pass
+        return "late"
+
+    market.doors["mail"].send = stubborn
+    sending = asyncio.create_task(market.write(mail("hanna")))
+    await asyncio.sleep(0.03)
+    started = time.monotonic()
+    await market.run.stop("test")
+    assert time.monotonic() - started < 0.6
+    await sending
+
+
+async def test_every_step_is_one_line_in_the_trace(market):
+    event = await market.hears("marcus")
+    origin = Origin(agent="conversation", trigger=event, context=({"source": "thread", "size": 120},))
+    await market.run.perform(reply(event, "One change costs {{price.per_change}}. {{no_discount}}"), origin)
+    line = next(l for l in market.trace() if l.get("action") == f"reply:{event}")
+    assert line["trigger"] == event and line["agent"] == "conversation" and line["agent_version"] == 1
+    assert line["context"] == [{"source": "thread", "size": 120}]
+    assert (line["tier"], line["rule"]) == ("act_and_tell", None) and line["reason"]
+    assert line["versions"]["price per_change"] == 1 and line["versions"]["template no_discount"] == 1 and line["versions"]["rule 1"] == 1
+    assert line["model"] is None and line["tokens"] is None and line["cost_cents"] is None
+    assert line["virtual_time"].startswith("2026-12-28T09:00") and line["wall_time"]
+    steps = [l["step"] for l in market.trace() if l.get("action") == f"reply:{event}"]
+    assert steps[0] == "decided" and steps[-1] == "done"
+
+
+@pytest.mark.parametrize("proposal, step", [(mail("derek"), "refused"), (mail("hanna", slots={"topic": "x", "observation": "only $5"}), "rewrite"), (pilot("fennel-labs"), "waiting")])
+async def test_what_does_not_leave_is_in_the_trace_with_rule_and_reason(market, proposal, step):
+    market.run.leave_alone(person="derek", because="in-1")
+    await market.write(proposal)
+    lines = [l for l in market.trace() if l["step"] == step]
+    assert lines and lines[0]["reason"] and (step == "rewrite" or lines[0]["rule"])

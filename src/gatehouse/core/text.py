@@ -75,18 +75,18 @@ class _Writer:
         self.problem(f"claim '{id}' is not in a live product entry")
         return None
 
-    def agent(self, own_words: str) -> None:
-        """Words that an agent wrote: no amounts, no discounts, nothing that touches a limit."""
+    def agent(self, own_words: str, *, internal: bool = False) -> None:
+        """Words that an agent wrote: no amounts, no discounts and, outside our own house, nothing that touches a limit."""
         own_words = words.clean(own_words)
         bare = _PLACEHOLDER.sub(_GAP, own_words)
         names = {name.strip() for name in _PLACEHOLDER.findall(own_words)}
         for typed in words.typed_money(bare):
             self.problem(f"'{typed}' is typed by you. Never type an amount, a percentage or a discount word, use a placeholder")
-        for product in self.products.values():
+        for product in () if internal else self.products.values():
             for limit in product["limits"]:
                 if limit["sentence"] not in names and (found := words.listed(limit["words"], bare)):
                     self.problem(f"'{found[0]}' touches what we may not say ({limit['id']}). Use {{{{{limit['sentence']}}}}} or leave it out")
-        for reason in unlisted_claims(bare, self.done.claims):
+        for reason in () if internal else unlisted_claims(bare, self.done.claims):
             self.problem(reason)
         self.write(own_words, "agent")
 
@@ -176,10 +176,18 @@ class _Writer:
         return self.done
 
 
-def reply(live, body: str, *, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str | None = None) -> Finished:
-    """Free text by an agent, with placeholders."""
+def reply(live, body: str, *, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str | None = None, internal: bool = False) -> Finished:
+    """Free text by an agent, with placeholders. `internal`: for our own people, who may read which stack a team has."""
+    writer = _Writer(live, product=product, person=person, team=team, claims=claims, approved=approved)
+    writer.agent(body, internal=internal)
+    return writer.finish()
+
+
+def order(live, body: str, *, price: str, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str) -> Finished:
+    """What an agent wants to order and, added by code, what it costs today."""
     writer = _Writer(live, product=product, person=person, team=team, claims=claims, approved=approved)
     writer.agent(body)
+    writer.write(f"\n\nPrice: {{{{price.{price}}}}} for {{{{changes.{price}}}}} changes.", "code")
     return writer.finish()
 
 

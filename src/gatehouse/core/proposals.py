@@ -1,0 +1,217 @@
+"""What an agent may propose, and the fixed key of every action.
+
+Code works out who an action is for and what its key is. An agent can never set the author, the source or an approval:
+a field that its kind does not have is refused.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from gatehouse.core.clock import parse
+from gatehouse.core.contacts import Contacts
+from gatehouse.core.office import Office
+from gatehouse.core.store import Store, hash_of
+
+
+@dataclass(frozen=True)
+class Origin:
+    """Who wrote a proposal, and from what. Code sets it, an agent never does."""
+
+    agent: str | None = None  # id of an agent record; None means that code made it
+    trigger: str = ""  # the event or job behind it
+    context: tuple[dict, ...] = ()  # what entered the context: source and size
+    model: str | None = None
+    tokens: int | None = None
+    cost_cents: float | None = None
+
+
+CODE = Origin()
+
+
+@dataclass(frozen=True)
+class Result:
+    status: str  # done, waiting, refused, rewrite, stopped, later or unknown
+    key: str = ""
+    rule: int | None = None
+    reason: str = ""
+    approval: str | None = None  # id of the approval item, while it waits
+
+
+FIRST_CAMPAIGN = "1"
+
+
+class Unfit(ValueError):
+    """The proposal has a wrong field or points to something that does not exist."""
+
+
+_ID = {"type": "string", "pattern": r"^[^\s\x00-\x1f]([^\x00-\x1f]*[^\s\x00-\x1f])?$", "maxLength": 200}
+_TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
+_NUMBER = {"type": "integer", "minimum": 1}
+_FIELDS: dict[str, dict] = {
+    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "follows": _ID, "approval": _ID,
+    "text": _TEXT, "reason": _TEXT, "slot": _ID,
+    "slots": {"type": "object", "additionalProperties": {"type": "string"}},
+    "claims": {"type": "array", "items": _ID},
+    "promises": {
+        "type": "array",
+        "items": {
+            "type": "object", "additionalProperties": False, "required": ["text"],
+            "properties": {"text": _TEXT, "due": {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}"}},
+        },
+    },
+    "step": _NUMBER, "number": _NUMBER, "amount_cents": _NUMBER,
+}
+
+
+@dataclass(frozen=True)
+class Kind:
+    tier: str  # when every check passes
+    door: str | None
+    needs: tuple[str, ...]
+    may_have: tuple[str, ...] = ()
+    contact: bool = False  # writes to a prospect
+    by_code_only: bool = False
+    check: Draft202012Validator = field(init=False, compare=False)
+
+    def __post_init__(self) -> None:
+        names = (*self.needs, *self.may_have)
+        schema = {"type": "object", "required": list(self.needs), "properties": {"kind": {}} | {name: _FIELDS[name] for name in names}, "additionalProperties": False}
+        object.__setattr__(self, "check", Draft202012Validator(schema))
+
+
+KINDS = {
+    "mail": Kind("act_and_tell", "mail", ("person", "step", "template", "slots"), ("claims", "promises"), contact=True),
+    "reply": Kind("act_and_tell", "mail", ("event", "text"), ("claims", "promises"), contact=True),
+    "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
+    "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims",)),
+    "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
+    "pipeline": Kind("act", "pipeline", ("team", "follows", "slots")),
+    "ask": Kind("act", "mail", ("person", "text")),
+    "approval_request": Kind("act", "approvals", ("approval", "text"), by_code_only=True),
+}
+OTHER = Kind("wait", None, (), tuple(_FIELDS))  # a kind that is not in the table waits, and no door takes it
+
+
+def kind_of(proposal: dict) -> Kind:
+    return KINDS.get(proposal["kind"], OTHER)
+
+
+def check_fields(proposal: Any, *, by_code: bool) -> None:
+    """Refuse a proposal with a field that its kind does not have, or with a wrong value."""
+    if not isinstance(proposal, dict) or not isinstance(proposal.get("kind"), str) or not proposal["kind"]:
+        raise Unfit("a proposal needs a kind")
+    kind = kind_of(proposal)
+    if kind.by_code_only and not by_code:
+        raise Unfit(f"'{proposal['kind']}' is made by code only")
+    for name in proposal:
+        if name != "kind" and name not in kind.needs and name not in kind.may_have:
+            raise Unfit(f"'{name}' is not a field of '{proposal['kind']}'")
+    for error in kind.check.iter_errors(proposal):
+        raise Unfit(f"{error.json_path.removeprefix('$').removeprefix('.') or proposal['kind']}: {error.message}")
+
+
+@dataclass(frozen=True)
+class Aim:
+    """Who an action is for, and its key. Worked out from the store, never taken from an agent."""
+
+    key: str
+    recipient: str
+    person: str | None = None
+    team: str | None = None
+    campaign: str | None = None
+    product: str | None = None
+
+
+def aim_at(proposal: dict, office: Office) -> Aim:
+    store, live, contacts = office.store, office.live, office.contacts
+    match proposal["kind"]:
+        case "mail":
+            person = _known(contacts, "person", proposal["person"])
+            template = live.get("template", proposal["template"])
+            if template is None or template["kind"] != "mail":
+                raise Unfit(f"there is no mail template '{proposal['template']}'. A new template needs the owner")
+            if template["step"] != proposal["step"]:
+                raise Unfit(f"template '{template['id']}' is for step {template['step']}")
+            campaign = store.get("campaign", FIRST_CAMPAIGN)
+            key = f"mail:{_part(template['product'])}-{_part(campaign)}:{_part(person['id'])}:{proposal['step']}"
+            return Aim(key, person["id"], person["id"], person["team"], campaign, template["product"])
+        case "reply":
+            event = store.one("SELECT * FROM events WHERE id = ? AND kind = 'mail.received' AND person IS NOT NULL", proposal["event"])
+            if event is None:
+                raise Unfit(f"there is no mail from a person with the event id '{proposal['event']}'")
+            person = _known(contacts, "person", event["person"])
+            return Aim(f"reply:{_part(event['same_as'] or event['id'])}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
+        case "call":
+            person = _known(contacts, "person", proposal["person"])
+            return Aim(f"call:{_part(person['team'] or person['id'])}:{slot_time(proposal['slot']):%Y-%m-%dT%H:%MZ}", person["id"], person["id"], person["team"])
+        case "pilot":
+            team = _known(contacts, "team", proposal["team"])["id"]
+            product = product_of(store, live, team, sells_orders=True)
+            if product is None:
+                raise Unfit("it is not clear which product this order is for")
+            return Aim(_numbered(store, "pilot", team, proposal["number"]), team, team=team, product=product)
+        case "discount_request":
+            team = _known(contacts, "team", proposal["team"])["id"]
+            return Aim(_numbered(store, "discount", team, proposal["number"]), team, team=team, product=product_of(store, live, team))
+        case "pipeline":
+            team = _known(contacts, "team", proposal["team"])["id"]
+            event = store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE id = ?", proposal["follows"])
+            if event is None and store.one("SELECT 1 FROM actions WHERE key = ?", proposal["follows"]) is None:
+                raise Unfit(f"there is no event or action '{proposal['follows']}' that this record could follow")
+            return Aim(f"pipeline:{_part(team)}:{_part(event['id']) if event else proposal['follows']}", team, team=team)
+        case "ask":
+            owner = live.owner
+            if proposal["person"] not in {p["id"] for p in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if p}:
+                raise Unfit(f"'{proposal['person']}' is not the owner or one of the owner's own people")
+            return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"])
+        case "approval_request":
+            approval = store.one("SELECT action_key, fingerprint, team FROM approvals WHERE id = ?", proposal["approval"])
+            return Aim(f"approval:{approval['action_key']}:{approval['fingerprint'][:16]}", live.owner["owner"]["id"], team=approval["team"])
+        case kind:
+            for what in ("person", "team"):
+                if what in proposal:
+                    _known(contacts, what, proposal[what])
+            return Aim(f"{_part(kind)}:{hash_of(proposal)[:16]}", "", proposal.get("person"), proposal.get("team"))
+
+
+def slot_time(slot: str):
+    try:
+        return parse(slot)
+    except ValueError:
+        raise Unfit(f"'{slot}' is not a time like 2026-12-30T14:00Z") from None
+
+
+def product_of(store: Store, live, team: str | None, *, sells_orders: bool = False) -> str | None:
+    """The product of our last mail to this team or, before any mail, the only product there is."""
+    products = [id for id, p in live.all("product").items() if p["status"] == "live" and (p.get("capacity") or not sells_orders)]
+    last = store.one("SELECT product FROM actions WHERE kind = 'mail' AND state = 'done' AND team = ? ORDER BY id DESC LIMIT 1", team)
+    if last and last["product"] in products:
+        return last["product"]
+    return products[0] if len(products) == 1 else None
+
+
+def _known(contacts: Contacts, kind: str, id: str) -> dict:
+    found = contacts.get(kind, id)
+    if found is None:
+        raise Unfit(f"there is no {kind} '{id}'")
+    return found
+
+
+def _numbered(store: Store, name: str, team: str, number: int) -> str:
+    """Orders of a team are counted by us: an agent that miscounts cannot order the same thing twice."""
+    prefix = f"{name}:{_part(team)}:"
+    rows = store.every("SELECT key FROM actions WHERE substr(key, 1, ?) = ? AND state NOT IN ('refused', 'replaced')", len(prefix), prefix)
+    used = {int(row["key"].removeprefix(prefix)) for row in rows}
+    free = next(n for n in range(1, len(used) + 2) if n not in used)
+    if number != free and number not in used:
+        raise Unfit(f"the next {name} of team '{team}' has the number {free}")
+    return f"{prefix}{number}"
+
+
+def _part(id: str) -> str:
+    """An id as one part of a key: a colon in it cannot make two different keys look the same."""
+    return id.replace("%", "%25").replace(":", "%3A")

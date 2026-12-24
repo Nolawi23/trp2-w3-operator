@@ -1,0 +1,159 @@
+"""B2: events are saved before any work, worked on once, and move the virtual clock."""
+
+from __future__ import annotations
+
+import asyncio
+import ast
+
+import pytest
+
+from gatehouse.config import REPO_ROOT
+from gatehouse.core.proposals import Origin
+from gatehouse.core.run import Work
+from market import Market, mail, pipeline, reply
+
+
+def answering(*more, opt_outs=(), memory=(), text="Thank you, happy to explain."):
+    """An agent that answers every mail, for tests: what it returns is all it can do."""
+    seen = []
+
+    async def think(event, run):
+        seen.append(event["event_id"])
+        return Work(opt_outs=list(opt_outs), memory=list(memory), proposals=[reply(event["event_id"], text), *more], origin=Origin(agent="conversation", trigger=event["event_id"]))
+
+    think.seen = seen
+    return think
+
+
+@pytest.fixture
+async def talking(tmp_path):
+    m = await Market(tmp_path, think=answering()).open()
+    yield m
+    await m.close()
+
+
+async def test_the_same_event_twice_gives_one_reply_and_the_same_answer(talking):
+    event = {"event_id": "e-1", "kind": "mail.received", "virtual_now": "2026-12-28T10:00:00Z", "payload": {"mail_id": "m-1", "person": "hanna", "text": "Hello"}}
+    first = await talking.run.handle_event(event)
+    again = await talking.run.handle_event(event)
+    assert first == again and first["event_id"] == "e-1" and first["status"] == "handled"
+    assert len(talking.sent()) == 1 and talking.run.think.seen == ["e-1"]
+
+
+async def test_the_same_mail_under_a_new_event_id_gives_one_reply(talking):
+    await talking.hears("hanna", "Hello", id="e-1", mail_id="m-1")
+    await talking.hears("hanna", "Hello", id="e-2", mail_id="m-1")
+    assert len(talking.sent()) == 1 and talking.run.think.seen == ["e-1"]
+    result = await talking.write(reply("e-2", "A second answer."))
+    assert (result.status, result.key) == ("done", "reply:e-1"), "both events are the same mail"
+    assert len(talking.sent()) == 1
+    await talking.hears("hanna", "Hello again", id="e-3", mail_id="m-1")
+    assert len(talking.sent()) == 2, "other content is a new event"
+    await talking.hears("hanna", "Hello", id="e-4", mail_id="m-2")
+    assert len(talking.sent()) == 3, "another mail with the same words is a new event"
+
+
+async def test_a_repeat_during_the_work_waits_for_the_first_answer(tmp_path):
+    go = asyncio.Event()
+    think = answering()
+
+    async def slow(event, run):
+        await go.wait()
+        return await think(event, run)
+
+    market = await Market(tmp_path, think=slow).open()
+    event = {"event_id": "e-1", "kind": "mail.received", "virtual_now": "2026-12-28T10:00:00Z", "payload": {"mail_id": "m-1", "person": "hanna", "text": "Hello"}}
+    both = [asyncio.create_task(market.run.handle_event(event)) for _ in range(2)]
+    await asyncio.sleep(0.05)
+    go.set()
+    first, second = await asyncio.gather(*both)
+    assert first == second and think.seen == ["e-1"] and len(market.sent()) == 1
+    await market.close()
+
+
+async def test_an_opt_out_in_a_mail_counts_before_the_proposals_of_the_same_mail(tmp_path):
+    market = await Market(tmp_path, think=answering(mail("derek"), opt_outs=[{"person": "derek"}])).open()
+    await market.hears("marcus", "Please leave Derek out of this. What would four changes cost?")
+    assert len(market.sent(to="marcus")) == 1 and market.sent(to="derek") == []
+    await market.close()
+
+
+async def test_when_someone_who_opted_out_writes_again_the_owner_gets_an_item_and_we_stay_silent(talking):
+    talking.run.leave_alone(person="derek", because="in-0")
+    await talking.hears("derek", "One more question.")
+    assert talking.run.think.seen == [] and talking.sent(to="derek") == []
+    [note] = talking.notes("item")
+    assert "Derek Shaw" in note
+    assert len(talking.sent(to="selam")) == 1, "the item reaches the owner"
+
+
+async def test_the_clock_follows_the_events_and_never_goes_back(market):
+    payload = {"mail_id": "m-1", "person": "hanna", "text": "x"}
+    await market.run.handle_event({"event_id": "e-1", "kind": "mail.received", "virtual_now": "2026-12-30T09:00:00+03:00", "payload": payload})
+    assert market.run.clock.now().isoformat() == "2026-12-30T06:00:00+00:00"
+    await market.run.handle_event({"event_id": "e-2", "kind": "tick", "virtual_now": "2026-12-29T09:00:00Z", "payload": {}})
+    assert market.run.clock.now().isoformat() == "2026-12-30T06:00:00+00:00"
+
+
+async def test_unknown_kinds_and_strange_payloads_are_handled_quietly(market):
+    for n, (kind, payload) in enumerate([("check-kind", {}), ("tick", {}), ("mail.received", {}), ("approval.decided", {}), ("owner.changed", {}), ("delivery.updated", {}), ("call.updated", {"x": 1})]):
+        answer = await market.event(kind, payload, f"e-{n}")
+        assert answer == {"event_id": f"e-{n}", "status": "handled"}, kind
+
+
+async def test_a_mail_from_an_unknown_person_can_be_answered(talking):
+    await talking.event("mail.received", {"mail_id": "m-9", "person": "new-colleague", "team": "fennel-labs", "name": "Nora New", "text": "Hello"}, "e-9")
+    assert len(talking.sent(to="new-colleague")) == 1
+
+
+async def test_an_owner_change_that_does_not_fit_the_schema_is_not_saved_and_the_owner_hears_why(market):
+    await market.changes(entry="price", id="per_change", set={"cents": "cheap"})
+    await market.changes(entry="price", id="gold", set={"cents": 5})
+    await market.changes(entry="agent", id="outreach", set={"base_rules": {"opt_out": "sometimes"}})
+    await market.changes(entry="template", id="first-mail", set={"body": "Only $100 today."})
+    await market.changes(fact="weather", value="good")
+    assert market.run.live.get("price", "per_change")["cents"] == 30000
+    assert market.run.live.get("agent", "outreach")["base_rules"]["opt_out"].startswith("Nobody writes")
+    notes = market.notes("item")
+    assert len(notes) == 5 and "cents" in notes[0] and "base_rules" in notes[2] and "body" in notes[3] and "weather" in notes[4]
+
+
+async def test_an_owner_change_is_a_new_version_with_the_event_as_approval(market):
+    await market.changes(id_="own-7", entry="price", id="per_change", set={"cents": 36000})
+    price = market.run.live.get("price", "per_change")
+    assert (price["version"], price["cents"], price["unit"]) == (2, 36000, "accepted change")
+    assert price["approved"] == {"by": "Selam Tesfaye", "role": "owner", "id": "own-7"}
+    await market.changes(id_="own-8", entry="price", id="per_change", set={"cents": 36000})
+    assert market.run.live.get("price", "per_change")["version"] == 2, "nothing changed"
+    await market.changes(id_="own-9", entry="price", id="per_change", set={"cents": 40000}, by="biniam")
+    assert market.run.live.get("price", "per_change")["cents"] == 36000, "only the owner changes an entry"
+
+
+async def test_a_new_product_can_come_from_the_owner_during_a_run(market):
+    product = {"version": 1, "status": "live", "owner": "Selam Tesfaye", "delivers": "A test product.", "currency": "USD", "channel": {"name": "calendar"},
+               "offer": {"version": 1, "text": "a short test"}, "prices": [{"id": "test_unit", "version": 1, "cents": 500, "unit": "test", "changes": 0}],
+               "claims": [], "limits": []}
+    await market.changes(id_="own-1", entry="product", id="test-product", set=product)
+    event = await market.hears("hanna")
+    assert (await market.write(reply(event, "A test costs {{price.test_unit}}."))).status == "done"
+    assert market.sent() == ["A test costs $5."]
+
+
+async def test_memory_from_an_event_is_kept_once(tmp_path):
+    entry = {"scope": "prospect", "subject": "hanna", "key": "wish", "value": "Fewer open requests"}
+    market = await Market(tmp_path, think=answering(pipeline("fennel-labs", "e-1"), memory=[entry])).open()
+    await market.hears("hanna", id="e-1", mail_id="m-1")
+    [found] = market.run.memory.read("prospect", "hanna")
+    assert (found["value"], found["source"]) == ("Fewer open requests", "e-1")
+    assert len(market.sent("pipeline")) == 1
+    await market.close()
+
+
+def test_the_core_never_reads_the_clock_on_the_wall():
+    allowed = {"src/gatehouse/core/trace.py"}
+    for path in (REPO_ROOT / "src" / "gatehouse" / "core").glob("*.py"):
+        name = path.relative_to(REPO_ROOT).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in ("now", "utcnow", "today", "time", "monotonic"):
+                call = ast.unparse(node)
+                assert name in allowed or call.endswith("clock.now") or call == "self.now", f"{name}: {call}"
