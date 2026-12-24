@@ -37,6 +37,7 @@ class LocalDoor:
     def _open(self) -> Iterator[sqlite3.Connection]:
         with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
             db.row_factory = sqlite3.Row
+            db.execute("PRAGMA synchronous = OFF")  # what a killed program wrote stays, and we do not test a power cut
             yield db
 
     async def send(self, message: Message) -> str:
