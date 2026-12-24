@@ -79,7 +79,9 @@ def _name_the_field(error: ValidationError) -> Iterator[str]:
 
 
 def link_faults(live, kind: str, entry: dict) -> list[str]:
-    """What a schema cannot see: placeholders, slots and claims that lead nowhere, and typed amounts."""
+    """What a schema cannot see: ids that another product has already, placeholders, slots and claims that lead nowhere, and typed amounts."""
+    if kind in ("product", "price"):
+        return _taken_ids(live, kind, entry)
     if kind != "template":
         return []
     faults = [f"{name}: {p}" for name in ("subject", "body", "text") if name in entry for p in text.try_out(live, entry, name)]
@@ -91,6 +93,16 @@ def link_faults(live, kind: str, entry: dict) -> list[str]:
     if entry["kind"] == "mail" and live.get("product", entry["product"]) is None:
         faults.append(f"product: there is no product '{entry['product']}'")
     return faults
+
+
+def _taken_ids(live, kind: str, entry: dict) -> list[str]:
+    """An id names one price and one claim. If two products shared one, a mail about the first would quote the price of the second."""
+    product, prices, claims = (entry["id"], entry.get("prices", ()), entry["claims"]) if kind == "product" else (entry["product"], (entry,), ())
+    owners = {"prices": {p["id"]: p["product"] for p in live.all("price").values()}, "claims": {c["id"]: p["id"] for p in live.all("product").values() for c in p["claims"]}}
+    return [
+        f"{name}[{n}].id: '{part['id']}' belongs to product '{owners[name][part['id']]}'"
+        for name, parts in (("prices", prices), ("claims", claims)) for n, part in enumerate(parts) if owners[name].get(part["id"], product) != product
+    ]
 
 
 def split(kind: str, entry: dict) -> Iterator[tuple[str, Any, dict]]:
@@ -111,6 +123,7 @@ def load(root: Path) -> Registry:
         faults = found.schema_faults(kind, entry)
         parts = [] if faults else list(split(kind, entry))
         faults += [f"id: '{id}' ({part}) is used twice" for part, id, _ in parts if id in found.entries[part]]
+        faults += link_faults(found, kind, entry) if kind == "product" and not faults else []
         if faults:
             found.problems += [f"{where}: {fault}" for fault in faults]
             continue
@@ -142,11 +155,17 @@ def _read(root: Path, problems: list[str]) -> Iterator[tuple[str, str, Any]]:
             continue
         if kind == "agent":
             if path.name == "base.yaml":
-                base = data
+                if isinstance(data, dict) and isinstance(data.get("base_rules"), dict):
+                    base = data
+                else:
+                    problems.append(f"{name}: base_rules: the base record must hold them")
                 continue
-            overridden = [f"{name}: base_rules.{rule}: a child cannot override a base rule" for rule in (data or {}).get("base_rules", ())]
-            problems += overridden
-            if overridden or base is None:
+            if base is None:
+                problems.append(f"{name}: base: there is no valid base record")
+                continue
+            if isinstance(data, dict) and "base_rules" in data:
+                named = data["base_rules"] if isinstance(data["base_rules"], dict) else [""]
+                problems += [f"{name}: {f'base_rules.{rule}'.rstrip('.')}: a child cannot override a base rule" for rule in named or [""]]
                 continue
             data = merge({k: v for k, v in base.items() if k not in ("id", "version")}, data, add_lists=True)
         entries = data if isinstance(data, list) else [data]

@@ -186,14 +186,33 @@ async def test_an_owner_change_is_a_new_version_with_the_event_as_approval(marke
     assert market.run.live.get("price", "per_change")["cents"] == 36000, "only the owner changes an entry"
 
 
+NEW_PRODUCT = {
+    "version": 1, "status": "live", "owner": "Selam Tesfaye", "delivers": "A test product.", "currency": "USD", "channel": {"name": "calendar"},
+    "offer": {"version": 1, "text": "a short test"}, "prices": [{"id": "test_unit", "version": 1, "cents": 500, "unit": "test", "changes": 0}],
+    "claims": [], "limits": [],
+}
+
+
 async def test_a_new_product_can_come_from_the_owner_during_a_run(market):
-    product = {"version": 1, "status": "live", "owner": "Selam Tesfaye", "delivers": "A test product.", "currency": "USD", "channel": {"name": "calendar"},
-               "offer": {"version": 1, "text": "a short test"}, "prices": [{"id": "test_unit", "version": 1, "cents": 500, "unit": "test", "changes": 0}],
-               "claims": [], "limits": []}
-    await market.changes(id_="own-1", entry="product", id="test-product", set=product)
+    await market.changes(id_="own-1", entry="product", id="test-product", set=NEW_PRODUCT)
     event = await market.hears("hanna")
     assert (await market.write(reply(event, "A test costs {{price.test_unit}}."))).status == "done"
     assert market.sent() == ["A test costs $5."]
+
+
+async def test_a_new_product_cannot_take_over_a_price_or_a_claim_of_another_one(market):
+    """An id names one price. Otherwise the mails about the first product go out with the price of the second one."""
+    live = market.run.live
+    price, claim = {**NEW_PRODUCT["prices"][0], "id": "per_change"}, live.get("product", "delivery-harness")["claims"][0]
+    for taken in ({"prices": [price]}, {"claims": [claim]}):
+        await market.changes(entry="product", id="test-product", set={**NEW_PRODUCT, **taken})
+        assert live.get("product", "test-product") is None, taken
+    await market.changes(entry="product", id="test-product", set=NEW_PRODUCT)
+    await market.changes(entry="price", id="per_change", set={"product": "test-product", "cents": 500})
+    notes = market.notes("item")
+    assert len(notes) == 3 and all("belongs to product 'delivery-harness'" in note for note in notes), notes
+    await market.write(mail("hanna"))
+    assert "$300 per accepted change" in market.sent()[0]
 
 
 async def test_one_event_that_fails_does_not_hold_up_the_others(tmp_path):

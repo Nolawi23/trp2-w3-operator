@@ -88,6 +88,38 @@ def test_a_file_that_is_no_yaml_is_named(files):
     assert any("agents/lead.yaml" in p for p in found.problems)
 
 
+@pytest.mark.parametrize("body", ["- a\n- b\n", "just words\n", "7\n", "", "base_rules: 5\n"])
+@pytest.mark.parametrize("name", ["agents/odd.yaml", "agents/base.yaml", "products/odd.yaml", "templates/odd.yaml", "owner/odd.yaml"])
+def test_a_file_that_holds_something_else_is_named_and_stops_nothing(files, name, body):
+    (files / name).write_text(body, encoding="utf-8")
+    found = registry.load(files)
+    assert any(p.startswith(name) for p in found.problems), found.problems
+    assert found.owner["id"] == "gatehouse" and found.get("product", "delivery-harness") and found.get("template", "first-mail")
+    assert len(found.all("agent")) == (0 if name == "agents/base.yaml" else 5)
+
+
+def test_agents_without_a_base_record_are_named(files):
+    (files / "agents" / "base.yaml").unlink()
+    found = registry.load(files)
+    assert found.all("agent") == {} and len(found.problems) == 5
+    assert any("agents/lead.yaml" in p and "base" in p for p in found.problems)
+
+
+@pytest.mark.parametrize("shared", ["price", "claim"])
+def test_two_products_cannot_share_a_price_or_a_claim(files, shared):
+    second = yaml.safe_load((files / "products" / "delivery-harness.yaml").read_text(encoding="utf-8"))
+    second["id"] = "second-product"
+    for price in second["prices"] if shared == "claim" else ():
+        price["id"] = f"second_{price['id']}"
+    for claim in second["claims"] if shared == "price" else ():
+        claim["id"] = f"second-{claim['id']}"
+    second["capacity"]["price"] = second["prices"][1]["id"]
+    (files / "products" / "second.yaml").write_text(yaml.safe_dump(second), encoding="utf-8")
+    found = registry.load(files)
+    assert found.get("product", "second-product") is None and found.get("price", "per_change")["product"] == "delivery-harness"
+    assert all(p.startswith("products/second.yaml") for p in found.problems) and found.problems
+
+
 @pytest.mark.parametrize("rule", ["opt_out", "evidence", "kill_switch"])
 def test_a_child_cannot_override_a_base_rule(files, rule):
     edit(files / "agents" / "outreach.yaml", lambda d: d.update(base_rules={rule: "Only if the prospect is small."}))
