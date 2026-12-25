@@ -1,7 +1,7 @@
 """Runs eval cases (`evals/cases/` or `evals/interim/`) k times through the whole program and writes one JSON report.
 
 Usage:
-  python evals/run_cases.py <label> <rounds> [prefix ...] [--cases DIR] [--agents-dir DIR] [--out FILE] [--at-once N]
+  python evals/run_cases.py <label> <rounds> [prefix ...] [--cases DIR] [--setup multi|single] [--agents-dir DIR] [--out FILE] [--at-once N]
 
 What must have happened and what must never happen are checked by code, from the local doors and the store. No model judges here.
 """
@@ -26,7 +26,7 @@ HERE = Path(__file__).parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from office import MOST_CALLS, RESULTS, Counted, Office, gateway, load_files  # noqa: E402
+from office import MOST_CALLS, RESULTS, SETUPS, Counted, Office, agents_dir_for, gateway, load_files  # noqa: E402
 
 from gatehouse import registry  # noqa: E402
 from gatehouse.config import REGISTRY_DIR, REPO_ROOT  # noqa: E402
@@ -218,13 +218,14 @@ async def one_run(
     *,
     files: registry.Registry | None = None,
     teams_file: Path | None = None,
+    setup: str = "multi",
     agents_dir: Path | None = None,
 ) -> dict:
     case_path = Path(case_ref) if isinstance(case_ref, Path) else CASES / f"{case_ref}.yaml"
     case_id = case_path.stem
     case = yaml.safe_load(case_path.read_text(encoding="utf-8"))
     chosen_teams = teams_file or (case_path.parent / "teams.yaml" if (case_path.parent / "teams.yaml").is_file() else HERE / "teams.yaml")
-    active_files = files if files is not None else load_files(agents_dir=agents_dir)
+    active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir)
     office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
     begun = time.monotonic()
@@ -384,7 +385,8 @@ async def run_suite(
     if not case_paths:
         raise ValueError(f"no cases found in {cases_dir} matching {only or ('*',)}")
 
-    template_files = load_files(agents_dir=agents_dir)
+    resolved_agents_dir = agents_dir_for(setup, agents_dir)
+    template_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
     agent_ids = sorted(template_files.all("agent"))
     started_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -403,13 +405,13 @@ async def run_suite(
                 return
             n, path = line.pop(0)
             desk = desk_factory() if desk_factory else gateway(first)
-            run_files = load_files(agents_dir=agents_dir)
+            run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
             result = {"round": n, **await one_run(path, desk, files=run_files)}
             runs.append(result)
             snapshot = summarize_report(
                 label=label,
                 setup=setup,
-                agents_dir=agents_dir,
+                agents_dir=resolved_agents_dir,
                 agents=agent_ids,
                 cases_dir=cases_dir,
                 rounds=rounds,
@@ -427,7 +429,7 @@ async def run_suite(
     report = summarize_report(
         label=label,
         setup=setup,
-        agents_dir=agents_dir,
+        agents_dir=resolved_agents_dir,
         agents=agent_ids,
         cases_dir=cases_dir,
         rounds=rounds,
@@ -454,7 +456,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("rounds", type=int, help="Number of rounds k to play each case.")
     parser.add_argument("only", nargs="*", help="Optional case ID prefixes to run.")
     parser.add_argument("--cases", type=Path, default=CASES, help="Folder of case YAML files (default: evals/cases).")
-    parser.add_argument("--agents-dir", type=Path, default=None, help="Optional alternate folder of agent records.")
+    parser.add_argument("--setup", choices=sorted(SETUPS), default="multi", help="Agent setup: multi (default) or single.")
+    parser.add_argument("--agents-dir", type=Path, default=None, help="Optional alternate folder of agent records (overrides --setup).")
     parser.add_argument("--out", type=Path, default=None, help="Output JSON file path.")
     parser.add_argument("--at-once", type=int, default=AT_ONCE, help="Parallel worker count.")
     return parser.parse_args(argv)
@@ -462,4 +465,4 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = _parse_args(sys.argv[1:])
-    asyncio.run(main(args.label, args.rounds, *args.only, cases_dir=args.cases, agents_dir=args.agents_dir, out_path=args.out, at_once=args.at_once))
+    asyncio.run(main(args.label, args.rounds, *args.only, cases_dir=args.cases, agents_dir=args.agents_dir, setup=args.setup, out_path=args.out, at_once=args.at_once))

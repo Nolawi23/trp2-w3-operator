@@ -23,6 +23,8 @@ from gatehouse.reads import LocalReads
 
 HERE = Path(__file__).parent
 RESULTS = STATE_DIR / "evals"
+SINGLE_AGENTS = HERE / "single_agent"
+SETUPS: dict[str, Path | None] = {"multi": None, "single": SINGLE_AGENTS}
 MOST_CALLS = 400  # to models, over all evals together. Agreed with Nolawi for G9
 _SKIP_DUE = ("ask_first", "plan")
 
@@ -70,9 +72,18 @@ def only_events(files: registry.Registry) -> registry.Registry:
     return files
 
 
-def load_files(agents_dir: Path | None = None, *, events_only: bool = True) -> registry.Registry:
-    """Load the registry, optionally swapping only the agent records from `agents_dir`."""
-    found = registry.load(REGISTRY_DIR, agents_dir=agents_dir)
+def agents_dir_for(setup: str = "multi", agents_dir: Path | None = None) -> Path | None:
+    """Resolve `agents_dir` from an explicit path or named setup (`multi` or `single`)."""
+    if agents_dir is not None:
+        return Path(agents_dir)
+    if setup not in SETUPS:
+        raise ValueError(f"unknown setup '{setup}': expected one of {', '.join(sorted(SETUPS))}")
+    return SETUPS[setup]
+
+
+def load_files(setup: str = "multi", agents_dir: Path | None = None, *, events_only: bool = True) -> registry.Registry:
+    """Load the registry, optionally swapping only the agent records from `agents_dir` (or named `setup`)."""
+    found = registry.load(REGISTRY_DIR, agents_dir=agents_dir_for(setup, agents_dir))
     if found.problems:
         raise ValueError("registry problems: " + "; ".join(found.problems))
     return only_events(found) if events_only else found
