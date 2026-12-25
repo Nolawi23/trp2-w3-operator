@@ -1,11 +1,12 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Thirteen things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Fourteen things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
 what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
 owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, somebody who asks for a call and names
 no time gets the earliest free one before their order goes out, a first mail that failed twice goes out as the template with approved words, code writes
 that a pilot is live, the one public post is built by code, and an order goes out before the answer, whatever becomes of the answer: code writes that it is in,
-and when an answer about something that we lack fails, code says no with the limits of the brief.
+and when an answer about something that we lack fails, code says no with the limits of the brief,
+and what the owner decides about an order reaches the lead in a fixed text.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNOREC
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
+_DECIDED = "Hello {{{{person.name}}}},\n\n{news}\n\n{{{{business}}}}, for {{{{owner.name}}}}"
+_NOT_ORDERED = "Thank you for your order. We cannot take it on at the moment, so nothing is ordered. If you have a question about this, please tell me."
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -182,15 +185,44 @@ class WorldLoop(Loop):
     builder = WorldBuilder
 
     async def run(self, job: Job, until: float | None) -> dict:
-        """The one message that never changes needs no model. Observed: the second check stopped all four drafts, and the lead never heard that the pilot is live."""
-        if (text := self._is_live(job)) is None:
+        """A message that never changes needs no model. Observed: the second check stopped all four drafts, and the lead never heard that the pilot is live."""
+        if (order := self._decided_order(job)) is not None:
+            text = await self._after_the_decision(job, order)
+        elif (text := self._is_live(job)) is None:
             return await super().run(job, until)
+        usage = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "list_cents": 0.0}
+        if text is None:
+            return {"kept": [], "end": "enough", "draft": "", "reasons": [], "turns": 0, "by": None, "usage": usage}
         proposal = {"kind": "owed", "answers": job.task["answers"], "text": text, "claims": []}
         aim = aim_at(proposal, self._files.office)
         self._files.exit.verdicts.save(proposal, aim, [], model="fixed text")
-        usage = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "list_cents": 0.0}
         kept = [] if self._told_already(job) else [{"tool": "owed", "key": aim.key, "proposal": proposal}]
         return {"kept": kept, "end": "enough", "draft": "", "reasons": [], "turns": 0, "by": None, "usage": usage}
+
+    def _decided_order(self, job: Job) -> str | None:
+        """The key of the order that the owner decided on."""
+        if job.kind != "approval.decided":
+            return None
+        asked = self._files.exit.approvals.get(str(job.task.get("answers", "")).partition(":")[2])
+        return asked["action_key"] if asked and asked["kind"] == "pilot" else None
+
+    async def _after_the_decision(self, job: Job, key: str) -> str | None:
+        """What the lead reads, or None when there is nothing to say. What became of the order counts, not the word of the owner: a no may come after the order went out."""
+        exit = self._files.exit
+        newest = lambda: self._files.store.one("SELECT * FROM actions WHERE key = ? ORDER BY id DESC LIMIT 1", key)
+        if newest()["state"] in ("saved", "approved", "sending"):  # another job may be faster than the order
+            await exit.work_due()
+        if exit.stopped:
+            raise Stopped
+        order = newest()
+        if order["state"] == "done":
+            news = orders.told(start_week(self._files.store, json.loads(order["proposal"])))
+            told = self._files.store.one("SELECT 1 FROM actions WHERE kind = 'reply' AND team = ? AND state = 'done' AND instr(text, ?)", job.team, news)  # their mail was answered after the yes
+            return None if told else _DECIDED.format(news=news)
+        if order["state"] in ("refused", "replaced", "waiting"):  # the owner has an item about an order that they wanted and that could not go out
+            no = self._files.store.one("SELECT 1 FROM approvals WHERE action_key = ? AND fingerprint = ? AND state = 'no'", key, order["fingerprint"])
+            return _DECIDED.format(news=_NOT_ORDERED) if order["state"] == "refused" and no else None
+        raise RuntimeError(f"the CRM has not confirmed the pilot order of {self._files.name(job.person)} yet, so they have not read that it is in")
 
     def _told_already(self, job: Job) -> bool:
         """The same news can come twice, with another id each time. One mail for each order is enough."""

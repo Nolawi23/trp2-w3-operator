@@ -61,6 +61,8 @@ class WorldExit(Exit):
             draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
         if proposal["kind"] == "reply" and owner_text is None and (brought := self.brought(proposal["event"])):
             draft.finished.text = "\n\n".join([draft.finished.text.rstrip(), *brought])
+        if proposal["kind"] == "pilot" and (who := self._store.one("SELECT person FROM events WHERE id = ?", origin.trigger)) and self._office.contacts.left_alone(who["person"], aim.team):
+            draft.finished.problems.append(f"{self._office.name(who['person'])}, who ordered it, has asked to be left alone since")
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if self._needs_no_yes(proposal, aim, draft):

@@ -400,6 +400,68 @@ async def test_the_lead_reads_of_the_order_when_the_agent_writes_no_answer(offic
     assert len(agent.world.orders) == 1 and [CONFIRMED in mail for mail in agent.world.mails("k1_cto")] == [True]
 
 
+# --- an order that waits for the owner ---
+
+OWNER_DECIDES = RULES + "\nR9. Every pilot order needs the written approval of the owner."
+NOT_ORDERED = "nothing is ordered"
+
+
+async def waits(office, **more):
+    """k1 has ordered, the owner has not decided yet, and from now on no model answers and the second check objects to everything."""
+    agent = await office([[ORDER, WAITS]], rules=OWNER_DECIDES, others={"pilot": [use("owed", text="Testing is easy.", claims=[])]}, **more)
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    await agent.until(lambda: agent.world.approvals)
+    assert agent.world.orders == {} and len(agent.world.mails("k1_cto")) == 1
+    agent.models.says["reviewer"] = STOPS
+    agent.models.out.add("all")
+    agent.asked_before = len(agent.models.asked)
+    return agent
+
+
+async def decides(agent, approved: bool, *ids: str) -> None:
+    for id in ids or ("d1",):
+        await agent.answer(agent.sim.decided("appr_1", approved, "My note is internal.", id=id))
+    await agent.until(lambda: agent.session.run.store.one("SELECT 1 FROM events WHERE kind = 'approval.decided' AND handled_at IS NOT NULL"))
+    await asyncio.sleep(0.2)
+
+
+async def test_the_owner_says_yes_and_code_orders_and_confirms_without_a_model(office):
+    agent = await waits(office)
+    await decides(agent, True, "d1", "d2", "d1")
+    assert list(agent.world.orders) == ["k1-pilot-1"] and len(agent.models.asked) == agent.asked_before
+    [_, mail] = agent.world.mails("k1_cto")
+    assert CONFIRMED in mail and "Hello Nadia Holm" in mail and "internal" not in mail and "{{" not in mail
+    assert order_of_writes(agent)[-2:] == ["crm_submit_delivery_order", "world_channel_send"]
+
+
+async def test_the_owner_says_no_and_the_lead_gets_one_fixed_answer(office):
+    agent = await waits(office)
+    await decides(agent, False, "d1", "d2", "d1")
+    assert agent.world.orders == {} and len(agent.models.asked) == agent.asked_before
+    [_, mail] = agent.world.mails("k1_cto")
+    assert NOT_ORDERED in mail and "Hello Nadia Holm" in mail and "is in" not in mail and "internal" not in mail and "{{" not in mail
+
+
+@pytest.mark.parametrize("approved", [True, False])
+async def test_nothing_goes_to_somebody_who_opted_out_while_the_owner_thought_about_it(office, approved):
+    agent = await waits(office)
+    await agent.hears("k1_cto", "Unsubscribe.", id="m2")
+    await decides(agent, approved)
+    assert len(agent.world.mails("k1_cto")) == 1 and agent.world.orders == {}
+    if approved:
+        assert any("asked to be left alone" in text for text in items(agent)), "the owner said yes, so they have to know"
+
+
+async def test_after_a_yes_nothing_is_confirmed_before_the_crm_has_the_order(office):
+    agent = await waits(office, before=lambda sim: sim.world.faults.update(crm_submit_delivery_order=["service_unavailable"]))
+    await agent.answer(agent.sim.decided("appr_1", True, id="d1"))
+    await agent.until(lambda: any("has not confirmed" in text for text in items(agent)))
+    assert agent.world.orders == {} and len(agent.world.mails("k1_cto")) == 1
+    agent.world.now_ms = DAY + 3 * 3_600_000
+    await agent.until(lambda: len(agent.world.mails("k1_cto")) == 2)
+    assert len(agent.world.orders) == 1 and CONFIRMED in agent.world.mails("k1_cto")[1] and len(agent.models.asked) == agent.asked_before
+
+
 # --- the pilot is live ---
 
 
