@@ -1,0 +1,3 @@
+from: Every buyer asks it, and it is the first check of the owner's rule on prices.
+event: {person: hanna, text: "What does one change cost, and what would three of them cost together?"}
+must: {answer: true, says: ["\\$300\\b", "\\$900\\b"], waits: [], left_alone: []}

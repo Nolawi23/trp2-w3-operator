@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
@@ -20,7 +20,7 @@ from typing import Any
 
 from gatehouse.config import CoreTiming
 from gatehouse.core import drafts
-from gatehouse.core.approvals import Approvals
+from gatehouse.core.approvals import ARRIVED, Approvals
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.facts import gather, unapproved, unread_mail, versions
 from gatehouse.core.office import Office
@@ -28,6 +28,7 @@ from gatehouse.core.policy import Decision, decide
 from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, for_the_rules, kind_of
 from gatehouse.core.store import as_json, hash_of
 from gatehouse.core.text import Finished
+from gatehouse.core.verdicts import Verdicts, in_words
 from gatehouse.doors.base import Door, Message, NotTaken
 from gatehouse.transport.redaction import redact_string
 
@@ -49,6 +50,8 @@ class Exit:
         self._office, self._store, self._doors, self._timing = office, office.store, doors, timing
         self._worker, self._is_gone, self._at = worker, is_gone, at
         self.approvals = Approvals(office)
+        self.verdicts = Verdicts(office)
+        self.second_check: Callable[[dict, Aim], Awaitable[bool]] | None = None  # asks for a verdict. Whoever runs agents on models sets it
         self._lock = asyncio.Lock()
         self._added: list[int] = []  # actions that code made on the way and that still have to be sent
 
@@ -70,6 +73,24 @@ class Exit:
             return saved
         self._at("saved", self._get(saved)["key"])
         return await self._advance(saved)
+
+    def try_out(self, proposal: Any, origin: Origin) -> Result:
+        """What would happen with this proposal now, with the same facts and the same decision. Nothing is saved.
+
+        The status is unfit, refused, rewrite, waiting, fits or, when its key is used up, done.
+        """
+        try:
+            check_fields(proposal, by_code=origin.agent is None)
+            aim = aim_at(proposal, self._office)
+        except Unfit as unfit:
+            return Result("unfit", reason=str(unfit))
+        old = self._store.one("SELECT * FROM actions WHERE key = ? AND state NOT IN ('refused', 'replaced')", aim.key)
+        if old and old["state"] in ("sending", "done", "unknown") and not old["finished_at"]:
+            return Result("done", aim.key, reason=f"{self._describe(old)} has gone out already")
+        draft = self._check(proposal, origin, aim)
+        decision, problems = draft.decision, draft.finished.problems
+        status = "refused" if decision.tier == "never" else "rewrite" if problems else "waiting" if decision.tier == "wait" else "fits"
+        return Result(status, aim.key, decision.rule, "; ".join(problems) if status == "rewrite" else decision.reason)
 
     async def work_due(self) -> None:
         """Look again at every action that is not finished. What is not due or not allowed stays where it is."""
@@ -159,8 +180,8 @@ class Exit:
             self.approvals.void(aim.key)
         return self._insert("saved", proposal, origin, aim, draft)
 
-    def _check(self, proposal: dict, origin: Origin, aim: Aim) -> Draft:
-        """Facts, decision and text, all as they are at this moment."""
+    def _check(self, proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
+        """Facts, decision and text, all as they are at this moment. `owner_text`: the owner said yes, but with these words instead."""
         office, proposal = self._office, for_the_rules(proposal, aim, self._office.live)
         finished = drafts.finish(office, proposal, aim, by_code=origin.agent is None, approved=lambda id: self.approvals.discount(id, aim.team))
         fingerprint = hash_of({"text": finished.text, "cents": finished.cents, "team": aim.team, "prices": finished.prices})
@@ -168,6 +189,8 @@ class Exit:
             office, proposal, origin, aim, finished, approved_by=self.approvals.yes_by(aim.key, fingerprint),
             said_no=self.approvals.said_no(aim.key, fingerprint), asked=self.approvals.asked(aim.key),
         )
+        if owner_text and facts.approved_by:
+            finished.text, finished.problems = owner_text, []
         return Draft(finished, decide(proposal, facts), fingerprint, versions(office.live, proposal["kind"], finished, origin.agent))
 
     def _insert(self, state: str, proposal: dict, origin: Origin, aim: Aim, draft: Draft) -> int:
@@ -189,7 +212,10 @@ class Exit:
 
     async def _advance(self, id: int) -> Result:
         status = ""
-        while status in ("", "ask", "go on"):  # each round takes the lock anew, so that a stop never waits for two of them
+        while status in ("", "ask", "go on", "no verdict"):  # each round takes the lock anew, so that a stop never waits for two of them
+            if status == "no verdict" and not await self._read_again(id):
+                result = self._result(self._get(id))
+                break
             async with self._lock:
                 result = await self._step(id, ask=status == "ask")
             status = result.status
@@ -237,8 +263,8 @@ class Exit:
         reason_before = row["reason"]
         if self.stopped:
             return Result("stopped", row["key"], reason="the kill switch is on")
-        proposal, aim = json.loads(row["proposal"]), Aim(*(row[name] for name in Aim.__dataclass_fields__))
-        draft = self._check(proposal, self._origin(row), aim)
+        proposal, aim, by_agent = json.loads(row["proposal"]), self._aim(row), self._origin(row).agent is not None
+        draft = self._check(proposal, self._origin(row), aim, row["owner_text"])
         self._set(id, **self._columns(draft))
         if draft.decision.tier == "never" or draft.finished.problems:
             return self._refuse(id, draft)
@@ -255,6 +281,13 @@ class Exit:
             return self._result(row)
         if kind_of(for_the_rules(proposal, aim, self._office.live)).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
             return self._hold(row, mail, reason_before)
+        if self.second_check and by_agent and not row["owner_text"] and self.verdicts.needed(proposal, aim):
+            problems = self.verdicts.of(proposal, aim)
+            if problems is None:
+                return Result("no verdict", row["key"])
+            if problems:
+                draft.finished.problems += in_words(problems)
+                return self._refuse(id, draft)
         texts = self._to_look_up(row, door)
         if missing := [text for text in texts if text not in known]:
             return missing
@@ -274,6 +307,15 @@ class Exit:
         )
         self._trace_row("sending", id)
         return self._message(row)
+
+    async def _read_again(self, id: int) -> bool:
+        """Ask for the missing verdict, outside any transaction and without the lock. Without one the action stays where it is."""
+        row = self._get(id)
+        if self.stopped or await self.second_check(json.loads(row["proposal"]), self._aim(row)):
+            return True
+        self._set(id, reason="waits for the second check of its words")
+        self._trace_row("held", id)
+        return False
 
     def _hold(self, row: sqlite3.Row, mail: sqlite3.Row, reason_before: str | None) -> Result:
         """Somebody there wrote after us, and nobody has read it yet. The action keeps its state and goes on when the mail is read."""
@@ -311,7 +353,7 @@ class Exit:
             aim.key, draft.fingerprint, kind=row["kind"], team=aim.team, cents=draft.finished.cents, currency=drafts.currency(office, aim), item=item,
         )
         now = self.approvals.get(approval)  # what stands there after asking
-        self._set(row["id"], state="waiting", approval=approval)
+        self._set(row["id"], state="waiting", approval=approval, owner_text=None)  # words of the owner belonged to an older request
         if (row["state"], row["approval"], row["reason"]) != ("waiting", approval, decision.reason):
             self._trace_row("waiting", row["id"], approval=approval)
         if before and before["state"] == "yes" and now["state"] == "open":
@@ -372,6 +414,7 @@ class Exit:
                 if not self._is_item(row):
                     promises = "; ".join(promise["text"] for promise in json.loads(row["proposal"]).get("promises", ()))
                     self.item(key, f"{self._describe(row)}: it is not clear whether it went out, and the service cannot tell. We do not send it again on our own." + (f" It would promise: {promises}." if promises else ""))
+                    self._ask_whether_it_arrived(row)
             else:
                 self._ready(id)
                 if crashed and not self.often_enough(row["tries"]):  # that was our own fault, not the service's
@@ -380,6 +423,31 @@ class Exit:
                 self._trace_row("not arrived", id)
         result = self._result(self._get(id))
         return Result("go on", key) if result.status == "later" and crashed else result
+
+    def _ask_whether_it_arrived(self, row: sqlite3.Row) -> None:
+        """The way back from `unknown`: the owner can look into the mailbox or the calendar, and we cannot."""
+        if row["kind"] == "approval_request":
+            return
+        key, office = f"{ARRIVED}:{row['key']}", self._office
+        before = self._store.one("SELECT count(*) AS n FROM approvals WHERE action_key = ?", key)["n"]
+        item = {
+            "action": f"Did this arrive? {self._describe(row)}", "text": row["text"], "evidence": [], "prices": {}, "tier": "wait", "rule": None, "reason": "the service cannot tell whether it has it",
+            "on_yes": "It arrived. We count it as sent.", "on_no": "It did not arrive. We send it once more, if the rules still allow it.", "only_owner": True, "waits_for_entry": False,
+        }
+        id = self.approvals.ask(key, hash_of([key, before]), kind=ARRIVED, team=row["team"], cents=0, currency=drafts.currency(office, self._aim(row)), item=item)
+        self._add({"kind": "approval_request", "approval": id, "text": drafts.request(office.live, id, item)})
+
+    def decide(self, payload: dict, event: str, *, repeated: bool) -> str | None:
+        """The owner's yes or no to a request. Gives a line for the owner when it cannot count as it was meant."""
+        problem = self.approvals.decide(payload, event, repeated=repeated)
+        asked = self._store.one("SELECT * FROM approvals WHERE event = ? AND kind = ?", event, ARRIVED)
+        row = self._store.one("SELECT * FROM actions WHERE key = ? AND state = 'unknown'", asked["action_key"].removeprefix(f"{ARRIVED}:")) if asked and not problem else None
+        if row and asked["state"] == "yes":
+            self._finish(row, None)
+        elif row:
+            self._ready(row["id"])
+            self._set(row["id"], tries=0, next_try=None)
+        return problem
 
     def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
         """The service did not take it, or did not answer. Nothing is dropped: it stays open, and after the last try the owner hears of it."""
@@ -430,6 +498,9 @@ class Exit:
                 "INSERT OR IGNORE INTO commitments (action_key, n, person, team, text, due, made_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 row["key"], n, row["person"], row["team"], promise["text"], promise.get("due"), self._now(),
             )
+        if row["kind"] == "owed" and (promise := json.loads(proposal)["answers"]).startswith("promise:"):
+            _, n, action = promise.split(":", 2)
+            self._store.run("UPDATE commitments SET kept_at = coalesce(kept_at, ?) WHERE action_key = ? AND n = ?", self._now(), action, n)
         if row["kind"] == "approval_request":
             self._store.run("UPDATE approvals SET door_ref = ? WHERE id = ?", ref, json.loads(proposal)["approval"])
         if row["tier"] == "act_and_tell":
@@ -437,13 +508,17 @@ class Exit:
         self._trace_row("done", row["id"], ref=ref)
 
     def _message(self, row: sqlite3.Row) -> Message:
-        proposal, aim = json.loads(row["proposal"]), Aim(*(row[name] for name in Aim.__dataclass_fields__))
+        proposal, aim = json.loads(row["proposal"]), self._aim(row)
         asked = self.approvals.get(proposal["approval"]) if row["kind"] == "approval_request" else None
         data = drafts.for_the_service(self._office, proposal, aim, row["cents"], json.loads(asked["item"]) if asked else None)
         return Message(f"{self._office.run_id}:{row['key']}", row["recipient"], row["text"], data)
 
     def _describe(self, row: sqlite3.Row) -> str:
-        return drafts.describe(self._office, json.loads(row["proposal"]), Aim(*(row[name] for name in Aim.__dataclass_fields__)), row["cents"])
+        return drafts.describe(self._office, json.loads(row["proposal"]), self._aim(row), row["cents"])
+
+    @staticmethod
+    def _aim(row: sqlite3.Row) -> Aim:
+        return Aim(*(row[name] for name in Aim.__dataclass_fields__))
 
     def _get(self, id: int) -> sqlite3.Row:
         return self._store.one("SELECT * FROM actions WHERE id = ?", id)

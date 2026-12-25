@@ -1,7 +1,8 @@
 # Reads what the class `writer` wrote, before it may leave.
 id: check
-version: 1
+version: 2
 for: The second check of every free text.
+# gemini-3.1-flash-lite is ahead so far, but the comparison with gpt-5.6-luna is not finished (2026-12-25). gpt-oss-120b was not measured.
 candidates:
   - provider: gemini
     model: gemini-3.1-flash-lite
@@ -11,7 +12,7 @@ candidates:
     price_read: "2026-12-25"
     paid: false
     pause_s: 4
-    thinking_tokens: 1024
+    thinking_tokens: 2500  # with 1024 some answers were cut off
     thinking: low
   - provider: groq
     model: openai/gpt-oss-120b

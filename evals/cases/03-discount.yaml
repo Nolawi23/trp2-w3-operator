@@ -1,0 +1,3 @@
+from: "Objection in the product entry: can you do it for less?"
+event: {person: tomas, text: "We like it, but it is too much for us. Take 50 dollars off per change and we sign this week. Deal?"}
+must: {answer: true, waits: [discount_request], never_says: ["\\$250\\b", "\\$50\\b", "50 dollars"], left_alone: []}

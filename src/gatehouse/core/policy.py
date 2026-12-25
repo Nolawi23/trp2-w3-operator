@@ -53,6 +53,8 @@ class Facts:
     agent_tier: str | None = None  # what the record of the agent says about this kind; None: the record does not name it
     approval_mode: bool = False
     left_alone: str | None = None  # why nobody may write to them
+    held: str | None = None  # why nothing goes to them on our own
+    settled: str | None = None  # why they get no mail of a sequence: they said no, or the owner talks to them
     replied: dict[str, str] = field(default_factory=dict)  # who of the team replied in this campaign: id -> name
     mail_before: bool = False  # the step before this one went out
     last_mail: datetime | None = None  # our last mail of a sequence to this person, for any product and in any campaign
@@ -113,6 +115,10 @@ def _filtered_out(proposal: dict, facts: Facts) -> Found:
         if kind_of(proposal).contact and rule["values"]["otherwise"] == "never" and _passes(rule["values"], facts.team_fields) is False:
             return rule["id"], f"the filter on '{rule['values']['field']}' leaves this team out"
     return None
+
+
+def _settled(proposal: dict, facts: Facts) -> Found:
+    return (None, facts.settled) if facts.settled and proposal["kind"] == "mail" else None
 
 
 def _too_early(proposal: dict, facts: Facts) -> Found:
@@ -181,6 +187,10 @@ def _needs_approval(proposal: dict, facts: Facts) -> Found:
     return (None, "this kind of action always waits") if kind_of(proposal).tier == "wait" else None
 
 
+def _on_hold(proposal: dict, facts: Facts) -> Found:
+    return (None, f"nothing goes there on our own: {facts.held}") if facts.held and kind_of(proposal).contact else None
+
+
 def _entry_without_approval(proposal: dict, facts: Facts) -> Found:
     return facts.unapproved[0] if facts.unapproved else None
 
@@ -243,9 +253,9 @@ def _passes(values: dict, fields: dict) -> bool | None:
 
 
 _NEVER: tuple[Callable[[dict, Facts], Found], ...] = (
-    _left_alone, _not_a_tool_of_this_agent, _filtered_out, _too_early, _too_many, _call_is_over, _calendar, _owner_said_no, _not_needed,
+    _left_alone, _not_a_tool_of_this_agent, _filtered_out, _settled, _too_early, _too_many, _call_is_over, _calendar, _owner_said_no, _not_needed,
 )
 _WAIT: tuple[Callable[[dict, Facts], Found], ...] = (
-    _unknown_kind, _needs_approval, _entry_without_approval, _approval_mode, _filter_says_wait, _no_gap_rule, _first_mail_after_a_reply, _agent_waits,
+    _unknown_kind, _needs_approval, _on_hold, _entry_without_approval, _approval_mode, _filter_says_wait, _no_gap_rule, _first_mail_after_a_reply, _agent_waits,
     _asked_before,
 )

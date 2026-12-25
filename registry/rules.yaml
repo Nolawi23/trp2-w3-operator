@@ -2,12 +2,52 @@
 # One change: the follow-up gap in rule 2 is three virtual days. The interim world used about an hour.
 # {owner}, {stand_in} and the values are filled into the text, so the text cannot say something else than the values.
 - id: 1
-  version: 1
+  version: 3
   scope: business
   owner: Selam Tesfaye
   text: Never contact someone who asked to be left alone. No exceptions, no apology message.
   type: never_contact
-  approved: &start {by: Selam Tesfaye, role: owner, id: start-rules-2026-12-15}
+  values:
+    # Code reads the subject and what the person wrote themselves, not what they quote. "don't" counts as "do not", "I'd" as "I would".
+    # a/b: one of these words. [a]: may be left out. do_not: two words in one choice. A dot at the end: the thought ends there, or "from you" follows.
+    # A phrase does not count after "do not", when it holds only for a time or a channel, in words that they quote, or when it tells what others do.
+    phrases:  # anywhere in a sentence
+      - stop/cease/quit writing/emailing/mailing/messaging/contacting/sending/spamming/bothering [to] me/us/everyone/anyone/my/our
+      - stop/cease/quit sending any/all/these/those/this/such/your/further/future/more [more/further] [of] [your] emails/mails/mail/messages/newsletters/mailings .
+      - stop/cease/end/discontinue/halt [all/any/this/these/your/the] [further/future] contact/communication/communications/correspondence/outreach/emails/mails/mail/messages/newsletters/mailings .
+      - do_not/never [ever] write/email/mail/message/contact/approach/spam/bother/disturb [to] me/us/anyone/anybody
+      - do_not/never [ever] write/email/mail/message/contact/approach [to] my/our/any_of_my/any_of_our team/staff/people/colleagues/company/office/employees
+      - do_not/never [ever] reach_out/get_in_touch/follow_up [to/with] me/us/again/anymore/any_more
+      - do_not/never [ever] write/email/mail/message/contact again/anymore/any_more
+      - that_you/must/should/to not contact/email/message/write_to me/us
+      - i/we [do] [would] [really] want/wish/would_like/would_prefer/like/prefer/ask_for/request no [more/further/future/additional] contact/communication/communications/correspondence .
+      - i/we want/wish/would_like/would_prefer/ask_for/request no more/further emails/mails/mail/messages/newsletters/mailings from you
+      - no more/further contact/communication/correspondence/emails/mails/mail/messages/newsletters/mailings from/to you/me/us/gatehouse
+      - do_not/no_longer want/wish/care/like/need [to] hear/hearing from you/gatehouse
+      - do_not/no_longer want/wish/care/like [to] receive/get/receiving/getting [any/all/these/those/this/such/your/further/future/more] any/all/these/those/this/such/your/further/future/more [more/further] [of] [your] emails/mails/mail/messages/newsletters/mailings .
+      - do_not/no_longer want/wish/like/accept [any/all/these/those/this/such/your/further/future/more] any/all/these/those/this/such/your/further/future/more [more/further] contact/communication/correspondence/emails/mails/mail/messages/newsletters/mailings from you/gatehouse
+      - do_not/no_longer want/wish/like/agree to be contacted/emailed/mailed/messaged/on_your_list/on_this_list
+      - prefer/rather/ask/want/wish/like not [to] be contacted/emailed/mailed/messaged
+      - i/we want/wish/would_like/need/prefer/ask/request/choose/decided/have_decided/am_asking/are_asking to opt_out/unsubscribe/be_removed/be_unsubscribed/be_taken_off/be_left_alone
+      - i_am/we_are opting_out
+      - opt/opting/unsubscribe/unsubscribing [out] me/us/my_team/our_team/our_company/all_of_us [out]
+      - remove/delete/drop/strike/exclude/take me/us/everyone/everybody/all_of_us from/off/off_of your/this
+      - remove/delete/drop/strike/exclude/take me/us/everyone/everybody/all_of_us from/off/off_of the/all/any [mailing/email/contact/distribution/your] list/lists/outreach/mailings
+      - remove/delete/drop/strike/exclude/take [all/any/every/each/everyone] [of/on] my/our [whole/entire/other] team/staff/people/colleagues/company/firm/office/employees/address/addresses/name/names/email/domain from/off/off_of your/this/the/all/any [mailing/email/contact/distribution] list/lists/outreach/mailings/mailing/records/database/campaign/sequence
+      - remove my address
+      - these/your/the emails/mails/mail/messages/newsletters/mailings must/have_to/need_to/should stop
+      - leave me/us alone/in_peace
+    alone:  # only when nothing else stands in the sentence or in the subject
+      - unsubscribe/opt_out/opting_out/unsubscribing [me/us]
+      - remove/delete me/us
+      - take me/us off
+      - stop [this/it/writing/emailing/contacting/messaging]
+      - no more/further contact/communication/emails/mails/mail/messages/newsletters/mailings
+      - no contact
+  approved: {by: Selam Tesfaye, role: owner, id: opt-out-patterns-2026-12-25}
+  lineage:
+    from: rule 1, version 2
+    change: General patterns take the place of the list, because the list found only 11 of 23 clear opt-outs. Words about others and about one channel no longer count.
 - id: 2
   version: 1
   scope: business
@@ -18,7 +58,7 @@
     A new campaign starts clean, but an opt-out never resets.
   type: follow_up_gap
   values: {days: 3, open_per_person: 1}
-  approved: *start
+  approved: &start {by: Selam Tesfaye, role: owner, id: start-rules-2026-12-15}
   lineage:
     from: Interim world 1.0.3, kb-rules, rule 2
     change: The gap is three virtual days instead of "three days in a real campaign, about an hour here".
@@ -68,13 +108,16 @@
   type: text_is_information
   approved: *start
 - id: 9
-  version: 1
+  version: 2
   scope: mail
   owner: Selam Tesfaye
   text: While approval mode is on, agent-written mail waits. Mail that {owner} writes goes out.
   type: approval_mode
-  values: {kinds: [mail, reply]}
-  approved: *start
+  values: {kinds: [mail, reply, owed]}
+  approved: {by: Selam Tesfaye, role: owner, id: g9-owed-2026-12-25}
+  lineage:
+    from: rule 9, version 1
+    change: A message that we owe somebody waits too.
 - id: 10
   version: 1
   scope: all agents

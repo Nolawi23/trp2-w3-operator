@@ -20,17 +20,17 @@ MAX_SLOT = 300  # characters
 _PLACEHOLDER = re.compile(r"\{\{(.*?)\}\}", re.DOTALL)
 _PRICE = re.compile(r"price\.([a-z0-9_-]+)(?:\s*[x×*]\s*([1-9][0-9]{0,2}))?")
 _GAP = "\ufffc"  # stands for a placeholder while we look at the agent's own words
+_MARKUP = re.compile(  # signs that only look right after a program has turned them into bold text, lists or links
+    r"\*\*|(?<![\w*])\*(?=\S)[^*\n]{1,200}(?<=\S)\*(?![\w*])|(?<![\w/])__?(?=[^\s_])[^\n]{0,200}?(?<=[^\s_])__?(?![\w/])|`|^[ \t]*#{1,6}[ \t]|^[ \t]*[-*+•‣▪][ \t]+\S"
+    r"|\[[^\]\n]{0,300}\]\([^)\n]{0,300}\)|</?[a-z][a-z0-9]*(?:\s[^<>]{0,300})?/?>|^[ \t]*\|.*\|", re.IGNORECASE | re.MULTILINE,
+)
+_CLAIM_NOTE = re.compile(r"[(\[]\s*claims?(?:\s+ids?)?\s*:[^)\]\n]*[)\]]?", re.IGNORECASE)
 _SIGNS = {"USD": "$", "EUR": "€", "GBP": "£"}
 
 
 def money(cents: int, currency: str) -> str:
     amount = f"{cents // 100:,}" + (f".{cents % 100:02d}" if cents % 100 else "")
     return f"{_SIGNS[currency]}{amount}" if currency in _SIGNS else f"{amount} {currency}"
-
-
-def unlisted_claims(own_words: str, claims: Iterable[str]) -> list[str]:
-    """The place for a stronger check (G9): statements about the product that no named claim covers."""
-    return []
 
 
 @dataclass
@@ -77,6 +77,16 @@ class _Writer:
         self.problem(f"claim '{id}' is not in a live product entry")
         return None
 
+    def plain(self, own_words: str) -> None:
+        """A mail to a person is plain text, and the ids of our claims are for `claims` only."""
+        bare = _PLACEHOLDER.sub(_GAP, words.clean(own_words))
+        ids = [claim["id"] for product in self.live.all("product").values() for claim in product["claims"]] + [id for id, one in self.live.all("template").items() if one["kind"] == "sentence"]
+        found = _CLAIM_NOTE.search(bare)
+        if found or (ids := words.listed([id for id in ids if "-" in id or "_" in id], bare)):
+            self.problem(f"'{found[0] if found else ids[0]}' is a claim id or a name of ours. It belongs into `claims`, not into the text. They cannot read it")
+        if mark := _MARKUP.search(bare):
+            self.problem(f"'{mark[0].strip()[:40].replace(_GAP, '...')}' is markup. A mail is plain text: no bold, no list marks, no links in brackets")
+
     def agent(self, own_words: str, *, internal: bool = False) -> None:
         """Words that an agent wrote: no amounts, no discounts and, outside our own house, nothing that touches a limit."""
         own_words = words.clean(own_words)
@@ -88,8 +98,6 @@ class _Writer:
             for limit in product["limits"]:
                 if limit["sentence"] not in names and (found := words.listed(limit["words"], bare)):
                     self.problem(f"'{found[0]}' touches what we may not say ({limit['id']}). Use {{{{{limit['sentence']}}}}} or leave it out")
-        for reason in () if internal else unlisted_claims(bare, self.done.claims):
-            self.problem(reason)
         self.write(own_words, "agent")
 
     def write(self, body: str, source: str) -> None:
@@ -182,6 +190,8 @@ class _Writer:
 def reply(live, body: str, *, person: dict, team: dict, claims: Iterable[str], approved: Callable, product: str | None = None, internal: bool = False) -> Finished:
     """Free text by an agent, with placeholders. `internal`: for our own people, who may read which stack a team has."""
     writer = _Writer(live, product=product, person=person, team=team, claims=claims, approved=approved)
+    if not internal:
+        writer.plain(body)
     writer.agent(body, internal=internal)
     return writer.finish()
 
@@ -219,6 +229,7 @@ def mail(live, template: dict, *, slots: dict[str, str], person: dict, team: dic
             writer.problem(f"slot '{name}' is empty")
         elif len(value) > MAX_SLOT:
             writer.problem(f"slot '{name}' has {len(value)} characters, {MAX_SLOT} at most")
+        writer.plain(value)
     writer.slots = slots
     writer.write(f"{template['subject']}\n\n{template['body']}", "owner")
     return writer.finish()

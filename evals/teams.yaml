@@ -1,0 +1,27 @@
+# Made-up teams for the evals. None of them comes from a market that we were shown.
+starts: "2026-12-28T09:00:00Z"  # a Monday
+teams:
+  fennel-labs:
+    name: Fennel Labs
+    fields: {employees: 14, country: SE, stack: Python, trade: lab software}
+    notes: Two people answer support mail by hand. Customers wait a day for a new password.
+    people:
+      - {id: hanna, name: Hanna Lindqvist, role: Head of support, address: hanna@fennel-labs.example}
+      - {id: tomas, name: Tomas Brandl, role: CTO, address: tomas@fennel-labs.example}
+      - {id: priya, name: Priya Nair, role: Support agent, address: priya@fennel-labs.example}
+  quayside-freight:
+    name: Quayside Freight
+    fields: {employees: 38, country: GB, stack: PHP, trade: freight}
+    notes: About 120 damage claims wait for a first answer. Their claims desk runs on an old PHP system.
+    people:
+      - {id: marcus, name: Marcus Oyelaran, role: Operations lead, address: marcus@quayside-freight.example}
+      - {id: ines, name: Ines Carvalho, role: Claims manager, address: ines@quayside-freight.example}
+      - {id: derek, name: Derek Shaw, role: Finance, address: derek@quayside-freight.example}
+  loomtide:
+    name: Loomtide
+    fields: {employees: 9, country: IT, stack: Python, trade: textiles online}
+    notes: Rescheduling requests from shops come in by mail and are typed into a sheet.
+    people:
+      - {id: yuki, name: Yuki Arakawa, role: Founder, address: yuki@loomtide.example}
+      - {id: sofia, name: Sofia Rinaldi, role: Customer care, address: sofia@loomtide.example}
+      - {id: owen, name: Owen Pryce, role: Developer, address: owen@loomtide.example}

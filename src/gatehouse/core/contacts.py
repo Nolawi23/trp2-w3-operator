@@ -66,6 +66,26 @@ class Contacts:
                     kind, id, one_line(id), stamp(self._clock.now()), because,
                 )
 
+    def mark(self, what: str, *, person: str | None = None, team: str | None = None, because: str, source: str) -> None:
+        """On hold, said no, or with the owner. One mark of a kind is enough until it is lifted."""
+        kind, id = ("person", person) if person else ("team", team)
+        with self._store.transaction():
+            if id and not self._store.one("SELECT 1 FROM marks WHERE what = ? AND kind = ? AND id = ? AND (lifted_at IS NULL OR source = ?)", what, kind, id, source):
+                self._store.add("marks", what=what, kind=kind, id=id, because=one_line(because), source=source, at=stamp(self._clock.now()))
+
+    def lift(self, what: str, id: str) -> int:
+        """Take a mark off a person or a team. Gives how many there were."""
+        return self._store.run("UPDATE marks SET lifted_at = ? WHERE what = ? AND id = ? AND lifted_at IS NULL", stamp(self._clock.now()), what, id)
+
+    def marked(self, what: str, person: str | None, team: str | None) -> dict[str, Any] | None:
+        """The mark that counts for this person: their own, one of the same address, or one of the whole team."""
+        ids = self.same_person(person)
+        row = self._store.one(
+            f"SELECT * FROM marks WHERE what = ? AND lifted_at IS NULL AND (kind = 'team' AND id = ? OR kind = 'person' AND id IN ({', '.join('?' * len(ids))})) ORDER BY n LIMIT 1",
+            what, team, *ids,
+        )
+        return dict(row) if row else None
+
     def left_alone(self, person: str | None, team: str | None) -> str | None:
         """Why nobody may write to this person or team, or None. The same address under another name counts too."""
         row = self._store.one(

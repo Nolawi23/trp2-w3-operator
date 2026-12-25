@@ -11,7 +11,8 @@ from gatehouse.core.text import money
 HOW = {
     "never_contact": (
         "Checked before every mail, reply and call, and again just before sending. No approval unlocks it. "
-        "While a newer mail from them is still unread, nothing leaves to them or their team, because it may ask us to stop."
+        "While a newer mail from them is still unread, nothing leaves to them or their team, because it may ask us to stop. "
+        "A clear phrase in the subject or the text counts at once, without a model. The conversation agent finds what is said in other words."
     ),
     "follow_up_gap": (
         "Checked before every mail of a sequence, and again just before sending. The gap counts from our last mail to this person, "
@@ -20,17 +21,15 @@ HOW = {
     "max_per_week": "Counted before every action of these kinds, and again just before sending.",
     "contact_filter": "Checked against the fields of the team before every contact. If we do not know the field, the action waits.",
     "needs_approval": "The action waits until the owner says yes to its exact text, amount and team.",
-    "needs_evidence": "A text goes back to the agent if a claim has no evidence file or was shown for another commit than the live one.",
-    "price_source": "An agent writes a placeholder. Code fills in the live price just before sending.",
+    "needs_evidence": "A text goes back to the agent if a claim has no evidence file or was shown for another commit than the live one. A second model reads every text before it leaves and looks for statements that no named claim covers. It can miss one.",
+    "price_source": "An agent writes a placeholder. Code fills in the live price just before sending. A list of patterns stops typed amounts, and a second model looks for the wordings that the list lets through. Together they can still miss one.",
     "approval_mode": "While it is on, these kinds wait for a yes when an agent wrote them. Mail to the owner's own people does not wait.",
     "stand_in_limit": "A yes from the stand-in counts only while the owner is away, up to this amount, and never for these kinds.",
-    "spend_limit": "Not enforced by code yet. The model gateway will hold it. Until it exists, no model is called.",
+    "spend_limit": "The gateway checks it before every question to a model, at list price, also when a model is free. From 80% on only answers to people still run. Then the work waits for the next virtual day.",
     "text_is_information": "A text can never set a field. Author, source and approval come from code, and extra fields are refused.",
     "write_down_promises": "A promise is saved in the same step that marks its message as sent.",
 }
 NOT_YET = {  # what code does not hold yet, by the type of a rule or by a kind of action that it names. Each line goes when the part is built
-    "discount_request": "typed prices are found with a list of patterns, which can miss wordings. A second check comes with the model gateway.",
-    "needs_evidence": "a statement about the product without a named claim is not noticed yet.",
     "pilot": "today a pilot is one order that carries its number of changes. One order per change comes with the delivery adapter.",
 }
 MADE_BY = "<!-- Written by scripts/build_docs.py from registry/. Do not edit by hand. -->\n"

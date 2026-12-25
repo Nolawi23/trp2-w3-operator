@@ -53,7 +53,7 @@ _ID = {"type": "string", "pattern": r"^[^\s\x00-\x1f]([^\x00-\x1f]*[^\s\x00-\x1f
 _TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
 _NUMBER = {"type": "integer", "minimum": 1}
 _FIELDS: dict[str, dict] = {
-    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "follows": _ID, "approval": _ID,
+    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID, "about": _ID,
     "text": _TEXT, "reason": _TEXT, "slot": _ID,
     "slots": {"type": "object", "additionalProperties": {"type": "string"}},
     "claims": {"type": "array", "items": _ID},
@@ -87,12 +87,14 @@ class Kind:
 KINDS = {
     "mail": Kind("act_and_tell", "mail", ("person", "step", "template", "slots"), ("claims", "promises"), contact=True),
     "reply": Kind("act_and_tell", "mail", ("event", "text"), ("claims", "promises"), contact=True),
+    "owed": Kind("act_and_tell", "mail", ("answers", "text"), ("claims",), contact=True),
     "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
     "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims",)),
     "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
-    "pipeline": Kind("act", "pipeline", ("team", "follows", "slots")),
+    "pipeline": Kind("act", "pipeline", ("team", "follows", "slots"), ("person",)),
     "ask": Kind("act", "mail", ("person", "text")),
     "approval_request": Kind("act", "approvals", ("approval", "text"), by_code_only=True),
+    "report": Kind("act", "mail", ("about", "text"), by_code_only=True),
 }
 OTHER = Kind("wait", None, (), tuple(_FIELDS))  # a kind that is not in the table waits, and no door takes it
 
@@ -150,6 +152,12 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 return Aim(key, event["person"], event["person"])
             person = _known(contacts, "person", event["person"])
             return Aim(key, person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
+        case "owed":
+            person = owed_to(store, proposal["answers"])
+            if person is None:
+                raise Unfit(f"we owe nobody a message about '{proposal['answers']}'")
+            person = _known(contacts, "person", person)
+            return Aim(f"owed:{_part(proposal['answers'])}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
         case "call":
             person = _known(contacts, "person", proposal["person"])
             return Aim(f"call:{_part(person['team'] or person['id'])}:{slot_time(proposal['slot']):%Y-%m-%dT%H:%MZ}", person["id"], person["id"], person["team"])
@@ -165,13 +173,21 @@ def aim_at(proposal: dict, office: Office) -> Aim:
         case "pipeline":
             team = _known(contacts, "team", proposal["team"])["id"]
             event = store.one("SELECT * FROM events WHERE id = ?", proposal["follows"])
-            if event is None and store.one("SELECT 1 FROM actions WHERE key = ?", proposal["follows"]) is None:
-                raise Unfit(f"there is no event or action '{proposal['follows']}' that this record could follow")
-            return Aim(f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}", team, team=team)
+            if event is None and store.one("SELECT 1 FROM actions WHERE key = ? UNION SELECT 1 FROM jobs WHERE id = ?", proposal["follows"], proposal["follows"]) is None:
+                raise Unfit(f"there is no event, action or job '{proposal['follows']}' that this record could follow")
+            key = f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}"
+            if "person" not in proposal:
+                return Aim(key, team, team=team)
+            person = _known(contacts, "person", proposal["person"])
+            if person["team"] != team:
+                raise Unfit(f"'{person['id']}' is not in the team '{team}'")
+            return Aim(f"{key}:{_part(person['id'])}:{_part(proposal['slots'].get('stage', ''))}", team, person["id"], team)
         case "ask":
             if proposal["person"] not in live.own_people:
                 raise Unfit(f"'{proposal['person']}' is not the owner or one of the owner's own people")
             return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"], proposal["person"])
+        case "report":
+            return Aim(f"report:{_part(proposal['about'])}", live.owner["owner"]["id"], live.owner["owner"]["id"])
         case "approval_request":
             approval = store.one("SELECT action_key, fingerprint, team FROM approvals WHERE id = ?", proposal["approval"])
             return Aim(f"approval:{approval['action_key']}:{approval['fingerprint'][:16]}", live.owner["owner"]["id"], team=approval["team"])
@@ -180,6 +196,34 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 if what in proposal:
                     _known(contacts, what, proposal[what])
             return Aim(f"{_part(kind)}:{hash_of(proposal)[:16]}", "", proposal.get("person"), proposal.get("team"))
+
+
+def owed_to(store: Store, answers: str) -> str | None:
+    """Who waits for a message: `promise:<n>:<action key>`, `decision:<approval id>` or `delivery:<event id>`."""
+    what, _, id = answers.partition(":")
+    if what == "promise":
+        n, _, key = id.partition(":")
+        made = store.one("SELECT person FROM commitments WHERE action_key = ? AND n = ?", key, n)
+        return made["person"] if made else None
+    if what == "decision":
+        about = store.one("SELECT actions.* FROM approvals JOIN actions ON actions.key = approvals.action_key WHERE approvals.id = ? ORDER BY actions.id DESC LIMIT 1", id)
+    elif what == "delivery":
+        about = store.one(
+            "SELECT actions.* FROM events JOIN actions ON actions.kind = 'pilot' AND actions.team = json_extract(events.payload, '$.team') "
+            "AND json_extract(actions.proposal, '$.number') = json_extract(events.payload, '$.number') WHERE events.id = ? AND events.kind = 'delivery.updated' ORDER BY actions.id DESC LIMIT 1", id,
+        )
+    else:
+        about = None
+    return behind(store, about) if about else None
+
+
+def behind(store: Store, action: sqlite3.Row) -> str | None:
+    """The person of an action or, for one that belongs to a team, who asked for it, else who of the team wrote last."""
+    if action["person"]:
+        return action["person"]
+    asked = store.one("SELECT person FROM events WHERE id = json_extract(?, '$.trigger') AND team = ?", action["origin"], action["team"])
+    last = asked or store.one("SELECT person FROM events WHERE kind = 'mail.received' AND team = ? ORDER BY n DESC LIMIT 1", action["team"])
+    return last["person"] if last else None
 
 
 def for_the_rules(proposal: dict, aim: Aim, live) -> dict:

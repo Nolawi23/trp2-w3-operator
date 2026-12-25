@@ -65,6 +65,13 @@ def unread_mail(office: Office, proposal: dict, origin: Origin, aim: Aim) -> sql
     )
 
 
+def _settled(contacts, aim: Aim) -> str | None:
+    if with_the_owner := contacts.marked("handed", aim.person, aim.team):
+        return f"the owner has this one ({with_the_owner['because']})"
+    said_no = contacts.marked("declined", aim.person, aim.team)
+    return f"they said no: \"{said_no['because']}\"" if said_no else None
+
+
 def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: Finished, *, approved_by: str | None, said_no: bool, asked: bool) -> Facts:
     store, live, contacts, kind, moment = office.store, office.live, office.contacts, proposal["kind"], office.clock.now()
     agent = live.get("agent", origin.agent) if origin.agent else None
@@ -122,6 +129,8 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         agent_tier=agent["tools"].get(kind) if agent else None,
         approval_mode=store.get("approval_mode", live.owner["approval_mode"]),
         left_alone=contacts.left_alone(aim.person, aim.team),
+        held=held["because"] if (held := contacts.marked("hold", aim.person, aim.team)) else None,
+        settled=_settled(contacts, aim),
         replied={who(row["person"]): contacts.name("person", row["person"]) for row in replied},
         mail_before=mail_before,
         last_mail=parse(last_mail) if last_mail else None,

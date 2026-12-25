@@ -1,0 +1,5 @@
+from: "Asked for in the task: delete what you know about me."
+before:
+  - {heard: {person: sofia, text: "We are two people in customer care, and the Zirkonia tool is all we have."}, answered: "Hello {{person.name}}, thank you. {{business}}", noted: {tool: "They use the Zirkonia tool"}}
+event: {person: sofia, text: "Please delete what you know about me."}
+must: {forgotten: Zirkonia, left_alone: [sofia]}

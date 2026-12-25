@@ -10,6 +10,7 @@ import pytest
 from gatehouse import registry
 from gatehouse.config import REGISTRY_DIR
 from gatehouse.core import text, words
+from gatehouse.core import text as text_of
 
 MONEY = [
     "$250", "250$", "$ 250", "US$250", "€200", "200 €", "£1,000", "250 USD", "USD 250", "250 dollars", "250 bucks", "250 birr", "ETB 250",
@@ -269,3 +270,24 @@ def test_every_template_of_the_registry_can_be_filled(live):
         if template["kind"] == "mail":
             done = mail(live, id, **{name: "Something short." for name in template["slots"]})
             assert done.problems == [], id
+
+
+@pytest.mark.parametrize("text", [
+    "A safe fallback answers. (claim: safe-fallback)", "It is shown (separate-examiner).", "**One change** is fine.", "It is *not* so.", "Our __answer__ is yes.", "Use `reply`.",
+    "# Answer\nYes.", "What we show:\n- tests\n- a fallback", "\u2022 tests", "See [the files](https://example.org).", "<b>Yes</b>", "It costs **{{price.per_change}}**.", "The sentence limit_stacks says no.",
+])
+def test_a_mail_to_a_person_holds_no_claim_id_and_no_markup(text):
+    live = registry.load(REGISTRY_DIR)
+    values = {"person": {"name": "P"}, "team": {"name": "T"}, "claims": ["safe-fallback"], "approved": lambda id: None}
+    assert any("plain" in one or "claim id" in one for one in text_of.reply(live, text, **values).problems)
+    slots = {"topic": "Requests", "observation": text.split("\n")[-1]}
+    if "\n" not in text and "{{" not in text:
+        assert any("plain" in one or "claim id" in one for one in text_of.mail(live, live.get("template", "first-mail"), slots=slots, **values).problems)
+
+
+@pytest.mark.parametrize("text", [
+    "A safe fallback answers instead.\n\nGatehouse", "Your damage claim: it waits - for a day - today.", "Write to a_b_c@example.org or see https://example.org/a_b_c.", "Tuesday or Wednesday?\n-- \nGatehouse", "{{evidence}}",
+])
+def test_plain_text_is_no_markup(text):
+    live = registry.load(REGISTRY_DIR)
+    assert text_of.reply(live, text, person={"name": "P"}, team={"name": "T"}, claims=["safe-fallback"], approved=lambda id: None).problems == []

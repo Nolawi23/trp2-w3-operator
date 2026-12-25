@@ -22,7 +22,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
     person, team = {"name": office.name(aim.person)}, {"name": contacts.name("team", aim.team)}
     values = {"person": person, "team": team, "claims": proposal.get("claims", ()), "approved": approved}
     match kind:
-        case "ask" | "approval_request" if by_code:
+        case "ask" | "approval_request" | "report" if by_code:
             return Finished(proposal["text"])
         case "mail":
             done = text.mail(live, live.get("template", proposal["template"]), slots=proposal["slots"], **values)
@@ -36,7 +36,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
             done = text.reply(live, _lines(proposal["slots"]), product=aim.product, internal=True, **values)
         case "ask":
             done = text.reply(live, proposal["text"], internal=True, **values)
-        case "reply":
+        case "reply" | "owed":
             done = text.reply(live, proposal["text"], product=aim.product, **values)
         case _:
             done = text.reply(live, _lines({name: value for name, value in proposal.items() if name != "kind"}), **values)
@@ -58,6 +58,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Mail {proposal['step']} to {who}"
         case "reply":
             return f"Reply to {who}"
+        case "owed":
+            return f"Message that we owe {who} ({proposal['answers'].partition(':')[0]})"
         case "call":
             return f"Call with {who} on {slot_time(proposal['slot']):%Y-%m-%d %H:%M} UTC"
         case "pilot":
@@ -70,6 +72,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Question to {who}"
         case "approval_request":
             return f"Request {proposal['approval']} to the owner"
+        case "report":
+            return f"Report to {who} ({proposal['about']})"
         case kind:
             return f"'{kind}'" + (f" for {who}" if who else "")
 
