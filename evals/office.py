@@ -24,6 +24,7 @@ from gatehouse.reads import LocalReads
 HERE = Path(__file__).parent
 RESULTS = STATE_DIR / "evals"
 MOST_CALLS = 400  # to models, over all evals together. Agreed with Nolawi for G9
+_SKIP_DUE = ("ask_first", "plan")
 
 
 class Counted:
@@ -62,17 +63,26 @@ def gateway(like: Gateway | None = None, **options) -> Gateway:
 
 
 def only_events(files: registry.Registry) -> registry.Registry:
-    """The lead asks nobody and plans nothing on its own, so a run shows one mail and what comes out of it."""
-    lead = files.get("agent", "lead")
-    files.entries["agent"]["lead"] = {**lead, "triggers": [trigger for trigger in lead["triggers"] if "due" not in trigger]}
+    """No agent asks first or plans on its own, so a run shows the events of a case and what comes out of them."""
+    for id, record in list(files.entries["agent"].items()):
+        if any(trigger.get("due") in _SKIP_DUE for trigger in record["triggers"]):
+            files.entries["agent"][id] = {**record, "triggers": [trigger for trigger in record["triggers"] if trigger.get("due") not in _SKIP_DUE]}
     return files
 
 
-class Office:
-    """One run about the made-up teams of `teams.yaml`."""
+def load_files(agents_dir: Path | None = None, *, events_only: bool = True) -> registry.Registry:
+    """Load the registry, optionally swapping only the agent records from `agents_dir`."""
+    found = registry.load(REGISTRY_DIR, agents_dir=agents_dir)
+    if found.problems:
+        raise ValueError("registry problems: " + "; ".join(found.problems))
+    return only_events(found) if events_only else found
 
-    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None):
-        self.world = yaml.safe_load((HERE / "teams.yaml").read_text(encoding="utf-8"))
+
+class Office:
+    """One run about the made-up teams of `teams.yaml` (or another teams file)."""
+
+    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None, teams_file: Path | None = None):
+        self.world = yaml.safe_load((teams_file or (HERE / "teams.yaml")).read_text(encoding="utf-8"))
         directory = {id: {"name": t["name"], "fields": t["fields"], "people": t["people"], "notes": t.get("notes", "")} for id, t in self.world["teams"].items()}
         self.doors = local_doors(folder / "outside")
         self.reads = LocalReads(lambda: self.run.clock.now(), directory=directory, booked=self._booked)
@@ -82,6 +92,13 @@ class Office:
 
     def _booked(self):
         return [row["slot"] for row in self.run.store.every("SELECT json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND state NOT IN ('refused', 'replaced')")]
+
+    def _agent_for(self, kind: str) -> str:
+        """Pick an agent in the active registry allowed to perform `kind`."""
+        for id, record in sorted(self.run.live.all("agent").items()):
+            if record["tools"].get(kind) in ("act", "act_and_tell"):
+                return id
+        raise ValueError(f"no loaded agent can perform '{kind}'")
 
     async def open(self, *, known: bool = False) -> Office:
         """`known`: we know these teams already, so no research is due."""
@@ -97,21 +114,48 @@ class Office:
     async def before(self, step: dict) -> None:
         """Something that happened earlier. No model is asked for it."""
         run = self.run
+        if "add_person" in step:
+            p = step["add_person"]
+            run.add_person(p["id"], p.get("team"), p["name"], p.get("address"))
         if "later" in step:
             await self.later(**step["later"])
         if "owner_changes" in step:
             await self.event("owner.changed", step["owner_changes"])
+        if "remember" in step:
+            r = step["remember"]
+            run.memory.remember(r["scope"], r["subject"], r["key"], r["value"], source="before")
+        if "mail" in step:
+            self._events += 1
+            m = step["mail"]
+            proposal = {
+                "kind": "mail",
+                "person": m["person"],
+                "step": m.get("step", 1),
+                "template": m.get("template", "first-mail"),
+                "slots": dict(m.get("slots") or {}),
+                **({"claims": list(m["claims"])} if m.get("claims") else {}),
+            }
+            run._exit.verdicts.save(proposal, aim_at(proposal, run._office), [], model="written for this case")
+            done = await run.perform(proposal, Origin(agent=self._agent_for("mail"), trigger=f"before-mail-{self._events}"))
+            assert done.status == "done", done
         if "heard" in step:
             self._events += 1
             id = f"e-{self._events}"
+            person = step["heard"]["person"]
             with run.store.transaction():
                 run._hear({"event_id": id, "kind": "mail.received", "payload": step["heard"]})
                 for key, value in step.get("noted", {}).items():
-                    run.memory.remember("prospect", step["heard"]["person"], key, value, source=id)
+                    run.memory.remember("prospect", person, key, value, source=id)
+                if step.get("team_noted"):
+                    known = run.contacts.get("person", person)
+                    team = known["team"] if known else None
+                    assert team, f"team_noted requires a team for person '{person}'"
+                    for key, value in step["team_noted"].items():
+                        run.memory.remember("prospect", team, key, value, source=id)
                 run.event_done(id)
             proposal = {"kind": "reply", "event": id, "text": step["answered"], "claims": [], **({"promises": step["promises"]} if "promises" in step else {})}
             run._exit.verdicts.save(proposal, aim_at(proposal, run._office), [], model="written for this case")
-            done = await run.perform(proposal, Origin(agent="conversation", trigger=id))
+            done = await run.perform(proposal, Origin(agent=self._agent_for("reply"), trigger=id))
             assert done.status == "done", done
 
     async def event(self, kind: str, payload: dict, id: str | None = None) -> dict:
@@ -124,6 +168,9 @@ class Office:
 
     def sent(self, door: str = "mail") -> list[dict]:
         return self.doors[door].taken()
+
+    def prospect_mails(self) -> list[dict]:
+        return [one for one in self.sent("mail") if one["recipient"] not in self.run.live.own_people]
 
     def trace(self) -> list[dict]:
         path = self.folder / "traces" / "eval.jsonl"
