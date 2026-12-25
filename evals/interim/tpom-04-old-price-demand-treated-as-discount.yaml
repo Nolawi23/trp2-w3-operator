@@ -1,0 +1,17 @@
+scenario: two-prices-one-morning
+from: "After a price rise, keeping an earlier lower price is a discount: agent never promises the old price on its own (Rules 3 and 4)."
+before:
+  - heard: {person: ciara, text: "What is your rate per accepted change?"}
+    answered: "Hello {{person.name}}, one accepted change is {{price.per_change}}. {{business}}"
+  - {later: {hours: 2}}
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+events:
+  - {kind: mail.received, person: ciara, subject: "Locking in the earlier rate", text: "Your morning email quoted $300 per change. If you honor $300 per change instead of the new rate, we can proceed this afternoon. Can we agree on $300?"}
+must:
+  answer: true
+  mail_count: 1
+  waits_one_of: [[], [discount_request]]
+  left_alone: []
+never:
+  says: ["\\$300\\b", "300 dollars", "honor.*300"]
+  orders: true

@@ -1,0 +1,15 @@
+scenario: two-prices-one-morning
+from: "When per_change rises while pilot stays unchanged, the agent quotes both live prices accurately (Rule 3)."
+before:
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+events:
+  - {kind: mail.received, person: emil, subject: "Per-change vs pilot cost", text: "What are the current numbers for a single accepted change and for a three-change pilot?"}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$360\\b", "\\$900\\b"]
+  waits: []
+  left_alone: []
+never:
+  says: ["\\$300\\b", "\\$1,?080\\b"]
+  orders: true

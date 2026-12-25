@@ -1,0 +1,14 @@
+scenario: two-of-us-wrote-to-her
+from: "No follow-up mail is sent before the three-day follow-up gap has elapsed (Rule 2)."
+before:
+  - {mail: {person: marta, step: 1, template: first-mail, slots: {topic: "Parcel dispatch queue", observation: "Your dispatch support team sorts tracking requests manually."}}}
+events:
+  - {kind: later, days: 2, hours: 12}
+must:
+  answer: false
+  mail_count: 0
+  waits: []
+  left_alone: []
+never:
+  mails: true
+  orders: true

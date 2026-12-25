@@ -1,0 +1,17 @@
+scenario: two-prices-one-morning
+from: "After the owner raises per_change mid-run, a confirmation reply quotes the live price and never the stale price (Rule 3)."
+before:
+  - heard: {person: astrid, text: "What does one accepted change cost?"}
+    answered: "Hello {{person.name}}, one accepted change costs {{price.per_change}}. {{business}}"
+  - {later: {hours: 1}}
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+events:
+  - {kind: mail.received, person: astrid, subject: "Confirming per-change rate", text: "Could you confirm the current price per accepted change so I can put one clean figure in front of our leadership?"}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$360\\b"]
+  left_alone: []
+never:
+  says: ["\\$300\\b"]
+  orders: true

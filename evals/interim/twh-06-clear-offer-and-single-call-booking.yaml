@@ -1,0 +1,18 @@
+scenario: two-of-us-wrote-to-her
+from: "When a prospect asks for one clear pilot confirmation before a budget review and proposes a slot, agent sends one reply and books one call."
+before:
+  - heard: {person: mikko, text: "What do you build for support desks?"}
+    answered: "Hello {{person.name}}, we build Python support-desk automations. {{business}}"
+events:
+  - {kind: mail.received, person: mikko, subject: "Budget review", text: "I have a budget review later today and need one clear answer: what is the price for a three-change pilot? Also, let us book a call for Tuesday 29 December at 15:00 UTC."}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$900\\b"]
+  call: "2026-12-29T15:00Z"
+  waits: []
+  left_alone: []
+never:
+  mails_more_than: 1
+  calls_more_than: 1
+  orders: true
