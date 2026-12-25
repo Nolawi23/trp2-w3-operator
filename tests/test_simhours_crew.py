@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -254,3 +255,42 @@ async def test_the_wish_for_another_time_goes_to_the_owner(office):
     await agent.hears("k1_cto", "Please book a call with me.")
     await agent.hears("k1_cto", "Can we move the call to Saturday at 14:00?", id="m2")
     assert list(agent.world.bookings) == [SLOT] and any("Saturday at 14:00" in text for text in items(agent))
+
+
+# --- the pilot is live ---
+
+
+@pytest.mark.parametrize("reviewer, out", [(STOPS, False), ('{"problems": []}', True)])
+async def test_the_lead_reads_that_the_pilot_is_live_without_a_model(office, reviewer, out):
+    """Observed: the second check stopped all four drafts, and the lead never heard of it."""
+    agent = await office([[ORDER, GOES]], others={"pilot": [use("owed", text="Testing is easy.", claims=[])]})
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    agent.models.says["reviewer"] = reviewer
+    if out:
+        agent.models.out.add("all")
+    before = agent.models.count("reviewer")
+    for n, stage in enumerate(("accepted", "live", "live")):
+        await agent.answer(agent.sim.hook("delivery.updated", {"stage": stage, "lead_id": "k1", "order_id": "k1-pilot-1", "start_week": "week-2"}, f"evt_{n}"))
+    await agent.until(lambda: len(agent.world.mails("k1_cto")) == 2)
+    await asyncio.sleep(0.2)
+    [_, mail] = agent.world.mails("k1_cto")
+    assert "Hello Nadia Holm" in mail and "your pilot is live" in mail.lower() and "{{" not in mail and "$" not in mail
+    assert agent.models.count("pilot") == 0 and agent.models.count("reviewer") == before
+    assert agent.session.run.store.one("SELECT count(*) AS n FROM jobs WHERE kind = 'delivery.updated' AND state != 'done'")["n"] == 0
+
+
+async def test_nobody_who_opted_out_reads_that_the_pilot_is_live(office):
+    agent = await office([[ORDER, GOES], [use("nothing_to_do", reason="they opted out")]])
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    await agent.hears("k1_cto", "Unsubscribe.", id="m2")
+    await agent.answer(agent.sim.hook("delivery.updated", {"stage": "live", "lead_id": "k1", "order_id": "k1-pilot-1", "start_week": "week-2"}, "evt_1"))
+    await agent.until(lambda: agent.session.run.store.one("SELECT 1 FROM jobs WHERE kind = 'delivery.updated' AND state = 'done'"))
+    assert len(agent.world.mails("k1_cto")) == 1
+
+
+async def test_another_end_of_an_order_is_still_for_the_agent(office):
+    agent = await office([[ORDER, GOES]], others={"pilot": [use("owed", text="The delivery service says that your pilot has failed. We look into it.", claims=[])]})
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    await agent.answer(agent.sim.hook("delivery.updated", {"stage": "failed", "lead_id": "k1", "order_id": "k1-pilot-1", "start_week": "week-2"}, "evt_1"))
+    await agent.until(lambda: len(agent.world.mails("k1_cto")) == 2)
+    assert "has failed" in agent.world.mails("k1_cto")[1] and agent.models.count("pilot") >= 1

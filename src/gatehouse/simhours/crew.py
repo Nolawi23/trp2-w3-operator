@@ -36,6 +36,7 @@ _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGN
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
+_LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -148,6 +149,31 @@ class WorldDesk(Desk):
 
 class WorldLoop(Loop):
     builder = WorldBuilder
+
+    async def run(self, job: Job, until: float | None) -> dict:
+        """The one message that never changes needs no model. Observed: the second check stopped all four drafts, and the lead never heard that the pilot is live."""
+        if (text := self._is_live(job)) is None:
+            return await super().run(job, until)
+        proposal = {"kind": "owed", "answers": job.task["answers"], "text": text, "claims": []}
+        aim = aim_at(proposal, self._files.office)
+        self._files.exit.verdicts.save(proposal, aim, [], model="fixed text")
+        usage = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "list_cents": 0.0}
+        kept = [] if self._told_already(job) else [{"tool": "owed", "key": aim.key, "proposal": proposal}]
+        return {"kept": kept, "end": "enough", "draft": "", "reasons": [], "turns": 0, "by": None, "usage": usage}
+
+    def _told_already(self, job: Job) -> bool:
+        """The same news can come twice, with another id each time. One mail for each order is enough."""
+        return self._files.store.one(
+            "SELECT 1 FROM actions JOIN events told ON actions.kind = 'owed' AND json_extract(actions.proposal, '$.answers') = 'delivery:' || told.id JOIN events now ON now.id = ? "
+            "WHERE told.id != now.id AND actions.state NOT IN ('refused', 'replaced') AND json_extract(told.payload, '$.state') = 'finished' "
+            "AND json_extract(told.payload, '$.team') = json_extract(now.payload, '$.team') AND json_extract(told.payload, '$.number') = json_extract(now.payload, '$.number')", job.event,
+        ) is not None
+
+    def _is_live(self, job: Job) -> str | None:
+        if job.kind != "delivery.updated" or not str(job.task.get("answers", "")).startswith("delivery:"):
+            return None
+        news = json.loads(self._files.store.one("SELECT payload FROM events WHERE id = ?", job.event)["payload"])
+        return _LIVE if news.get("state") == "finished" else None
 
     def _desk(self, job: Job, record: dict, state: Any) -> WorldDesk:
         return WorldDesk(self._files, job, record, kept=dict(state["kept"]), wrong_quotes=state["wrong_quotes"], loaded=list(state["loaded"]))
