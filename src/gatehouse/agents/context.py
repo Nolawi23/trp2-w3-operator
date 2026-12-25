@@ -15,12 +15,12 @@ from typing import Any
 from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
+from gatehouse.core.memory import EDITS
 from gatehouse.core.optout import written_by_them
 from gatehouse.core.text import money
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.registry import is_approved, rule_text
 
-EDITS = ("business", "edits")  # scope and subject in memory: what the owner changed or refused, and why
 _WHOLE = ("task", "promises", "decision", "owner_rules", "offer", "approved_order")  # never shortened
 _SHRINK_FIRST = ("thread", "stages", "owner_edits", "team_file", "prospect_file", "skills", "message")  # when all together is too much
 
@@ -211,7 +211,7 @@ class Builder:
 
     def _owner_edits(self) -> Part | None:
         rows = self.files.memory.read(*EDITS)[-10:]
-        return Part("What the owner changed or refused before. Learn from it", "\n".join(f"- {harmless(row['value'])}" for row in rows))
+        return Part("What the owner changed or refused in other mails. Learn the style. The facts in them are about others, so never use them", "\n".join(f"- {harmless(row['value'])}" for row in rows))
 
     def _goal(self) -> Part:
         numbers = self.numbers(self.files)

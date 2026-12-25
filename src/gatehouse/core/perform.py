@@ -20,7 +20,7 @@ from typing import Any
 
 from gatehouse.config import CoreTiming
 from gatehouse.core import drafts
-from gatehouse.core.approvals import Approvals
+from gatehouse.core.approvals import ARRIVED, Approvals
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.facts import gather, unapproved, unread_mail, versions
 from gatehouse.core.office import Office
@@ -180,8 +180,8 @@ class Exit:
             self.approvals.void(aim.key)
         return self._insert("saved", proposal, origin, aim, draft)
 
-    def _check(self, proposal: dict, origin: Origin, aim: Aim) -> Draft:
-        """Facts, decision and text, all as they are at this moment."""
+    def _check(self, proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
+        """Facts, decision and text, all as they are at this moment. `owner_text`: the owner said yes, but with these words instead."""
         office, proposal = self._office, for_the_rules(proposal, aim, self._office.live)
         finished = drafts.finish(office, proposal, aim, by_code=origin.agent is None, approved=lambda id: self.approvals.discount(id, aim.team))
         fingerprint = hash_of({"text": finished.text, "cents": finished.cents, "team": aim.team, "prices": finished.prices})
@@ -189,6 +189,8 @@ class Exit:
             office, proposal, origin, aim, finished, approved_by=self.approvals.yes_by(aim.key, fingerprint),
             said_no=self.approvals.said_no(aim.key, fingerprint), asked=self.approvals.asked(aim.key),
         )
+        if owner_text and facts.approved_by:
+            finished.text, finished.problems = owner_text, []
         return Draft(finished, decide(proposal, facts), fingerprint, versions(office.live, proposal["kind"], finished, origin.agent))
 
     def _insert(self, state: str, proposal: dict, origin: Origin, aim: Aim, draft: Draft) -> int:
@@ -262,7 +264,7 @@ class Exit:
         if self.stopped:
             return Result("stopped", row["key"], reason="the kill switch is on")
         proposal, aim, by_agent = json.loads(row["proposal"]), self._aim(row), self._origin(row).agent is not None
-        draft = self._check(proposal, self._origin(row), aim)
+        draft = self._check(proposal, self._origin(row), aim, row["owner_text"])
         self._set(id, **self._columns(draft))
         if draft.decision.tier == "never" or draft.finished.problems:
             return self._refuse(id, draft)
@@ -279,7 +281,7 @@ class Exit:
             return self._result(row)
         if kind_of(for_the_rules(proposal, aim, self._office.live)).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
             return self._hold(row, mail, reason_before)
-        if self.second_check and by_agent and self.verdicts.needed(proposal, aim):
+        if self.second_check and by_agent and not row["owner_text"] and self.verdicts.needed(proposal, aim):
             problems = self.verdicts.of(proposal, aim)
             if problems is None:
                 return Result("no verdict", row["key"])
@@ -351,7 +353,7 @@ class Exit:
             aim.key, draft.fingerprint, kind=row["kind"], team=aim.team, cents=draft.finished.cents, currency=drafts.currency(office, aim), item=item,
         )
         now = self.approvals.get(approval)  # what stands there after asking
-        self._set(row["id"], state="waiting", approval=approval)
+        self._set(row["id"], state="waiting", approval=approval, owner_text=None)  # words of the owner belonged to an older request
         if (row["state"], row["approval"], row["reason"]) != ("waiting", approval, decision.reason):
             self._trace_row("waiting", row["id"], approval=approval)
         if before and before["state"] == "yes" and now["state"] == "open":
@@ -412,6 +414,7 @@ class Exit:
                 if not self._is_item(row):
                     promises = "; ".join(promise["text"] for promise in json.loads(row["proposal"]).get("promises", ()))
                     self.item(key, f"{self._describe(row)}: it is not clear whether it went out, and the service cannot tell. We do not send it again on our own." + (f" It would promise: {promises}." if promises else ""))
+                    self._ask_whether_it_arrived(row)
             else:
                 self._ready(id)
                 if crashed and not self.often_enough(row["tries"]):  # that was our own fault, not the service's
@@ -420,6 +423,31 @@ class Exit:
                 self._trace_row("not arrived", id)
         result = self._result(self._get(id))
         return Result("go on", key) if result.status == "later" and crashed else result
+
+    def _ask_whether_it_arrived(self, row: sqlite3.Row) -> None:
+        """The way back from `unknown`: the owner can look into the mailbox or the calendar, and we cannot."""
+        if row["kind"] == "approval_request":
+            return
+        key, office = f"{ARRIVED}:{row['key']}", self._office
+        before = self._store.one("SELECT count(*) AS n FROM approvals WHERE action_key = ?", key)["n"]
+        item = {
+            "action": f"Did this arrive? {self._describe(row)}", "text": row["text"], "evidence": [], "prices": {}, "tier": "wait", "rule": None, "reason": "the service cannot tell whether it has it",
+            "on_yes": "It arrived. We count it as sent.", "on_no": "It did not arrive. We send it once more, if the rules still allow it.", "only_owner": True, "waits_for_entry": False,
+        }
+        id = self.approvals.ask(key, hash_of([key, before]), kind=ARRIVED, team=row["team"], cents=0, currency=drafts.currency(office, self._aim(row)), item=item)
+        self._add({"kind": "approval_request", "approval": id, "text": drafts.request(office.live, id, item)})
+
+    def decide(self, payload: dict, event: str, *, repeated: bool) -> str | None:
+        """The owner's yes or no to a request. Gives a line for the owner when it cannot count as it was meant."""
+        problem = self.approvals.decide(payload, event, repeated=repeated)
+        asked = self._store.one("SELECT * FROM approvals WHERE event = ? AND kind = ?", event, ARRIVED)
+        row = self._store.one("SELECT * FROM actions WHERE key = ? AND state = 'unknown'", asked["action_key"].removeprefix(f"{ARRIVED}:")) if asked and not problem else None
+        if row and asked["state"] == "yes":
+            self._finish(row, None)
+        elif row:
+            self._ready(row["id"])
+            self._set(row["id"], tries=0, next_try=None)
+        return problem
 
     def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
         """The service did not take it, or did not answer. Nothing is dropped: it stays open, and after the last try the owner hears of it."""

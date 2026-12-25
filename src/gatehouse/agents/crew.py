@@ -47,11 +47,15 @@ class Crew:
 
     async def start(self) -> None:
         """What an earlier start left behind: threads of jobs that are over, and waits that begin anew."""
+        await self._sweep()
+        self._store.run("UPDATE jobs SET next_try = NULL WHERE state != 'done'")
+
+    async def _sweep(self) -> None:
+        """Delete what was said in jobs that are over."""
         open_threads = {Job.of(row).thread for row in self._store.every("SELECT * FROM jobs WHERE state = 'open'")}
         for thread in await self.loop.threads():
             if thread not in open_threads:
                 await self.loop.forget(thread)
-        self._store.run("UPDATE jobs SET next_try = NULL WHERE state != 'done'")
 
     def close(self) -> None:
         for _, task in self._tasks.values():
@@ -80,6 +84,8 @@ class Crew:
             action = self._store.one("SELECT * FROM actions WHERE approval = ? ORDER BY id DESC LIMIT 1", decided["id"]) if decided else None
             if action is None:
                 return self._no_route(event, "the decision changed nothing")
+            if decided["state"] == "no" and "comment" in payload and self._again(action, str(payload["comment"])):
+                return False  # the decision itself is over
             person, team = behind(self._store, action), action["team"]
             facts, task, about = {"kinds": decided["kind"], "decision": decided["state"]}, {"answers": f"decision:{decided['id']}"}, f"{decided['id']}:{decided['state']}"
         elif kind == "delivery.updated":
@@ -93,6 +99,15 @@ class Crew:
                     return self._no_route(event, "nobody there has ever written to us")
                 return self.add(id, kind, about, event=event["id"], person=person, team=team, task=task | ({"skill": trigger["skill"]} if "skill" in trigger else {}))
         return self._no_route(event, "no agent has it as a trigger")
+
+    def _again(self, action: sqlite3.Row, comment: str) -> bool:
+        """After a no with a comment the author gets one more try. What it writes then waits for the owner again."""
+        origin = json.loads(action["origin"])
+        first = self._store.one("SELECT * FROM jobs WHERE agent = ? AND (id = ? OR event = ?) ORDER BY n DESC LIMIT 1", origin["agent"], origin["trigger"], origin["trigger"])
+        if first is None or action["kind"] not in _FIRST or "again" in json.loads(first["task"]):
+            return False
+        task = json.loads(first["task"]) | {"again": True, "last_time": f"The owner said no to this text: \"{(action['text'] or '')[:800]}\" and added: \"{comment[:800]}\" Write it anew."}
+        return self.add(first["agent"], first["kind"], f"again:{action['approval']}", event=first["event"], person=first["person"], team=first["team"], task=task)
 
     def _no_route(self, event: sqlite3.Row, why: str) -> bool:
         self._office.trace.write("no route", trigger=event["id"], kind=event["kind"], reason=why)
@@ -284,11 +299,13 @@ class Crew:
             self._office.trace.write("job done", trigger=job.trigger, agent=job.agent, action=job.id, reason=result["end"], tools=outcome["tools"])
             if job.event:
                 self._run.event_done(job.event)
+            if any(one["tool"] == "forget_me" for one in result["kept"]):
+                self._run.forget_person(job.person, job.trigger)
         self._over += 1
         self._at("before_thread_deleted", job.id)
         await self.loop.forget(job.thread)
         if any(one["tool"] == "forget_me" for one in result["kept"]):
-            await self._run.forget_person(job.person)
+            await self._sweep()  # other jobs about the same person ended with it
 
     def _hand_over(self, job: Job, result: dict) -> None:
         """The agent did not manage. The owner gets the last draft and the reasons, and has this person from now on."""
