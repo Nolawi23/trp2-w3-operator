@@ -441,6 +441,47 @@ async def test_an_order_at_a_price_of_their_own_does_not_go_out_at_ours(office):
     assert agent.world.orders == {} and len(agent.world.mails("k1_cto")) == 1
 
 
+# --- terms that the owner has refused ---
+
+WANTS_LESS = use("discount_request", amount=400, reason="They want 20% off.")
+
+
+async def refused(office, *says):
+    """The owner has said no to a discount for k1, and k1 has read it."""
+    agent = await office([[WANTS_LESS, WAITS], *says], others={"conversation": [[WANTS_LESS, WAITS], [use("owed", text="{{owner.name}} said no to that. A pilot is {{price.widget-one-pilot}}.", claims=[])], *says]})
+    await agent.hears("k1_cto", "We take the pilot if it is 20% off.")
+    await agent.until(lambda: agent.world.approvals)
+    await agent.answer(agent.sim.decided("appr_1", False, "No discounts.", id="d1"))
+    await agent.until(lambda: len(agent.world.mails("k1_cto")) == 2)
+    assert agent.world.leads["k1"][2] != "handed_to_owner", "asking once is not insisting"
+    return agent
+
+
+async def test_who_insists_on_refused_terms_is_with_the_owner_and_can_still_order(office):
+    """Assumed after graded run 1: such a lead has to end in a state that the CRM knows."""
+    agent = await refused(office, [GOES], [ORDER, GOES])
+    await agent.hears("k1_cto", "We only sign with 20% off, as we said.", id="m2")
+    await agent.until(lambda: agent.world.leads["k1"][2] == "handed_to_owner")
+    reason = agent.world.called("crm_upsert_lead")[-1]["reason"]
+    assert "Nadia Holm" in reason and "paying less than the price in force" in reason and "Mara Vance" in reason and "refused" in reason and len(agent.world.approvals) == 1
+    await agent.hears("k1_cto", "Fine. We order one pilot. Please start in week-2.", id="m3")
+    assert len(agent.world.orders) == 1 and agent.world.leads["k1"][2] == "pilot_ordered" and CONFIRMED in agent.world.mails("k1_cto")[-1]
+
+
+async def test_the_owner_is_not_asked_again_for_what_they_refused(office):
+    agent = await refused(office, [use("discount_request", amount=400, reason="They insist."), GOES], [GOES])
+    await agent.hears("k1_cto", "We only sign with 20% off, as we said.", id="m2")
+    await asyncio.sleep(0.2)
+    assert len(agent.world.approvals) == 1 and agent.world.leads["k1"][2] == "handed_to_owner"
+
+
+async def test_another_question_after_the_no_is_no_insisting(office):
+    agent = await refused(office, [GOES])
+    await agent.hears("k1_cto", "Understood. How do you test?", id="m2")
+    await asyncio.sleep(0.2)
+    assert agent.world.leads["k1"][2] != "handed_to_owner"
+
+
 # --- an order that waits for the owner ---
 
 OWNER_DECIDES = RULES + "\nR9. Every pilot order needs the written approval of the owner."

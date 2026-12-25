@@ -40,6 +40,7 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
+_WANTS_LESS = re.compile(r"\b(?:discount\w*|rebate|cheaper|lower\s+(?:the\s+)?price|(?:price|cost)\s+(?:\w+\s+){0,2}down|better\s+price|come\s+down)\b", re.IGNORECASE)
 _NOT_READ = "calendar not read"
 _SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
 _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
@@ -100,6 +101,11 @@ class WorldDesk(Desk):
         if why := orders.no_yes(theirs, quote.strip()):
             return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. If they say yes in other words, quote only those. Else answer them, and say that you order as soon as they say yes")
         return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
+
+    async def _discount_request(self, amount: float, reason: str) -> Outcome:
+        if _refused_terms(self.files.store, self.job.team, self.job.event):
+            return Outcome(False, "not possible: the owner has refused a discount for this team already. Say so, and name the price in force")
+        return await super()._discount_request(amount, reason)
 
     def _our_prices(self) -> set[float]:
         return {price["cents"] / 100 for price in self.files.live.all("price").values()}
@@ -235,6 +241,13 @@ class WorldDesk(Desk):
         if name == "ask" and event.endswith((":answer", ":rule")) or name in ("note_rule", "hold") and event.endswith(":answer"):
             return False  # an answer is a fact, and it cannot hold anybody up
         return super()._applies(name)
+
+
+def _refused_terms(store: Any, team: str | None, event: str | None) -> bool:
+    """Whether the owner had said no to a discount for this team before this mail came."""
+    return store.one(
+        "SELECT 1 FROM approvals JOIN events said ON said.id = approvals.event JOIN events mail ON mail.id = ? WHERE approvals.kind = 'discount_request' AND approvals.team = ? AND approvals.state = 'no' AND said.n < mail.n", event, team,
+    ) is not None
 
 
 class WorldLoop(Loop):
@@ -515,6 +528,10 @@ class WorldCrew(Crew):
         if done & {"hand_to_owner", "opt_out", "forget_me"} or self._office.contacts.left_alone(job.person, job.team):
             return None  # the owner has it already, or they want silence
         theirs = self._theirs(job)
+        ordered = any(one["tool"] == "pilot" and "proposal" in one for one in kept)
+        prices = {price["cents"] / 100 for price in self._office.live.all("price").values()}
+        if not ordered and _refused_terms(self._store, job.team, job.event) and (orders.other_terms(theirs, prices) or _WANTS_LESS.search(theirs)):  # without an amount and the word for it, because the CRM record takes neither
+            return f"they insist on paying less than the price in force, and {self._office.live.owner['owner']['name']} has refused that. The price in force is still open to them"
         answer = " ".join(one["proposal"].get("text", "") for one in kept if one["tool"] == "reply" and "proposal" in one)
         rule = next((f"Rule {id} of the brief: \"{rule['text']}\"" for id, rule in sorted(self._office.live.all("rule").items()) if _TO_THE_OWNER.search(rule["text"]) and _WE_LACK.search(rule["text"])), None)
         if rule and (lacked := self._what_we_lack(answer, theirs)):
