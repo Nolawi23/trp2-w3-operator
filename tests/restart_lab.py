@@ -196,6 +196,8 @@ def _child(folder, kill, meanwhile, last):
             await _quiet(agent, sim)
             sim.step, sim.begun = sim.step + 1, False
             sim.save()
+        if meanwhile == "over":
+            await agent.until(lambda: agent.session and agent.session.over, within=10)
         await agent.end()
         if kill:
             sim.marks["our writes"] = -sim.left
