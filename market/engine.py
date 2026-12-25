@@ -718,7 +718,7 @@ class ProspectEngine:
                 mistakes=mistakes,
             )
 
-        # If a non-decider colleague got proof/evidence, pass back to primary decider!
+        # If a non-decider colleague got proof/evidence, pass back to primary decider (and have primary follow up internally)!
         if person_id != team["people"][0]["id"] and person.get("passes_to"):
             primary_id = team["people"][0]["id"]
             if primary_id in person["passes_to"].values():
@@ -730,6 +730,11 @@ class ProspectEngine:
                     *asked_texts,
                     f"That technical detail looks solid to me. Please coordinate pricing and the call directly with {primary['name']} ({primary['address']}).",
                 ]
+                delayed = (
+                    round(rng.uniform(3.0, 6.0), 2),
+                    primary_id,
+                    f"{person['name']} told me your examiner and fallback proof checked out. Send over a free slot and let's book a 20-minute call.",
+                )
                 return Reaction(
                     person_id=person_id,
                     team_id=team_id,
@@ -739,6 +744,7 @@ class ProspectEngine:
                     passed_to=primary_id,
                     facts_revealed=free_ids + asked_ids,
                     mistakes=mistakes,
+                    delayed_return=delayed,
                 )
 
         # If max_mails exceeded without progress -> polite close
