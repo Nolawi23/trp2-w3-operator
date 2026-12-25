@@ -273,15 +273,15 @@ class Run:
         return not self._exit.stopped and row["handled_at"] is None and not (lock and lock.locked()) and self._exit.is_due(row)
 
     def _failed(self, row: sqlite3.Row, tries: int, why: str) -> None:
-        """The event stays open and is tried again. The owner hears of the first failure, and once more after the last try."""
+        """The event stays open and is tried again. The owner hears of the first failure, and once more after the fifth try."""
         id, next_try, why = row["id"], self._exit.next_try(tries), self._exit.without_tokens(why)
         self.store.run("UPDATE events SET tries = ?, next_try = ? WHERE id = ?", tries, next_try, id)
         self.trace.write("event failed", trigger=id, reason=why, tries=tries, next_try=next_try)
         who = self._office.name(row["person"])
         what = f"We could not work on the event '{id}' ({row['kind']}{f' from {who}' if who else ''})"
         silent = f" Until it is read, we do not write to {self.contacts.name('team', row['team']) or who}." if who and row["person"] not in self.live.own_people else ""
-        if next_try is None:
-            self._exit.item(id, f"{what} in {tries} tries, the last one on {self.clock.now():%Y-%m-%d %H:%M} UTC: {why}. It stays open, and we try it again when it comes again or when the program starts.{silent}")
+        if self._exit.often_enough(tries):
+            self._exit.item(id, f"{what} in {tries} tries, the last one on {self.clock.now():%Y-%m-%d %H:%M} UTC: {why}. {self._exit.goes_on}{silent}", once="tries")
         elif row["tries"] == 0:
             self._exit.item(id, f"{what}: {why}. We try it again on our own, first on {parse(next_try):%Y-%m-%d %H:%M} UTC.{silent}")
 

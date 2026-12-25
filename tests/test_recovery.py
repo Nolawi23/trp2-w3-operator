@@ -130,7 +130,8 @@ async def test_a_door_that_is_down_for_a_while(anywhere):
     assert market.notes("item") == []
 
 
-async def test_the_waits_grow_and_after_five_tries_the_owner_gets_an_item(anywhere):
+async def test_the_waits_grow_and_after_five_tries_the_owner_gets_one_item_and_we_go_on(anywhere):
+    """In the final run the five tries are over in two real minutes. A short break of a service must not lose the message for good."""
     market, tries = anywhere, []
     door = market.doors["calendar"]
     real = door.send
@@ -145,15 +146,32 @@ async def test_the_waits_grow_and_after_five_tries_the_owner_gets_an_item(anywhe
     for _ in range(24 * 4 * 3):
         await market.later(minutes=15)
     waits = [(b - a).total_seconds() / 60 for a, b in zip(tries, tries[1:])]
-    assert waits == [15, 60, 240, 720]
+    assert waits == [15, 60, 240] + [720] * 5, "three days are 4320 minutes"
     [note] = market.notes("item")
     assert "5 tries" in note and "Hanna Lindqvist" in note and "the calendar is closed" in note
     assert market.sent(to="selam") == [note]
     key = "call:fennel-labs:2027-02-01T10:00Z"
     assert market.action(key)["state"] == "saved", "it stays open"
     door.send = real
-    assert (await market.write(call("hanna", "2027-02-01T10:00Z"))).status == "done", "proposing it again starts anew"
-    assert len(market.sent("calendar")) == 1
+    await market.later(hours=12)
+    assert market.action(key)["state"] == "done" and len(market.sent("calendar")) == 1, "nobody has to propose it again"
+
+
+async def test_the_owner_hears_of_a_service_that_always_breaks_and_then_says_that_it_has_nothing(tmp_path):
+    """Not a refusal, but a fault, and the look-up works: found by the builder on 2026-12-25."""
+    market = await Market(tmp_path).open()
+
+    async def breaks(message):
+        raise RuntimeError("the calendar fell over")
+
+    market.doors["calendar"].send = breaks
+    from market import call
+    assert (await market.write(call("hanna", "2027-02-01T10:00Z"))).status == "later"
+    for _ in range(24 * 4 * 4):
+        await market.later(minutes=15)
+    [note] = market.notes("item")
+    assert "5 tries" in note and "Hanna Lindqvist" in note and "fell over" in note and market.sent(to="selam") == [note]
+    await market.close()
 
 
 async def test_a_door_that_takes_the_message_and_does_not_answer(anywhere):
@@ -277,8 +295,13 @@ async def test_an_action_that_ends_the_program_every_time_is_not_tried_for_ever(
     [note] = market.notes("item")
     assert "5 tries" in note and "Hanna Lindqvist" in note and market.sent(to="selam") == [note]
     assert market.action(FIRST["mail"])["state"] == "saved" and market.sent() == []
-    await market.later(days=9)
-    assert market.notes("item") == [note]
+    for _ in range(3):  # we go on, and the owner hears nothing new
+        with pytest.raises(Killed):
+            await market.later(days=1)
+        await market.close()
+        market = Market(tmp_path, at=dies_before_sending)
+        await market.run.start()
+    assert market.notes("item") == [note] and market.sent() == []
     await market.close()
 
 

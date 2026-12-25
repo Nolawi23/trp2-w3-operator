@@ -36,7 +36,7 @@ class CoreTiming:
 
     door_gives_up_s: float = 8  # one door call, with the look-up before it
     stop_waits_s: float = 10  # longer than a door call, shorter than the 15 s that Sim Hours gives `stop`
-    retry_after_min: tuple[float, ...] = (15, 60, 240, 720)  # virtual minutes after a failed call; then the owner gets an item
+    retry_after_min: tuple[float, ...] = (15, 60, 240, 720)  # virtual minutes after a failed call. The last wait stays: we never give up for good
 
 
 CORE = CoreTiming()

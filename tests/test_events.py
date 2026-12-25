@@ -303,14 +303,14 @@ async def test_an_event_that_failed_is_tried_again_with_the_waits_of_the_doors(t
     assert "we do not write to Quayside Freight" in first
     for _ in range(24 * 4 * 3):
         await market.later(minutes=15)
-    assert market.run.think.waits("in-1") == [15, 60, 240, 720]
+    assert market.run.think.waits("in-1") == [15, 60, 240] + [720] * 5, "after the fifth try we go on every twelve hours"
     [again, last] = market.notes("item")
     assert again == first and "5 tries" in last and "in-1" in last and "the model gave no answer" in last and "stays open" in last
     assert market.sent(to="selam") == [first, last] and market.sent(to="ines") == []
     assert market.run.store.one("SELECT handled_at FROM events WHERE id = 'in-1'")["handled_at"] is None
     market.run.think.failing.clear()
-    assert (await market.run.handle_event({"event_id": "in-1", "kind": "mail.received", "payload": {}}))["status"] == "handled", "it was still open"
-    assert len(market.sent(to="ines")) == 1
+    await market.later(hours=12)
+    assert len(market.sent(to="ines")) == 1, "nobody had to start the program again"
     await market.close()
 
 
@@ -342,7 +342,7 @@ async def test_an_event_that_comes_again_or_a_new_start_begins_the_waits_anew(tm
     market = await Market(tmp_path, think=Unsure("in-1")).open()
     for _ in range(24 * 4 * 2):
         await market.later(minutes=15)
-    assert market.run.think.waits("in-1") == [15, 60, 240, 720] and len(market.notes("item")) == 2
+    assert market.run.think.waits("in-1") == [15, 60, 240] + [720] * 3 and len(market.notes("item")) == 2
     await market.close()
 
 

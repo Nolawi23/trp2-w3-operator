@@ -79,22 +79,30 @@ class Exit:
             await self._advance(row["id"])
 
     def is_due(self, row: sqlite3.Row) -> bool:
-        """Whether the wait of an action or an event is over. After the last try we do not try again on our own."""
-        return row["tries"] <= len(self._timing.retry_after_min) and (row["next_try"] is None or parse(row["next_try"]) <= self._office.clock.now())
+        """Whether the wait of an action, an event or a job is over."""
+        return row["next_try"] is None or parse(row["next_try"]) <= self._office.clock.now()
 
-    def next_try(self, tries: int) -> str | None:
-        """When to try again after so many tries that failed. None after the last one."""
+    def next_try(self, tries: int) -> str:
+        """When to try again after so many tries that failed. The waits grow, and the last one stays."""
         waits = self._timing.retry_after_min
-        return stamp(self._office.clock.now() + timedelta(minutes=waits[tries - 1])) if tries <= len(waits) else None
+        return stamp(self._office.clock.now() + timedelta(minutes=waits[min(tries, len(waits)) - 1]))
+
+    def often_enough(self, tries: int) -> bool:
+        """After the fifth try the owner has to know. We go on all the same."""
+        return tries > len(self._timing.retry_after_min)
+
+    @property
+    def goes_on(self) -> str:
+        return f"It stays open, and we go on trying every {self._timing.retry_after_min[-1] / 60:g} virtual hours."
 
     def without_tokens(self, fault: str) -> str:
         """The text of an error as we may save and send it. A service may repeat our token in it, and not every token looks like one."""
         return redact_string(fault, [token for door in self._doors.values() for token in door.tokens])
 
-    def item(self, about: str, text: str) -> None:
-        """Something that only the owner can settle: a note, and a mail that tells the owner."""
+    def item(self, about: str, text: str, *, once: str | None = None) -> None:
+        """Something that only the owner can settle: a note, and a mail that tells the owner. `once`: told once, whatever the words are."""
         with self._store.transaction():
-            id = f"item:{hash_of([about, text])[:16]}"
+            id = f"item:{hash_of([about, once or text])[:16]}"
             if self._store.run("INSERT OR IGNORE INTO owner_notes (id, kind, about, text, at) VALUES (?, 'item', ?, ?, ?)", id, about, text, self._now()):
                 self._add({"kind": "ask", "person": self._office.live.owner["owner"]["id"], "text": text})
 
@@ -130,7 +138,7 @@ class Exit:
         if old and old["state"] in ("done", "unknown") and not cancelled:
             return self._result(old)
         if old and old["state"] == "sending":  # nobody knows yet what became of it
-            if old["tries"] > len(self._timing.retry_after_min):
+            if self.often_enough(old["tries"]):
                 self._set(old["id"], tries=0, next_try=None)
             return old["id"]
         draft = self._check(proposal, origin, aim)
@@ -366,9 +374,9 @@ class Exit:
                     self.item(key, f"{self._describe(row)}: it is not clear whether it went out, and the service cannot tell. We do not send it again on our own." + (f" It would promise: {promises}." if promises else ""))
             else:
                 self._ready(id)
-                if crashed:  # that was our own fault, not the service's
+                if crashed and not self.often_enough(row["tries"]):  # that was our own fault, not the service's
                     self._set(id, next_try=None)
-                    self._after_the_last_try(row, "each time the program ended while it was being sent")
+                self._after_the_last_try(row, "each time the program ended while it was being sent" if crashed else row["fault"] or "no answer in time")
                 self._trace_row("not arrived", id)
         result = self._result(self._get(id))
         return Result("go on", key) if result.status == "later" and crashed else result
@@ -396,9 +404,9 @@ class Exit:
         return self._result(row)
 
     def _after_the_last_try(self, row: sqlite3.Row, why: str) -> None:
-        """The owner hears of it. The action stays open, and proposing it again starts anew."""
-        if row["tries"] > len(self._timing.retry_after_min) and not self._is_item(row):
-            self.item(row["key"], f"{self._describe(row)} did not go out after {row['tries']} tries, the last one on {self._now()[:16]} UTC: {why}. It stays open.")
+        """The owner hears of it once. Proposing it again begins the waits anew."""
+        if self.often_enough(row["tries"]) and not self._is_item(row):
+            self.item(row["key"], f"{self._describe(row)} did not go out after {row['tries']} tries, the last one on {self._now()[:16]} UTC: {why}. {self.goes_on}", once="tries")
 
     # --- small parts ---
 
@@ -448,7 +456,7 @@ class Exit:
 
     def _result(self, row: sqlite3.Row) -> Result:
         status = {"saved": "later", "approved": "later", "sending": "later"}.get(row["state"], row["state"])
-        reason = f"{row['fault']}. Next try {row['next_try'] or 'only when it is proposed again'}" if status == "later" and row["fault"] else row["reason"]
+        reason = f"{row['fault']}. Next try {row['next_try'] or 'at once'}" if status == "later" and row["fault"] else row["reason"]
         return Result(status, row["key"], row["rule"], reason, row["approval"] if status == "waiting" else None)
 
     @staticmethod

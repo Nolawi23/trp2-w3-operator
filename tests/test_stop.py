@@ -156,7 +156,7 @@ async def test_every_step_is_one_line_in_the_trace(market):
     origin = Origin(agent="conversation", trigger=event, context=({"source": "thread", "size": 120},))
     await market.run.perform(reply(event, "One change costs {{price.per_change}}. {{no_discount}}"), origin)
     line = next(l for l in market.trace() if l.get("action") == f"reply:m-{event}")
-    assert line["trigger"] == event and line["agent"] == "conversation" and line["agent_version"] == 1
+    assert line["trigger"] == event and line["agent"] == "conversation" and line["agent_version"] == market.run.live.get("agent", "conversation")["version"]
     assert line["context"] == [{"source": "thread", "size": 120}]
     assert (line["tier"], line["rule"]) == ("act_and_tell", None) and line["reason"]
     assert line["versions"]["price per_change"] == 1 and line["versions"]["template no_discount"] == 1 and line["versions"]["rule 1"] == 1
