@@ -78,7 +78,7 @@ async def test_the_first_model_in_the_registry_answers_and_the_call_is_in_the_bo
     [row] = calls(gateway)
     prices = gateway.market.run.live.get("model", "writer")["candidates"][0]
     assert row["list_cents"] == pytest.approx((1000 * prices["usd_in"] + 200 * prices["usd_out"]) / 1e4) and row["paid_cents"] == 0
-    assert (row["agent"], row["agent_version"], row["job"], row["class"], row["day"], row["outcome"]) == ("conversation", 2, "job:1", "writer", "2026-12-28", "answered")
+    assert (row["agent"], row["agent_version"], row["job"], row["class"], row["day"], row["outcome"]) == ("conversation", gateway.market.run.live.get("agent", "conversation")["version"], "job:1", "writer", "2026-12-28", "answered")
     line = gateway.market.trace()[-1]
     assert line["step"] == "model call" and line["model"] == answer.by and line["tokens"] == {"in": 1000, "out": 200} and line["cost_cents"] > 0
 
