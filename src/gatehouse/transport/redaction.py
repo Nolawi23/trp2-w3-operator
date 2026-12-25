@@ -1,11 +1,12 @@
 # Reused from my Week 2 harness, commit e4a03cdc
-# Changed since: secrets seen at run time are also scrubbed by value; oversized replies keep the operator@1.0.0 fields.
+# Changed since: secrets seen at run time, and those a caller names, are also scrubbed by value; oversized replies keep the operator@1.0.0 fields.
 """Strict secret redaction and Relay output sanitization helpers."""
 
 from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from gatehouse.config import MAX_REPLY_BYTES
@@ -97,10 +98,11 @@ def is_sensitive_key(key: str) -> bool:
     return any(sub in lowered for sub in _SENSITIVE_KEY_SUBSTRINGS)
 
 
-def redact_string(value: str) -> str:
-    """Scrub known secret/token patterns from a string."""
+def redact_string(value: str, held: Iterable[str] = ()) -> str:
+    """Scrub known secret/token patterns from a string, and the exact value of every secret in `held`, however short."""
     redacted = value
-    for secret in sorted(_known_secrets, key=len, reverse=True):
+    exact = _known_secrets | {secret.strip() for secret in held if secret.strip()}
+    for secret in sorted(exact, key=len, reverse=True):  # the longest first, or the rest of it would stay
         redacted = redacted.replace(secret, "[REDACTED]")
     for pattern, replacement in _SECRET_VALUE_PATTERNS:
         redacted = pattern.sub(replacement, redacted)

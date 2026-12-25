@@ -30,6 +30,7 @@ class NoAnswer(Exception):
 class Door(Protocol):
     takes_key: bool  # the same key twice is taken once
     can_look_up: bool  # it can say whether it has a message
+    tokens: tuple[str, ...]  # every secret that it holds: we cut them out of what a service says when something fails
 
     async def send(self, message: Message) -> str:
         """Hand the message over. Gives the service's own id for it."""

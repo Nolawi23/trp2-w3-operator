@@ -274,7 +274,7 @@ class Run:
 
     def _failed(self, row: sqlite3.Row, tries: int, why: str) -> None:
         """The event stays open and is tried again. The owner hears of the first failure, and once more after the last try."""
-        id, next_try = row["id"], self._exit.next_try(tries)
+        id, next_try, why = row["id"], self._exit.next_try(tries), self._exit.without_tokens(why)
         self.store.run("UPDATE events SET tries = ?, next_try = ? WHERE id = ?", tries, next_try, id)
         self.trace.write("event failed", trigger=id, reason=why, tries=tries, next_try=next_try)
         who = self._office.name(row["person"])

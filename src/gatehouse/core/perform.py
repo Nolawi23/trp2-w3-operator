@@ -29,6 +29,7 @@ from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, ai
 from gatehouse.core.store import as_json, hash_of
 from gatehouse.core.text import Finished
 from gatehouse.doors.base import Door, Message, NotTaken
+from gatehouse.transport.redaction import redact_string
 
 _CAN_GO = ("saved", "waiting", "approved")  # nothing is on its way
 
@@ -85,6 +86,10 @@ class Exit:
         """When to try again after so many tries that failed. None after the last one."""
         waits = self._timing.retry_after_min
         return stamp(self._office.clock.now() + timedelta(minutes=waits[tries - 1])) if tries <= len(waits) else None
+
+    def without_tokens(self, fault: str) -> str:
+        """The text of an error as we may save and send it. A service may repeat our token in it, and not every token looks like one."""
+        return redact_string(fault, [token for door in self._doors.values() for token in door.tokens])
 
     def item(self, about: str, text: str) -> None:
         """Something that only the owner can settle: a note, and a mail that tells the owner."""
@@ -371,6 +376,7 @@ class Exit:
     def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
         """The service did not take it, or did not answer. Nothing is dropped: it stays open, and after the last try the owner hears of it."""
         why = str(fault) if isinstance(fault, NotTaken) else "no answer in time" if isinstance(fault, TimeoutError) else f"{type(fault).__name__}: {fault}"
+        why = self.without_tokens(why)
         with self._store.transaction():
             row = self._get(id)
             if row["state"] == "sending" and not asked and not isinstance(fault, NotTaken):

@@ -25,6 +25,7 @@ class LocalDoor:
     def __init__(self, path: Path, mode: str = "key"):
         self.path = Path(path)
         self.takes_key, self.can_look_up = mode == "key", mode != "neither"
+        self.tokens: tuple[str, ...] = ()  # a service on this machine asks for none
         self.down = False  # refuses every call
         self.silent = 0  # so many of the next messages are taken, but never answered
         self.slow_s = 0.0  # how long it thinks before it takes a message

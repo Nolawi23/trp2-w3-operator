@@ -52,14 +52,15 @@ def test_the_texts_say_no_more_than_the_evidence_shows():
     found = registry.load(REGISTRY_DIR)
     product, templates = found.get("product", "delivery-harness"), found.all("template")
     bodies = {id: " ".join(t["body"].split()) for id, t in templates.items() if t["kind"] == "mail"}
-    assert "If a build fails its tests, a safe fallback answers instead." in bodies["first-mail"]
+    assert "A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead." in bodies["first-mail"]
     assert "A build that fails its tests does not go live." in bodies["follow-up-1"]
     assert "{{limit_releases}} {{limit_changes}}" in bodies["follow-up-2"]
     said = " ".join([*bodies.values(), found.get("offer", "delivery-harness")["text"], product["delivers"], *(c["text"] for c in product["claims"])])
-    for too_much in ("checked change", "a build fails,", "that fails does not", "for each build"):
+    for too_much in ("checked change", "a build fails,", "that fails does not", "for each build", "tests each build"):
         assert too_much not in said, too_much
     [changes] = [limit for limit in product["limits"] if limit["id"] == "changes"]
     assert changes["sentence"] == "limit_changes" and changes["evidence"] == ["DESIGN.md", "RESULTS.md", "src/harness/autonomous_worker.py"]
+    assert changes["text"].endswith("In runs 1, 5 and 6 a second version with new code passed only 2 of 11, 1 of 16 and 1 of 15 checks, so it did not go live.")
     assert "without the examiner's tests" in templates["limit_changes"]["text"] and "Its answers then timed out" in templates["limit_releases"]["text"]
 
 

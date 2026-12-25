@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/build_docs.py from registry/. Do not edit by hand. -->
 
-## delivery-harness (version 4)
+## delivery-harness (version 5)
 
 **The offer:** a Python support-desk automation built by our harness, and changes to it.
 
@@ -29,7 +29,7 @@ All files are at commit [e4a03cd](https://github.com/Nolawi23/trp2-w2-harness/tr
 ### What we do not claim
 
 - That every release passes. In our nine Larkspur runs no build has served a whole shift without trouble yet. The safe fallback took over in runs 1 and 3 to 7, run 2 was lost to an outage, and run 8 was stopped after a test blocked a correct build. In run 9 the build passed its tests and went live, then its deliveries timed out. We have not found the cause. The fallback only helps before a build goes live. After that nothing switches to it by itself. Source: [RESULTS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/RESULTS.md), [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md), [evidence/runs/01a28f85-ea62-7656-a78e-a70dde045fd8/worker-log-excerpt.txt](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/evidence/runs/01a28f85-ea62-7656-a78e-a70dde045fd8/worker-log-excerpt.txt).
-- That the examiner tests every change. A change that only touches settings goes live after code has validated the settings and the app has answered a health check. In runs 1, 5 and 6 a second version with new code failed its tests (2 of 11, 1 of 16 and 1 of 15 checks). Source: [DESIGN.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/DESIGN.md), [RESULTS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/RESULTS.md), [src/harness/autonomous_worker.py](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/src/harness/autonomous_worker.py).
+- That the examiner tests every change. A change that only touches settings goes live after code has validated the settings and the app has answered a health check. In runs 1, 5 and 6 a second version with new code passed only 2 of 11, 1 of 16 and 1 of 15 checks, so it did not go live. Source: [DESIGN.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/DESIGN.md), [RESULTS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/RESULTS.md), [src/harness/autonomous_worker.py](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/src/harness/autonomous_worker.py).
 - That it works on an existing codebase. The evidence covers Python support-desk apps that the harness built itself. Source: [DESIGN.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/DESIGN.md).
 - That it was tested on PHP, Go, Node or mobile.
 - Any Sim Hours score as proven by the repository. The repository stores none. Source: [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md), [RESULTS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/RESULTS.md).

@@ -189,6 +189,67 @@ async def test_a_door_token_never_reaches_a_trace(market, monkeypatch):
     assert DOOR_TOKEN not in (market.folder / "traces" / "week-1.jsonl").read_text(encoding="utf-8")
 
 
+CLEANED = {  # what the service or the agent says -> the tokens that the doors hold, and what may be left of it
+    "a token that looks like none": ("401: plum-7 is not valid", {"pipeline": ("plum-7",)}, "401: [REDACTED] is not valid"),
+    "a token of another door": ("401: plum-7 is not valid", {"mail": ("plum-7",)}, "401: [REDACTED] is not valid"),
+    "a token that starts like another one": ("401: plum-7-green is not valid", {"pipeline": ("plum-7", "plum-7-green")}, "401: [REDACTED] is not valid"),
+    "a token that was read with its line end": ("401: plum-7 is not valid", {"pipeline": ("plum-7\n", "")}, "401: [REDACTED] is not valid"),
+    "a token that no door holds": ("401: Bearer plum-7 is not valid", {}, "401: Bearer [REDACTED] is not valid"),
+}
+
+
+def files_with(market, word):
+    """The files of the run and of its services that hold this word: the store with its log, the trace, and what the doors took."""
+    return sorted(path.name for path in market.folder.rglob("*") if path.is_file() and word.encode() in path.read_bytes())
+
+
+@pytest.mark.parametrize("said, held, left", CLEANED.values(), ids=CLEANED)
+@pytest.mark.parametrize("asked", (False, True), ids=("at the sending", "at the question"))
+async def test_a_token_in_the_error_of_a_service_is_saved_and_sent_nowhere(market, monkeypatch, said, held, left, asked):
+    monkeypatch.setattr(redaction, "_known_secrets", set())
+    event = await market.hears("hanna")
+    for door, tokens in held.items():
+        market.doors[door].tokens = tokens
+
+    async def refuses(message):
+        raise NotTaken(said)
+
+    async def breaks(message):
+        raise RuntimeError(said)
+
+    service = market.doors["pipeline"]
+    service.send, service.look_up = (breaks, breaks) if asked else (refuses, service.look_up)
+    result = await market.write(pipeline("fennel-labs", event))
+    assert result.status == "later" and left in result.reason
+    for _ in range(4):
+        await market.later(days=2)
+    [item] = market.notes("item")
+    assert left in item and any(left in text for text in market.sent(to="selam")), "the owner still hears what went wrong"
+    assert any(left in (line.get("fault") or "") for line in market.trace())
+    assert files_with(market, "plum-7") == []
+
+
+@pytest.mark.parametrize("said, held, left", CLEANED.values(), ids=CLEANED)
+async def test_a_token_in_the_error_of_an_agent_is_saved_and_sent_nowhere(tmp_path, monkeypatch, said, held, left):
+    monkeypatch.setattr(redaction, "_known_secrets", set())
+
+    async def breaks(event, run):
+        raise RuntimeError(said)
+
+    market = await Market(tmp_path, think=breaks).open()
+    for door, tokens in held.items():
+        market.doors[door].tokens = tokens
+    with pytest.raises(RuntimeError):
+        await market.hears("hanna")
+    for _ in range(4):
+        await market.later(days=2)
+    first, last = market.notes("item")
+    assert left in first and left in last and sum(left in text for text in market.sent(to="selam")) == 2
+    assert [left in line["reason"] for line in market.trace() if line["step"] == "event failed"] == [True] * 5, "the first try and four more"
+    assert files_with(market, "plum-7") == []
+    await market.close()
+
+
 def test_raw_traces_stay_out_of_the_repository():
     """They hold names and reasons. The folder `traces/` is only for the ones that somebody copies there on purpose."""
 
