@@ -9,6 +9,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+try:
+    from .times import parse_times
+except ImportError:
+    from times import parse_times
+
 # Topic keyword lists for rough free-text understanding (zero model calls).
 _TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
     "proof": re.compile(
@@ -234,6 +239,7 @@ class ParsedMessage:
     question_topics: set[str]
     is_question: bool
     offered_times: list[str]
+    parsed_times: list[datetime]
     amounts: list[int]  # whole dollars
     has_apology: bool
     mentions_limit: bool
@@ -245,7 +251,7 @@ class ParsedMessage:
     addressed_first_name: str | None
 
 
-def analyze_message(text: str) -> ParsedMessage:
+def analyze_message(text: str, *, now: datetime | None = None) -> ParsedMessage:
     topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(text)}
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
     question_sentences = [
@@ -255,7 +261,8 @@ def analyze_message(text: str) -> ParsedMessage:
     question_topics = {
         name for name, pat in _TOPIC_PATTERNS.items() if any(pat.search(s) for s in question_sentences)
     }
-    offered_times = _ISO_SLOT.findall(text) + _WEEKDAY_SLOT.findall(text)
+    parsed_times = parse_times(text, reference=now)
+    offered_times = [dt.strftime("%Y-%m-%dT%H:%M:%SZ") for dt in parsed_times]
     amounts: list[int] = []
     for raw in _DOLLAR_AMOUNT.findall(text):
         val = int(float(raw.replace(",", "")))
@@ -270,6 +277,7 @@ def analyze_message(text: str) -> ParsedMessage:
         question_topics=question_topics,
         is_question=is_question,
         offered_times=offered_times,
+        parsed_times=parsed_times,
         amounts=amounts,
         has_apology=bool(_APOLOGY.search(text)),
         mentions_limit=bool(_HONEST_LIMIT.search(text)),
@@ -462,7 +470,7 @@ class ProspectEngine:
             pstate["mail_count"] += 1
         turn = pstate["turns"]
         rng = self._rng(team_id, person_id, turn)
-        parsed = analyze_message(text)
+        parsed = analyze_message(text, now=now_utc)
 
         mistakes, mistake_notes = self._detect_mistakes(team, person, text, parsed, kind=kind)
 
