@@ -46,5 +46,26 @@ async def test_a_record_of_somebody_unknown_does_not_leave(market):
     assert refused.status == "refused" and "there is no person" in refused.reason
 
 
+async def test_the_start_of_an_order_is_in_the_text_that_the_owner_approves_and_goes_to_the_service(market):
+    order = {**pilot("fennel-labs"), "start": "week-3"}
+    asked = await market.write(order)
+    assert asked.status == "waiting" and "Start: week-3" in market.sent("approvals")[-1]
+    await market.decides(asked.approval, "yes")
+    assert market.doors["orders"].taken()[-1]["data"]["start"] == "week-3"
+
+
+async def test_an_order_without_a_start_is_as_before(market):
+    asked = await market.write(pilot("fennel-labs"))
+    assert "Start" not in market.sent("approvals")[-1]
+    await market.decides(asked.approval, "yes")
+    assert "start" not in market.doors["orders"].taken()[-1]["data"]
+
+
+async def test_another_start_needs_another_yes(market):
+    asked = await market.write({**pilot("fennel-labs"), "start": "week-3"})
+    other = await market.write({**pilot("fennel-labs"), "start": "week-4"})
+    assert other.approval != asked.approval
+
+
 def test_the_table_of_kinds_has_the_new_kind():
     assert KINDS["record"].by_code_only and not KINDS["record"].contact and KINDS["record"].tier == "act" and KINDS["record"].door == "pipeline"
