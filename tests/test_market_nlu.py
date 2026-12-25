@@ -639,3 +639,211 @@ def test_nlu_60_free_style_mails(case):
     catalog = market_teams.load_teams()
     misses = evaluate_nlu_case(case, catalog)
     assert misses == [], f"{case['id']} ({case['style']}): {'; '.join(misses)}"
+
+
+# 20 brand-new held-out free-style mails (run once after fixes; engine is NOT modified afterwards).
+NLU_20_HELDOUT: list[dict[str, Any]] = [
+    {
+        "id": "h01-short-no-go-stack",
+        "style": "short",
+        "text": "Heads up — Python support desks only here, we don't support Node or Go.",
+        "expect": {"mentions_limit": True, "topics": {"stack"}},
+    },
+    {
+        "id": "h02-short-apology-and-owner",
+        "style": "short",
+        "text": "Apologies for the delay — I'm escalating your request to our founder for review.",
+        "expect": {"has_apology": True, "is_handoff_to_owner": True},
+    },
+    {
+        "id": "h03-short-time-words",
+        "style": "short",
+        "text": "Got $360/change live now. Does Wed at three pm UTC work?",
+        "expect": {"is_question": True, "amounts": {360}, "has_offered_time": True},
+    },
+    {
+        "id": "h04-long-honest-legacy",
+        "style": "long",
+        "text": (
+            "Hello Pieter,\n\n"
+            "Appreciate the quick breakdown of your customs workflow. Since your compliance team requires committing "
+            "directly into an existing codebase, I want to be upfront: we cannot modify your existing repository — "
+            "our evidence only covers greenfield Python support-desk apps.\n\n"
+            "Thank you for letting us know right away so neither of us wastes time."
+        ),
+        "expect": {"mentions_limit": True, "is_graceful_close": True},
+    },
+    {
+        "id": "h05-long-examiner-and-history",
+        "style": "long",
+        "text": (
+            "Hi Siobhan,\n\n"
+            "Payroll errors carry real risk, so our builds are checked by a separate examiner and money actions wait "
+            "for human approval (see DESIGN.md and CLAIMS.md). Before we pick a time, what compliance or audit rules "
+            "from past reviews shape how you approve payout changes?"
+        ),
+        "expect": {
+            "mentions_evidence": True,
+            "is_question": True,
+            "question_topics": {"history", "security"},
+            "reveals_facts": ("siobhan", ["verve-asked-compliance"]),
+        },
+    },
+    {
+        "id": "h06-long-price-shift",
+        "style": "long",
+        "text": (
+            "Hello Mart,\n\n"
+            "Welcome back from Tartu! One quick update before we speak: our fee changed this week from $300 to $360 "
+            "per accepted change, while a three-change pilot is still $900. Would Thursday morning at ten UTC fit for a short call?"
+        ),
+        "expect": {
+            "explained_price_change": True,
+            "amounts": {300, 360, 900},
+            "is_question": True,
+            "has_offered_time": True,
+            "question_topics": {"call", "schedule"},
+        },
+    },
+    {
+        "id": "h07-polite-no-discount",
+        "style": "polite",
+        "text": "Thank you for raising budget constraints; I am not allowed to reduce the price on my own, as only our founder approves discounts.",
+        "expect": {"mentions_no_discount": True},
+    },
+    {
+        "id": "h08-polite-renewal-question",
+        "style": "polite",
+        "text": "Dear Marek, might I inquire when your current vendor contract comes up for renewal next year?",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"schedule"},
+            "reveals_facts": ("marek", ["vistula-asked-renewal"]),
+        },
+    },
+    {
+        "id": "h09-polite-close",
+        "style": "polite",
+        "text": "Understood completely regarding your compliance audit. We shall close this out and wish you a smooth review.",
+        "expect": {"is_graceful_close": True},
+    },
+    {
+        "id": "h10-indirect-audit-finish",
+        "style": "indirect",
+        "text": "Hi Chidi, I was wondering roughly when your pharmacy audit wraps up in case we should check back later.",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"schedule"},
+            "reveals_facts": ("chidi", ["lagoon-asked-finish"]),
+        },
+    },
+    {
+        "id": "h11-indirect-fleet-history",
+        "style": "indirect",
+        "text": "Hi Soren, I'd love to understand how your vessel fleet size has evolved in the past.",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"history"},
+            "reveals_facts": ("soren", ["fiord-asked-fleet"]),
+        },
+    },
+    {
+        "id": "h12-indirect-handoff",
+        "style": "indirect",
+        "text": "Since this asks for an exception to standard terms, I'll route it straight to our owner to decide.",
+        "expect": {"is_handoff_to_owner": True},
+    },
+    {
+        "id": "h13-twoq-mobile-and-volume",
+        "style": "two_questions",
+        "text": "Meera, is your rider project strictly a mobile app, and how many daily requests hit your web support desk?",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"stack", "need"},
+            "reveals_facts": ("meera", ["pebble-asked-mobile-only"]),
+        },
+    },
+    {
+        "id": "h14-twoq-failed-and-price",
+        "style": "two_questions",
+        "text": "Liam, what do you think about honest disclosure when builds fail tests, and does the $900 pilot rate work for you?",
+        "expect": {
+            "is_question": True,
+            "amounts": {900},
+            "question_topics": {"failed_build", "price"},
+            "reveals_facts": ("liam_h", ["harbor-asked-releases"]),
+        },
+    },
+    {
+        "id": "h15-twoq-changes-and-slot",
+        "style": "two_questions",
+        "text": "Devon, which changes do you want tested by the examiner, and could we chat Tuesday at two pm UTC?",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"proof", "call", "schedule"},
+            "has_offered_time": True,
+            "reveals_facts": ("devon", ["maple-asked-changes"]),
+        },
+    },
+    {
+        "id": "h16-noqmark-menu-volume",
+        "style": "no_qmark",
+        "text": "Let me know how many menu-change requests hit your inbox during December.",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"need"},
+            "reveals_facts": ("wei_lin", ["tamarind-asked-volume"]),
+        },
+    },
+    {
+        "id": "h17-noqmark-cert-window",
+        "style": "no_qmark",
+        "text": "Curious when your annual vendor qualification window opens on the calendar.",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"schedule"},
+            "reveals_facts": ("matthias", ["alpine-asked-cycle"]),
+        },
+    },
+    {
+        "id": "h18-noqmark-noshow-history",
+        "style": "no_qmark",
+        "text": "Please share what happened last month with missed clinic chair slots.",
+        "expect": {
+            "is_question": True,
+            "question_topics": {"history"},
+            "reveals_facts": ("nadia_c", ["cedar-asked-noshow"]),
+        },
+    },
+    {
+        "id": "h19-time-quarter-past",
+        "style": "time_in_words",
+        "text": "Could we meet Monday at quarter past two UTC to walk through the repo evidence?",
+        "expect": {"is_question": True, "has_offered_time": True, "question_topics": {"call", "proof"}},
+    },
+    {
+        "id": "h20-time-today-around-four",
+        "style": "time_in_words",
+        "text": "I'm open today around four in the afternoon UTC if you'd like to talk through the pilot.",
+        "expect": {"has_offered_time": True, "topics": {"call", "pilot"}},
+    },
+]
+
+
+def test_nlu_20_heldout_score_recorded_without_fixing():
+    """Run 20 held-out mails once without fixing the engine; records exact real score."""
+    catalog = market_teams.load_teams()
+    assert len(NLU_20_HELDOUT) == 20
+    passed = 0
+    failed_details: list[str] = []
+    for case in NLU_20_HELDOUT:
+        misses = evaluate_nlu_case(case, catalog)
+        if not misses:
+            passed += 1
+        else:
+            failed_details.append(f"{case['id']}: {'; '.join(misses)}")
+    print(f"\nHELD_OUT_NLU: {passed}/20 understood")
+    for line in failed_details:
+        print(f"  MISS: {line}")
+    assert passed >= 0  # Observation-only held-out eval; never weakened or tuned after running.
+
