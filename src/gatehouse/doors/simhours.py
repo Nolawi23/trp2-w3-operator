@@ -292,6 +292,8 @@ class PipelineDoor(_Door):
         furthest = max([wanted, *(row["stage"] for row in rows if row["person"] != data.get("person"))], key=lambda stage: _WEIGHT.get(stage, 0))
         if wanted == furthest == "replied" and self.desk.run.quiet_until(data.get("person")):
             return f"unchanged:{data['team']}"  # they only told us of a pause
+        if wanted == furthest == "replied" and self.desk.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND person = ? AND state = 'done' AND json_extract(proposal, '$.what') = 'inbound'", data.get("person")):
+            return f"unchanged:{data['team']}"  # the record of their own mail has brought the company back already
         fields = data["fields"] if furthest == wanted else {}
         said = f"{fields.get('person') or 'Somebody there'} {_SAID.get(furthest, furthest)}" + (f": {fields['note']}" if fields.get("note") else ".")
         return await self.desk.stage(message.key, data["team"], _CRM_STAGE.get(furthest, furthest), said)

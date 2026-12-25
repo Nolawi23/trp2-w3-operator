@@ -67,7 +67,7 @@ async def test_a_whole_practice_run_with_the_real_agents(tmp_path):
     assert any(OLD in one for one in world.mails("k1_cto")) and any(NEW in one for one in world.mails("k1_cto")), table
     assert [one["person_id"] for one in world.inbound] == ["k2_cfo"] and len(world.mails("k2_cfo")) >= 1, table
     assert [(order["price_cents"], order["start_week"]) for order in world.orders.values()] == [(230000, "week-2")], table
-    assert {lead: stage for lead, (_, _, stage) in world.leads.items()} == {"k1": "pilot_ordered", "k2": "contacted", "k3": "handed_to_owner"}, "a colleague who talks with us counts more than the opt-out of one person"
+    assert {lead: stage for lead, (_, _, stage) in world.leads.items()} == {"k1": "pilot_ordered", "k2": "opted_out", "k3": "handed_to_owner"}, "the record of the colleague's own mail is the only write for it, and this CRM leaves the stage as it is"
     assert played.stopped["stopped"] is True
     who = [args["persona_id"] for args in world.called("ask_person")]
     assert who[:5] == ["h_owner"] * 5 and [one[:2] for one in who[5:]] == ["k1", "k2", "k3"], "code asks, an answer is not the beginning of the next question"

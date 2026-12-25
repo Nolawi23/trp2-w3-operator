@@ -245,7 +245,9 @@ class Session:
         if self.run.store.one("SELECT 1 FROM contacts WHERE kind = 'person' AND team = ? AND id != ? AND left_alone_since IS NOT NULL", team, person):
             if self.run.contacts.get("person", person) is None:
                 self.run.add_person(person, team, person)
-            await self._record("inbound", id, {"note": f"Wrote to us on their own: {short(letter.get('text') or '', 300)}"}, person=person, team=team)
+            if self.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND person = ? AND state = 'done' AND json_extract(proposal, '$.what') = 'inbound'", person):
+                return  # observed: one more record for each mail counted as done twice
+            await self._record("inbound", person, {"note": f"Wrote to us on their own: {short(letter.get('text') or '', 300)}"}, person=person, team=team)
 
     async def _record(self, what: str, about: str, slots: dict, **who: str) -> None:
         await self.run.perform({"kind": "record", "what": what, "about": about, "slots": slots, **who}, CODE)
