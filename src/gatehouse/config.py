@@ -41,12 +41,32 @@ class CoreTiming:
 
 CORE = CoreTiming()
 
+
+@dataclass(frozen=True)
+class JobTiming:
+    """How long the agents work before they give control back, in real seconds. Sim Hours allows 120 s for one `deliver`."""
+
+    slice_s: float = 80  # then a job stops at its checkpoint and goes on with the next event. The rest is for the services
+    start_slice_s: float = 25  # the same at a start, which has 60 s
+    call_gives_up_s: float = 15  # one answer of a model
+    short_wait_s: float = 10  # a model that names a shorter wait gets a second try, else the next model has its turn
+    rest_s: float = 60  # a model that failed goes to the end of the line for so long
+    read_gives_up_s: float = 8  # one look at the world
+    at_once: int = 4  # jobs
+    kept_free: int = 1  # of these, for answers to people
+
+
+JOBS = JobTiming()
+
+PAID_CAP_USD = 0.30  # real money for models, all runs together. Agreed with Nolawi on 2026-12-25
+
 MAX_REPLY_BYTES = 65_536  # 64 KiB, relay limit
 MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = REPO_ROOT / "state"
 CAPTURES_DIR = REPO_ROOT / "captures"
+SPEND_FILE = STATE_DIR / "spend.db"  # one for all runs: what models cost us, and which of them have used up their day
 TRACES_DIR = STATE_DIR / "traces"  # git ignores them. `traces/` in the repository is only for the ones that we copy there on purpose
 REGISTRY_DIR = REPO_ROOT / "registry"
 
