@@ -18,9 +18,11 @@ from gatehouse.core.perform import Draft, Exit
 from gatehouse.core.policy import Decision
 from gatehouse.core.proposals import Aim, Origin, Result, slot_time
 from gatehouse.core.run import Run
+from gatehouse.core.clock import parse, stamp
+from gatehouse.core.optout import written_by_them
 from gatehouse.core.verdicts import HOUSE_RULES, Verdicts
 from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
-from gatehouse.simhours import calls, orders
+from gatehouse.simhours import calls, orders, pauses
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
@@ -122,6 +124,21 @@ class WorldRun(Run):
         self.crew = crew
         if crew:
             crew.join(self)
+
+    def _opted_out(self, payload: dict, event: str, person: str) -> None:
+        """Whoever writes ends their pause, and may begin another one. A pause is no opt-out."""
+        self.store.run("DELETE FROM control WHERE key = ?", f"quiet:{person}")
+        self.store.run("UPDATE jobs SET next_try = NULL WHERE person = ? AND state != 'done'", person)
+        theirs = written_by_them(str(payload.get("text") or ""))
+        if (at := pauses.until(theirs, self.clock.now())) is None or pauses.asks_for_silence(theirs, theirs, self.clock.now()):
+            return super()._opted_out(payload, event, person)
+        self.store.set(f"quiet:{person}", stamp(at))
+        self.trace.write("a pause", trigger=event, person=person, until=stamp(at))
+
+    def quiet_until(self, person: str | None) -> str | None:
+        """Until when we write nothing to them on our own."""
+        at = self.store.get(f"quiet:{person}") if person else None
+        return at if at and parse(at) > self.clock.now() else None
 
     def hear(self, event: dict) -> bool:
         """Save an event with what code reads from it, for example a new price, and leave the work on it for later."""

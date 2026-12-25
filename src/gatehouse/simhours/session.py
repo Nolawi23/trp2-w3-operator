@@ -512,7 +512,7 @@ class Session:
             if await self.reads.may_have_opted_out(team):
                 self._never_ask.add(team)
                 continue
-            if person := next(iter(self.run.crew.files.people_of(team)), None):
+            if (person := next(iter(self.run.crew.files.people_of(team)), None)) and not self.run.quiet_until(person):
                 key = f"ask:lead:{team}:{person}"
                 self.ledger.put_out(key, "question", person, questions.TO_A_LEAD)
                 return self.ledger.question(key)

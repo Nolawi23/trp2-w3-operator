@@ -26,7 +26,7 @@ from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
 from gatehouse.doors.simhours import start_week
 from gatehouse.simhours import calls as about_calls
-from gatehouse.simhours import orders, posts
+from gatehouse.simhours import orders, pauses, posts
 from gatehouse.simhours.questions import WorldBuilder
 
 
@@ -39,6 +39,7 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
+_WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
 _DECIDED = "Hello {{{{person.name}}}},\n\n{news}\n\n{{{{business}}}}, for {{{{owner.name}}}}"
@@ -91,6 +92,20 @@ class WorldDesk(Desk):
         if why := orders.no_yes(theirs, quote.strip()):
             return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. If they say yes in other words, quote only those. Else answer them, and say that you order as soon as they say yes")
         return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
+
+    def _their_words(self) -> str:
+        return self.files.their_words(self.job.person, str(self.message.get("text") or ""))
+
+    async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
+        """Observed: "quiet for some weeks" became an opt-out for ever, and the order that came later got no answer."""
+        if self._stands_there(quote) and not pauses.asks_for_silence(self._their_words(), quote, self.files.clock.now()):
+            return Outcome(False, f"not possible: '{quote[:80]}' does not ask us to stop for ever. If they only have no time for a while, that is a pause, and code keeps it. Answer what they ask, or use `nothing_to_do`")
+        return await super()._opt_out(who, quote, colleague)
+
+    async def _decline(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
+        if self._stands_there(quote) and pauses.until(quote, self.files.clock.now()):
+            return Outcome(False, "not possible: that is a pause and no refusal, and code keeps it. Answer what they ask, or use `nothing_to_do`")
+        return await super()._decline(who, quote, colleague)
 
     async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
         """The week stands in the order itself, so the CRM and the lead get the same one, whatever they write later."""
@@ -250,6 +265,23 @@ class WorldCrew(Crew):
     def triggers(self) -> Iterable[tuple[str, dict]]:
         """No plan: `Session._first_mails` gives every new lead its first mail, and follow-ups are due by the rules. No questions either: `Session._ask` has them."""
         return [(id, trigger) for id, trigger in super().triggers() if trigger.get("due") not in ("plan", "ask_first")]
+
+    def route(self, event: Any) -> bool:
+        """A mail that only tells us of a pause needs no answer: we write nothing until then."""
+        if event["kind"] == "mail.received" and event["person"] not in self._office.live.own_people and self._run.quiet_until(event["person"]):
+            said = json.loads(event["payload"])
+            theirs = self.files.their_words(event["person"], str(said.get("text") or ""))
+            if "?" not in theirs and not _WANTS_SOMETHING.search(theirs) and not about_calls.wants_a_call(theirs):
+                return self._no_route(event, "they have no time for a while, and we keep quiet until then")
+        return super().route(event)
+
+    async def _one(self, job: Job, until: float) -> None:
+        """Whatever we would write on our own waits until their pause is over. An answer to a mail of theirs does not."""
+        if job.kind != "mail.received" and (quiet := self._run.quiet_until(job.person)):
+            self._store.run("UPDATE jobs SET next_try = ? WHERE id = ?", quiet, job.id)
+            self._tasks.pop(job.id, None)
+            return
+        await super()._one(job, until)
 
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":

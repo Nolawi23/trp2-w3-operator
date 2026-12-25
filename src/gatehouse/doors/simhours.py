@@ -290,6 +290,8 @@ class PipelineDoor(_Door):
         data, wanted = message.data, message.data["fields"].get("stage", "contacted")
         rows = self.desk.run.store.every("SELECT stages.person, stage FROM stages JOIN contacts ON contacts.kind = 'person' AND contacts.id = stages.person WHERE contacts.team = ?", data["team"])
         furthest = max([wanted, *(row["stage"] for row in rows if row["person"] != data.get("person"))], key=lambda stage: _WEIGHT.get(stage, 0))
+        if wanted == furthest == "replied" and self.desk.run.quiet_until(data.get("person")):
+            return f"unchanged:{data['team']}"  # they only told us of a pause
         fields = data["fields"] if furthest == wanted else {}
         said = f"{fields.get('person') or 'Somebody there'} {_SAID.get(furthest, furthest)}" + (f": {fields['note']}" if fields.get("note") else ".")
         return await self.desk.stage(message.key, data["team"], _CRM_STAGE.get(furthest, furthest), said)
