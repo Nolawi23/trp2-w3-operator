@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from gatehouse.simhours import orders
 from gatehouse.simhours.orders import no_yes, orders_now, other_terms
 
 YES = [  # the mail, and what the model quotes from it
@@ -69,3 +70,24 @@ def test_a_mail_that_does_not_order(theirs):
 ])
 def test_terms_that_are_not_ours(theirs, others):
     assert other_terms(theirs, {2000.0, 9000.0}) is others
+
+
+# --- an order that they take back (check 2). All sentences are made up ---
+
+
+@pytest.mark.parametrize("theirs", [
+    "We have to withdraw our order, sorry.", "Scrap the pilot. The board stopped the project.", "Please do not place the order after all.", "On second thought we don't want the pilot.",
+    "We are not going ahead with it.", "We changed our minds about the pilot.", "Could you cancel the order from this morning?", "Our order was sent by mistake.", "We decided against the pilot.",
+    "Please hold off on the order until I am back.", "Forget the pilot, we found another way.", "I need to call off the pilot.", "The order is cancelled.", "We no longer need the pilot.", "Please stop the order.",
+])
+def test_they_take_it_back(theirs):
+    assert orders.taken_back(f"Hello. {theirs} Thanks, Ann")
+
+
+@pytest.mark.parametrize("theirs", [
+    "Can we cancel the pilot at any time?", "How do we cancel an order later?", "Please do not cancel our order.", "We do not want it to start before week-4.", "We don't want to order anything else for now.",
+    "If the pilot fails we will not go ahead with a second one.", "We cancelled our old tool, so the pilot can start.", "We do not need an invoice for the pilot.", "The meeting on Monday is cancelled.", "Do not hold off, please order it.",
+    "What happens if we withdraw?", "We have not changed our mind about the pilot.", "I forgot to say: the pilot is for our billing team.", "We want the pilot.", "Do not order more than one pilot.",
+])
+def test_they_do_not_take_it_back(theirs):
+    assert orders.taken_back(theirs) is None

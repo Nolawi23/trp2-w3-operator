@@ -26,7 +26,7 @@ from gatehouse.core.proposals import CODE
 from gatehouse.core.store import run_file
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.base import NoAnswer, NotTaken
-from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
+from gatehouse.doors.simhours import LETTERS, MAX_TEXT, Desk, short, world_doors
 from gatehouse.simhours import brief, kept, pauses, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
@@ -37,7 +37,6 @@ logger = logging.getLogger(__name__)
 
 _WHO = ("from_person", "person_id", "persona_id", "person", "from", "author", "by", "sender", "user")  # observed: the first. Assumed: the others
 _WORDS = ("body", "text", "message", "content")  # observed: the first
-_LETTERS = ("mail.received", "chat.message")
 _TRIES = 3
 
 
@@ -163,7 +162,7 @@ class Session:
                 if self._changes_the_brief(event):
                     self._counts_from_now_on(event)
                     changes.append(event)
-                elif event["kind"] in _LETTERS:
+                elif event["kind"] in LETTERS:
                     kind, letter = self._letter(event["kind"], event["payload"])
                     self.run.hear({**event, "kind": kind, "payload": letter})
                     mails.append((event["event_id"], letter))
@@ -268,7 +267,7 @@ class Session:
         elif kind == "approval.decided":
             id, payload = self._decision(payload)
             event = {**event, "event_id": id}
-        elif kind in _LETTERS:
+        elif kind in LETTERS:
             kind, payload = self._letter(kind, payload)
             await self._before_it_is_read(event["event_id"], payload)
         answer = await self.run.handle_event({**event, "kind": kind, "payload": payload})

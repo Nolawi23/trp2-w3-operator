@@ -62,6 +62,32 @@ _MADE = re.compile(
 )
 _TO_COME = re.compile(r"\b(?:not|never|cannot|can|could|would|may|might|to)\b|n['’]t\b", re.IGNORECASE)
 
+_IT = rf"(?:(?:the|our|my|this|that|one|a|any)\s+(?:\w+\s+){{0,2}}?{_THING}|{_THING}|it|this|that)"
+_NOTHING_MORE = r"(?=\W*$|\s*[.,;:!)–—-]|\s+(?:after\s+all|any\s?more|for\s+now|now|at\s+(?:the\s+moment|all)|because|since|as|and|but|please|from|sorry|(?:of|for)\s+(?:my|our|us|me))\b)"
+_TAKEN_BACK = re.compile(
+    rf"\b(?:cancel\w*|withdr[ae]w\w*|revok\w+|retract\w*|scrap\w*|undo)\s+{_IT}\b|\b(?:drop|stop|halt|forget|hold|pause|suspend)\s+(?!it\b|this\b|that\b){_IT}\b{_NOTHING_MORE}|\b(?:call|take|pull)\s+{_IT}\s+(?:off|back)\b|\b(?:call|take)\s+(?:off|back)\s+{_IT}\b"
+    rf"|\b{_IT}\s+(?:is|was|were|has\s+been)\s+(?:\w+\s+)?(?:cancell?ed|withdrawn|off|a\s+mistake|(?:sent|placed|made)\s+by\s+mistake)\b"
+    rf"|\bchanged\s+(?:our|my)\s+minds?\b(?!\s+(?:about|on)\s+(?!{_IT}\b))|\bdecided\s+against\s+(?:{_IT}|ordering|going)\b|\bhold\s+off\b|\bwait\s+with\s+{_IT}\b|\bput\s+{_IT}\s+on\s+(?:hold|ice)\b"
+    rf"|(?:\bnot|n['’]t|\bno\s+longer)\s+(?:\w+\s+){{0,2}}?(?:want|need|order|place|submit|start|take|(?:go(?:ing)?\s+(?:ahead|forward)|proceed\w*|mov(?:e|ing)\s+(?:ahead|forward))\s+with)\s+{_IT}\b{_NOTHING_MORE}"
+    rf"|\b(?:are|will|can|do)(?:\s+not|n['’]t)\s+(?:be\s+)?(?:go(?:ing)?\s+(?:ahead|forward)|proceed\w*)\b{_NOTHING_MORE}",
+    re.IGNORECASE,
+)
+_ASKS_US_TO = re.compile(r"\b(?:can|could|would|will)\s+you\b", re.IGNORECASE)
+_NOT_JUST_BEFORE = re.compile(r"(?:\b(?:not|never)|n['’]t)\s+(?:\w+\s+){0,2}$", re.IGNORECASE)
+_SUPPOSED = re.compile(r"\b(?:if|unless|when|once|whether|in\s+case)\b", re.IGNORECASE)
+
+
+def taken_back(theirs: str) -> str | None:
+    """The sentence that takes an order back or puts it off, or None. What they ask or only suppose takes nothing back."""
+    for _, sentence in _parts(theirs, _SENTENCES):
+        if sentence.rstrip().endswith("?") and not _ASKS_US_TO.search(sentence):
+            continue
+        for found in _TAKEN_BACK.finditer(sentence):
+            before = sentence[: found.start()]
+            if not _NOT_JUST_BEFORE.search(before) and not _SUPPOSED.search(before):
+                return " ".join(sentence.split())
+    return None
+
 
 def no_yes(theirs: str, quote: str) -> str | None:
     """Why these words of theirs are no clear yes to an order, or None. The words have to stand in the mail already.

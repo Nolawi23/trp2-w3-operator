@@ -13,6 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from gatehouse.core import facts
+from gatehouse.core.clock import stamp
 from gatehouse.core.proposals import Aim, Origin
 from gatehouse.doors.base import Message, NotTaken
 from gatehouse.simhours.ledger import Ledger
@@ -21,6 +22,7 @@ from gatehouse.simhours.world import Answer, Refused, WorldClient
 
 MAX_TEXT = 2000  # characters, for every reason, note, post and order
 MAX_QUESTION = 500
+LETTERS = ("mail.received", "chat.message")
 _WEEK = re.compile(r"\bweek[\s_-]?(\d{1,2})\b", re.IGNORECASE)
 _APPROVED = re.compile(r"\{\{\s*approved\.([^}\s]+)\s*\}\}")
 _FIRST_STEPS = ("new", "contacted", "qualified")
@@ -95,6 +97,16 @@ class Desk:
             kind, _, id = name.partition(" ")
             if kind == "price" and self.run.live.get("price", id)["version"] != version:
                 raise NotTaken("a price changed while this was on its way")
+
+    def nothing_waits(self, team: str | None, trigger: str | None) -> None:
+        """A mail can wait here before the core has it, for example while we ask one of our own people about it."""
+        run = self.run
+        for event in self.ledger.waiting(stamp(run.clock.now())):
+            payload = event["payload"]
+            theirs = payload.get("lead_id") or (run.contacts.get("person", str(payload.get("from_person") or "")) or {}).get("team")
+            if event["kind"] in LETTERS and team and theirs == team and event["event_id"] != trigger and payload.get("from_person") not in run.live.own_people:
+                if run.store.one("SELECT 1 FROM events WHERE id = ?", event["event_id"]) is None:
+                    raise NotTaken(f"the mail '{event['event_id']}' of the same company is not read yet")
 
     def action(self, message: Message) -> dict:
         """The row of the core for a message that is on its way."""
@@ -216,6 +228,7 @@ class MailDoor(_Door):
         """The quote took time, and so did the wait for our turn. If a price changed, or somebody wrote or opted out meanwhile, the core has to look again."""
         run = self.desk.run
         self.desk.same_prices(row)
+        self.desk.nothing_waits(row["team"], json.loads(row["origin"])["trigger"])
         aim = Aim(*(row[name] for name in Aim.__dataclass_fields__))
         if run.contacts.left_alone(row["person"], row["team"]) or facts.unread_mail(run._office, proposal, Origin(trigger=json.loads(row["origin"])["trigger"]), aim):
             raise NotTaken("they wrote while this was on its way")
@@ -286,6 +299,9 @@ class OrdersDoor(_Door):
         if not row["discount"] and desk.pilot_price["cents"] != data["cents"]:
             raise NotTaken("the price changed while this was on its way")
         who = run.store.one("SELECT person FROM events WHERE id = ?", json.loads(row["origin"])["trigger"])
+        desk.nothing_waits(row["team"], json.loads(row["origin"])["trigger"])
+        if facts.unread_mail(run._office, json.loads(row["proposal"]), Origin(trigger=json.loads(row["origin"])["trigger"]), Aim(*(row[name] for name in Aim.__dataclass_fields__))):
+            raise NotTaken("they wrote while this was on its way")
         if run.contacts.left_alone(who["person"] if who else None, row["team"]):
             raise NotTaken("they asked to be left alone while this was on its way")
 

@@ -527,6 +527,8 @@ class WorldCrew(Crew):
         done = {one["tool"] for one in kept}
         if done & {"hand_to_owner", "opt_out", "forget_me"} or self._office.contacts.left_alone(job.person, job.team):
             return None  # the owner has it already, or they want silence
+        if words := self._exit.order_taken_back(job.event):
+            return f"they take their pilot order back: \"{words[:300]}\". If it waits for you, it does not go out any more, also after a yes. If the CRM has it already, only you can stop it"
         theirs = self._theirs(job)
         ordered = any(one["tool"] == "pilot" and "proposal" in one for one in kept)
         prices = {price["cents"] / 100 for price in self._office.live.all("price").values()}

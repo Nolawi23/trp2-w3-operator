@@ -30,6 +30,12 @@ TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, a
 _TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
 
 
+def their_mail(payload: dict) -> str:
+    """The subject, if it is their own, and what they wrote themselves."""
+    subject = str(payload.get("subject") or "").strip()
+    return "\n".join([*([] if subject.lower().startswith("re:") else [subject]), written_by_them(str(payload.get("text") or ""))])
+
+
 class WorldVerdicts(Verdicts):
     def needed(self, proposal: dict, aim: Aim) -> bool:
         """No prospect reads the words of an order, only the CRM does. Observed: an objection to a sentence about an order kept the order back."""
@@ -66,11 +72,37 @@ class WorldExit(Exit):
             draft.finished.text = "\n\n".join([draft.finished.text.rstrip(), *brought])
         if proposal["kind"] == "pilot" and (who := self._store.one("SELECT person FROM events WHERE id = ?", origin.trigger)) and self._office.contacts.left_alone(who["person"], aim.team):
             draft.finished.problems.append(f"{self._office.name(who['person'])}, who ordered it, has asked to be left alone since")
+        if proposal["kind"] == "pilot" and (words := self._taken_back(aim.team, origin.trigger)):
+            draft.finished.problems.append(f"they took the order back since: \"{words}\"")
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if self._needs_no_yes(proposal, aim, draft):
             return replace(draft, decision=Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes"))
         return draft
+
+    def _waits_for_mails(self, proposal: dict, aim: Aim) -> bool:
+        """An order too: the CRM never gives one back, and the mail may say that they do not want it any more."""
+        return proposal["kind"] == "pilot" or super()._waits_for_mails(proposal, aim)
+
+    def _taken_back(self, team: str | None, trigger: str | None) -> str | None:
+        """The words with which somebody there took an order back after the mail that brought it. A no that only an agent understood counts, if it comes from whoever ordered."""
+        ordered = self._store.one("SELECT n, person FROM events WHERE id = ?", trigger)
+        if ordered is None:
+            return None
+        for row in self._store.every("SELECT payload FROM events WHERE kind = 'mail.received' AND team = ? AND n > ? ORDER BY n", team, ordered["n"]):
+            if words := orders.taken_back(their_mail(json.loads(row["payload"]))):
+                return words
+        no = self._store.one(
+            "SELECT because FROM marks JOIN jobs ON jobs.id = marks.source JOIN events ON events.id = jobs.event WHERE what = 'declined' AND lifted_at IS NULL AND events.n > ? AND marks.id IN (?, ?)", ordered["n"], ordered["person"], team,
+        )
+        return no["because"] if no else None
+
+    def order_taken_back(self, event: str) -> str | None:
+        """Whether this mail takes back an order of theirs that is not refused. Gives their words."""
+        mail = self._store.one("SELECT n, team, payload FROM events WHERE id = ?", event)
+        if mail is None or not (words := orders.taken_back(their_mail(json.loads(mail["payload"])))):
+            return None
+        return words if self._store.one("SELECT 1 FROM actions JOIN events ON events.id = json_extract(origin, '$.trigger') WHERE actions.kind = 'pilot' AND actions.team = ? AND state NOT IN ('refused', 'replaced') AND finished_at IS NULL AND events.n < ?", mail["team"], mail["n"]) else None
 
     def brought(self, event: str) -> list[str]:
         """What code tells them about the call and the order of this mail, once the service has taken it."""
