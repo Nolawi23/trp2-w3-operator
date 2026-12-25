@@ -130,6 +130,15 @@ async def test_an_opt_out_for_somebody_of_another_team_is_not_taken(make):
     assert "nobody of their team" in market.models.told("conversation")[0] and not market.run.contacts.left_alone("yuki", "loomtide")
 
 
+async def test_a_colleague_whom_nobody_can_place_goes_to_the_owner_and_the_writer_still_gets_an_answer(make):
+    unknown = use("opt_out", who="colleague", colleague="Zoe", quote="leave Zoe out")
+    market = await make(Models(conversation=[[unknown], [unknown], [ANSWER]]))
+    await market.hears("hanna", "Please leave Zoe out. What does it cost?")
+    assert not market.run.contacts.left_alone("hanna", "fennel-labs") and len(market.sent()) == 1
+    [item] = market.notes("item")
+    assert "Zoe" in item and "whom they mean" in item
+
+
 async def test_leaving_a_colleague_out_still_needs_an_answer_to_the_writer(make):
     calls = [[use("opt_out", who="colleague", colleague="Derek", quote="leave Derek out of this")], [ANSWER]]
     market = await make(Models(conversation=calls))

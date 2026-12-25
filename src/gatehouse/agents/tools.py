@@ -289,11 +289,10 @@ class Desk:
             self.wrong_quotes += 1
             if self.wrong_quotes < 2:
                 return Outcome(False, f"write again: {wrong}")
-            # In doubt for silence. Whom we cannot place, the owner has to
-            note = f"An agent read an opt-out in a mail from {self.files.name(self.job.person)}, but {wrong}. " + ("We count it all the same." if whom else "Please tell us whom they mean. Until then we leave the writer alone.")
-            whom = whom or {"person": self.job.person}
-        outcome = self._note("opt_out", "it counts from now on", **whom, quote=quote, item=note)
-        outcome.keep["not_the_writer"] = whom.get("person") not in (None, self.job.person)
+            # In doubt for silence. Somebody whom we cannot place gets no mail from us anyway, and the writer did not ask for silence
+            note = f"An agent read an opt-out in a mail from {self.files.name(self.job.person)}, but {wrong}. " + ("We count it all the same." if whom else "Nobody was taken off. Please tell us whom they mean.")
+        outcome = self._note("opt_out", "it counts from now on" if whom else "the owner has to say whom they mean", **(whom or {}), quote=quote, item=note)
+        outcome.keep["not_the_writer"] = not whom or whom.get("person") not in (None, self.job.person)
         return outcome
 
     async def _decline(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
