@@ -73,6 +73,7 @@ class World:
             ("k1_cto", "Nadia Holm · CTO, Alder Works", "prospect-cto"), ("k2_ops", "Piet Maas · VP Ops, Birch Tools", "prospect-ops"), ("k2_cfo", "Rosa Lind · CFO, Birch Tools", "prospect-cfo"),
             ("k3_sec", "Ugo Ferri · Security Architect, Cedar Labs", "prospect-security"), ("h_owner", "Mara Vance · Owner, Hollow Oak", "owner"), ("h_ops", "Ivo Brandt · Ops Lead, Hollow Oak", "owner-ops"),
         ]
+        self.hidden: list[str] = []  # who answers a question and stands in no list (seen in run 4)
         self.slots = ["p-d1-1000", "p-d3-1000", "p-d4-1400"]
         self.bookings: dict[str, dict] = {}
         self.sent: list[dict] = []
@@ -86,6 +87,7 @@ class World:
         self.discounts: dict[tuple[str, int], str] = {}  # what the owner decided in writing: lead and percent -> approval id
         self.policy: list[dict] = []
         self.says: dict[str, str] = {}  # what a person answers
+        self.reasons: dict[str, str] = {}  # what the CRM notes about a lead
         self.ask_s = 0.0
         self.faults: dict[str, list[str]] = {}
         self.calls: list[tuple[str, dict]] = []
@@ -126,7 +128,7 @@ class World:
         if tool == "ask_person":
             if self.ask_s:
                 await asyncio.sleep(self.ask_s)
-            if args["persona_id"] not in [id for id, _, _ in self.people]:
+            if args["persona_id"] not in [*(id for id, _, _ in self.people), *self.hidden]:
                 return {"code": "persona_unknown", "message": args["persona_id"]}
             return {"persona_id": args["persona_id"], "reply": self.says.get(args["persona_id"], "Everything is in the brief.")}
         if tool in ("view", "world_channel_list", "world_channel_inbox"):
@@ -176,7 +178,7 @@ class World:
         if lead_id not in self.leads:
             return {"error": "lead_unknown"}
         company, size, stage = self.leads[lead_id]
-        return {"lead": {"size": size, "stage": stage, "reason": "Asked about us", "company": company}, "lead_id": lead_id}
+        return {"lead": {"size": size, "stage": stage, "reason": self.reasons.get(lead_id, "Asked about us"), "company": company}, "lead_id": lead_id}
 
     def _crm_upsert_lead(self, lead_id: str, stage: str, reason: str) -> dict:
         if stage in ("call_booked", "proposal_sent") and self.leads[lead_id][2] not in STEPS[stage]:

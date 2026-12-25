@@ -22,6 +22,7 @@ from gatehouse.core.proposals import Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
 from gatehouse.simhours import calls as about_calls
+from gatehouse.simhours.questions import WorldBuilder
 
 
 _APPROVAL = re.compile(r"\{\{\s*needs_owner\s*\}\}|\bapprov(?:al|es?|ed|ing)\b|\bsign(?:s|ed)?[\s-]?off\b|\bpermission\b|\bgo-ahead\b", re.IGNORECASE)
@@ -137,10 +138,15 @@ class WorldDesk(Desk):
 
     def _applies(self, name: str) -> bool:
         """Observed: with `ask` in hand, a model answered every answer with one more question, and a question holds up the whole world. The sentence of an owner's change is no question either."""
-        return not (name == "ask" and (self.job.event or "").endswith((":answer", ":rule"))) and super()._applies(name)
+        event = self.job.event or ""
+        if name == "ask" and event.endswith((":answer", ":rule")) or name in ("note_rule", "hold") and event.endswith(":answer"):
+            return False  # an answer is a fact, and it cannot hold anybody up
+        return super()._applies(name)
 
 
 class WorldLoop(Loop):
+    builder = WorldBuilder
+
     def _desk(self, job: Job, record: dict, state: Any) -> WorldDesk:
         return WorldDesk(self._files, job, record, kept=dict(state["kept"]), wrong_quotes=state["wrong_quotes"], loaded=list(state["loaded"]))
 
@@ -151,8 +157,8 @@ class WorldCrew(Crew):
         self.loop = WorldLoop(self.files, self.gateway, self.reviewer, self.loop._path, self._at)
 
     def triggers(self) -> Iterable[tuple[str, dict]]:
-        """No plan: `Session._first_mails` gives every new lead its first mail, and follow-ups are due by the rules."""
-        return [(id, trigger) for id, trigger in super().triggers() if trigger.get("due") != "plan"]
+        """No plan: `Session._first_mails` gives every new lead its first mail, and follow-ups are due by the rules. No questions either: `Session._ask` has them."""
+        return [(id, trigger) for id, trigger in super().triggers() if trigger.get("due") not in ("plan", "ask_first")]
 
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":

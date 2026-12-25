@@ -76,6 +76,13 @@ class Ledger:
     def next_question(self) -> sqlite3.Row | None:
         return self._db.execute("SELECT * FROM outbox WHERE kind = 'question' AND NOT done AND tries = 0 ORDER BY n LIMIT 1").fetchone()
 
+    def question(self, key: str) -> sqlite3.Row | None:
+        return self._db.execute("SELECT * FROM outbox WHERE kind = 'question' AND key = ?", (key,)).fetchone()
+
+    def question_about(self, start: str) -> bool:
+        """Whether a question whose key begins like this is there."""
+        return self._db.execute("SELECT 1 FROM outbox WHERE kind = 'question' AND substr(key, 1, ?) = ?", (len(start), start)).fetchone() is not None
+
     def next_posts(self, room: int) -> list[sqlite3.Row]:
         """The lines of one post, as many as there is room for. Once put together they stay together, so that the key of the post stands for one text."""
         batch = self._db.execute("SELECT min(batch) AS n FROM outbox WHERE kind = 'post' AND NOT done AND batch IS NOT NULL").fetchone()["n"]

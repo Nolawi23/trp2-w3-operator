@@ -20,12 +20,13 @@ WAITS, GOES = use("reply", text="{{needs_owner}} Then we start.", claims=[]), us
 async def office(tmp_path):
     opened = []
 
-    async def make(says, rules=RULES, reviewer='{"problems": []}'):
+    async def make(says, rules=RULES, reviewer='{"problems": []}', before=lambda sim: None):
         models = Models(conversation=says, reviewer=reviewer, outreach=[use("nothing_to_do", reason="not in this test")], lead=[use("nothing_to_do", reason="not in this test")])
         root = tmp_path / str(len(opened))
         root.mkdir()
         spend, sim = Spend(root / "spend.db", 1.0, lambda: 1_766_646_000.0), Sim()
         sim.world.pages["house-rules"] = ("Written Rules", rules)
+        before(sim)
         agent = await Agent(root, sim, agents=with_models({name: models for name in ("gemini", "groq", "openrouter")}, spend, timing=FAST_JOBS, pause=False)).begin().open()
         agent.models = models
         opened.append(agent)

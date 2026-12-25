@@ -69,7 +69,9 @@ async def test_a_whole_practice_run_with_the_real_agents(tmp_path):
     assert [(order["price_cents"], order["start_week"]) for order in world.orders.values()] == [(230000, "week-2")], table
     assert {lead: stage for lead, (_, _, stage) in world.leads.items()} == {"k1": "pilot_ordered", "k2": "contacted", "k3": "handed_to_owner"}, "a colleague who talks with us counts more than the opt-out of one person"
     assert played.stopped["stopped"] is True
-    assert len(world.called("ask_person")) == 1 and models.count("lead") <= 3, "an answer is not the beginning of the next question, and nobody plans what code gives out"
+    who = [args["persona_id"] for args in world.called("ask_person")]
+    assert who[:5] == ["h_owner"] * 5 and [one[:2] for one in who[5:]] == ["k1", "k2", "k3"], "code asks, an answer is not the beginning of the next question"
+    assert models.count("lead") <= 2, "nobody plans what code gives out"
     assert not any("commit" in one for one in world.mails()), "the brief names no commit, so no mail may name one"
 
 

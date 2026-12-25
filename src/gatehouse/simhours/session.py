@@ -21,11 +21,12 @@ import httpx
 
 from gatehouse.config import REGISTRY_DIR, CoreTiming
 from gatehouse.core.clock import parse, stamp
+from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.proposals import CODE
 from gatehouse.core.store import run_file
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
-from gatehouse.simhours import brief
+from gatehouse.simhours import brief, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
 from gatehouse.simhours.run import TIMING, WorldRun
@@ -33,7 +34,6 @@ from gatehouse.simhours.world import Halted, Refused, WorldClient, WorldTiming
 
 logger = logging.getLogger(__name__)
 
-MOST_QUESTIONS = 8  # observed: every question costs 20 to 40 s in which the world answers nothing else. After these, a question is a line in the team chat
 _WHO = ("from_person", "person_id", "persona_id", "person", "from", "author", "by", "sender", "user")  # observed: the first. Assumed: the others
 _WORDS = ("body", "text", "message", "content")  # observed: the first
 _TRIES = 3
@@ -67,7 +67,8 @@ class Session:
         self._answers: dict[str, asyncio.Future] = {}
         self._tries: dict[str, int] = {}
         self._rests: dict[str, float] = {}
-        self._recording = asyncio.Lock()
+        self._never_ask: set[str] = set()  # leads
+        self._recording, self._asking = asyncio.Lock(), asyncio.Lock()
         self._loops = [asyncio.create_task(self._live())]
 
     # --- opening ---
@@ -197,6 +198,7 @@ class Session:
             if kind == "chat.message" and payload.get("person") and not self._own(payload["person"]):
                 kind = "mail.received"  # assumed: a prospect who writes in a chat counts like one who writes a mail
             await self._tell_the_crm(event["event_id"], payload)
+            await self._check_before_we_commit(payload)
         answer = await self.run.handle_event({**event, "kind": kind, "payload": payload})
         await self._record_opt_outs()
         return answer["status"]
@@ -353,7 +355,7 @@ class Session:
         """
         crew, store = self.run.crew, self.run.store
         writer = next((id for id, trigger in crew.triggers() if trigger.get("task") and self.run.live.get("agent", id)["tools"].get("mail", "never") != "never"), None) if crew else None
-        if writer is None:
+        if writer is None or self._waits_for_the_owner():
             return
         for team, lead in self.ledger.get("leads", {}).items():
             if lead.get("stage") not in (None, "new"):  # observed: a lead that nobody has worked on is `new`
@@ -384,29 +386,118 @@ class Session:
             self.ledger.gone_out(*numbers)
 
     async def _ask(self) -> None:
-        """One question to one person, once, and only while nothing else is being worked on."""
-        row = self.ledger.next_question()
-        if row is None or self._working or not self._rested("question"):
+        """One question to one person, once, and only while nothing else is being worked on. Those of code come at the start, and leads only when nobody of ours is left to ask."""
+        if self._working or not self._rested("question"):
+            return
+        self._ours_to_ask()
+        row = self.ledger.next_question() or await self._for_a_lead()
+        if row is None or self._working:
             return
         if self.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND state NOT IN ('done', 'refused', 'replaced')"):
             return  # an opt-out or a new price that the CRM does not know yet goes first
-        if self.ledger.asked() >= MOST_QUESTIONS:
-            self.ledger.put_out(f"{row['key']}:post", "post", row["person"], f"For {self._name(row['person'])}: {row['text']}")
-            return self.ledger.gone_out(row["n"])
-        self.ledger.tried(row["n"])  # before it leaves: a question whose answer got lost is not asked again
-        try:
-            said = await self.world.call("ask_person", persona_id=row["person"], question=row["text"])
-        except Halted:
-            raise
-        except (NotTaken, NoAnswer) as fault:
-            self.run.trace.write("question without an answer", action=row["key"], reason=str(fault))
-            if isinstance(fault, Refused) and not fault.for_good:
-                self.ledger.not_tried(row["n"])
-                self._rests["question"] = asyncio.get_running_loop().time() + self._timing.rest_s
+        await self._put(row["key"])
+
+    async def _put(self, key: str) -> None:
+        """Ask this now, if nobody has asked it yet. Whoever waits for the same question gets its answer, too."""
+        async with self._asking:
+            row = self.ledger.question(key)
+            if row is None or row["tries"] or row["done"]:
                 return
-        else:
-            self.hear({"event_id": f"{row['key']}:answer", "kind": "mail.received", "payload": {"from_person": row["person"], "subject": f"Re: {short(row['text'], 80)}", "body": str(said.get("reply") or "")}})
-        self.ledger.gone_out(row["n"])
+            by_code = key.startswith("ask:")
+            if self.ledger.asked() >= questions.MOST_QUESTIONS:
+                if not by_code:
+                    self.ledger.put_out(f"{key}:post", "post", row["person"], f"For {self._name(row['person'])}: {row['text']}")
+                return self.ledger.gone_out(row["n"])
+            self.ledger.tried(row["n"])  # before it leaves: a question whose answer got lost is not asked again
+            try:
+                said = await self.world.call("ask_person", persona_id=row["person"], question=row["text"])
+            except Halted:
+                raise
+            except (NotTaken, NoAnswer) as fault:
+                self.run.trace.write("question without an answer", action=key, reason=str(fault))
+                if isinstance(fault, Refused) and not fault.for_good:
+                    self.ledger.not_tried(row["n"])
+                    self._rests["question"] = asyncio.get_running_loop().time() + self._timing.rest_s
+                    return
+            else:
+                reply = str(said.get("reply") or "")
+                letter = {"event_id": f"{key}:answer", "kind": "mail.received", "payload": {"from_person": row["person"], "subject": f"Re: {short(row['text'], 80)}", "body": reply}}
+                if not by_code:
+                    self.hear(letter)
+                elif key.startswith("ask:lead:"):
+                    self._lead_said(row["person"], reply, letter)
+                elif reply.strip():
+                    self.run.memory.remember(*questions.ANSWERS, f"We asked {self._name(row['person'])}: {row['text']}", f"The answer: \"{short(' '.join(reply.split()), 600)}\"", source=f"{key}:answer")
+            self.ledger.gone_out(row["n"])
+
+    def _ours_to_ask(self) -> None:
+        """The questions to the owner and to whoever the brief wants us to check with. A restart finds them there already."""
+        if self.run.crew is None or self.ledger.get("asked_ours"):
+            return
+        for topic, text in questions.OWNER.items():
+            self.ledger.put_out(f"ask:owner:{topic}", "question", self.run.live.owner["owner"]["id"], text)
+        for person, topics in self._to_check_with().items():
+            self.ledger.put_out(f"ask:check:{person}", "question", person, questions.before_we_commit(topics))
+        self.ledger.set("asked_ours", True)
+
+    def _to_check_with(self) -> dict[str, set[str]]:
+        own = [one for one in self.ledger.get("people", []) if brief.is_own(one)]
+        return questions.to_check_with("\n".join(page["text"] for page in self.ledger.get("pages", [])), own)
+
+    async def _check_before_we_commit(self, letter: dict) -> None:
+        """An order or a wish for a discount: whoever the brief names is asked before an agent works on it. Somebody who wants silence waits for nobody."""
+        text = str(letter.get("text") or "")
+        if self.run.crew is None or not letter.get("person") or self._own(letter["person"]) or self._wants_silence(letter):
+            return
+        wishes = questions.touches(f"{letter.get('subject') or ''}\n{text}")
+        for person, topics in self._to_check_with().items():
+            if topics & wishes:
+                self._ours_to_ask()
+                await self._put(f"ask:check:{person}")
+
+    def _wants_silence(self, letter: dict) -> bool:
+        if self.run.contacts.left_alone(letter.get("person"), letter.get("team")):
+            return True
+        rules = [rule.get("values", {}) for rule in self.run.live.all("rule").values() if rule.get("type") == "never_contact"]
+        return any(asks_to_stop(str(letter.get("subject") or ""), str(letter.get("text") or ""), values) for values in rules)
+
+    def _waits_for_the_owner(self) -> bool:
+        """The first mails wait until we asked who must not be contacted, for some hours at most."""
+        began = self.run.store.get("began_at")
+        if began is None or self.run.clock.now() >= parse(began) + timedelta(hours=self.run.live.owner.get("ask_first_hours", 0)):
+            return False
+        row = self.ledger.question(f"ask:owner:{questions.FIRST}")
+        return row is None or not row["done"]
+
+    async def _for_a_lead(self) -> Any:
+        """The next lead that we have not asked yet. Never one with somebody who opted out or may have."""
+        if self.run.crew is None or self.ledger.asked() >= questions.MOST_QUESTIONS:
+            return None
+        for team in self.ledger.get("leads", {}):
+            if team in self._never_ask or self.ledger.question_about(f"ask:lead:{team}:"):
+                continue
+            if await self.may_have_opted_out(team):
+                self._never_ask.add(team)
+                continue
+            if person := next(iter(self.run.crew.files.people_of(team)), None):
+                key = f"ask:lead:{team}:{person}"
+                self.ledger.put_out(key, "question", person, questions.TO_A_LEAD)
+                return self.ledger.question(key)
+        return None
+
+    async def may_have_opted_out(self, team: str) -> bool:
+        """What we know ourselves, and what the CRM says about this lead now."""
+        if self.run.store.one("SELECT 1 FROM contacts WHERE (team = ? OR id = ?) AND left_alone_since IS NOT NULL", team, team):
+            return True
+        lead = (await self.world.call("crm_get_lead", lead_id=team)).get("lead") or {}
+        return questions.may_have_opted_out(str(lead.get("reason") or ""), lead.get("stage"))
+
+    def _lead_said(self, person: str, reply: str, letter: dict) -> None:
+        """A fact for their file. Only an opt-out in it counts like one in a mail."""
+        if self._wants_silence({"person": person, "text": reply}):
+            self.hear(letter)
+        elif reply.strip():
+            self.run.memory.remember("prospect", person, questions.NEEDS, f"\"{short(' '.join(reply.split()), 600)}\"", source=letter["event_id"])
 
     def _name(self, person: str) -> str:
         return next((one["name"] for one in self.ledger.get("people", []) if one["id"] == person), person)

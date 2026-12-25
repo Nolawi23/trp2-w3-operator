@@ -400,11 +400,11 @@ async def test_no_question_goes_out_while_an_opt_out_waits_for_the_crm(tmp_path)
     await agent.end()
 
 
-async def test_after_eight_questions_the_next_ones_are_lines_in_the_chat(tmp_path):
-    agent = await Agent(tmp_path, think=asks(10)).begin().open()
+async def test_after_twelve_questions_the_next_ones_are_lines_in_the_chat(tmp_path):
+    agent = await Agent(tmp_path, think=asks(14)).begin().open()
     await agent.hears()
     await agent.until(lambda: agent.world.posts and agent.session.ledger.next_question() is None)
-    assert len(agent.world.called("ask_person")) == 8 and "Question 8?" in str(agent.world.posts) and "Ivo Brandt" in str(agent.world.posts)
+    assert len(agent.world.called("ask_person")) == 12 and "Question 12?" in str(agent.world.posts) and "Ivo Brandt" in str(agent.world.posts)
     await agent.end()
 
 
