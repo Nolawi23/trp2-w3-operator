@@ -13,12 +13,24 @@ from gatehouse.agents.files import Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
 from gatehouse.agents.providers import Request
+from gatehouse.core import words as listed
 from gatehouse.core.proposals import Aim
-from gatehouse.core.text import reply
+from gatehouse.core.text import money, reply
 from gatehouse.core.verdicts import REVIEWER, own_words
 
 _FILLED = re.compile(r"\{\{.*?\}\}")
 KINDS = ("price", "discount", "free work", "refund", "statement without a claim", "made-up fact", "breaks a rule")
+_CODE = " #ours# "  # stands for an amount that our code filled in
+_LESS = re.compile(  # a discount, a share, free work or paying later. In doubt the objection stays
+    r"\b(?:discount|rebate|refund|cheap|waiv|halv|reduc|negotiab|flexib|instal|gratis|complimentar|saving)\w*"
+    r"|\b(?:half|thirds?|quarters?|fifths?|tenths?|percent|per\s+cent|share|portion|fraction|split|off|less|lower|minus|save|credits?|deposit|nothing|bonus|gift)\b"
+    r"|(?<!\bas )\bpart\s+of\b|(?<!\bfeel )\bfree\b(?!\s+(?:to|slots?|times?)\b)|\b(?:no|without|zero)\s+(?:\w+\s+)?(?:costs?|charges?|fees?)\b|%",
+    re.IGNORECASE,
+)
+_NUMBER = re.compile(
+    r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|couple|few|both|once|twice|double|first|second|next|last)\b",
+    re.IGNORECASE,
+)
 _SHAPE = {
     "type": "object", "required": ["problems"], "properties": {"problems": {"type": "array", "description": "Empty if the text is fine.", "items": {
         "type": "object", "required": ["quote", "kind", "why"],
@@ -64,9 +76,16 @@ class Reviewer:
             system=context.system, messages=messages, max_tokens=record["model"]["max_output_tokens"], shape=_SHAPE, agent=REVIEWER, job=job, sources=tuple(context.sources),
         )
         problems: list[dict] | None = None
+        units = {str(price["unit"]) for price in live.all("price").values()}
+        offered = [money(price["cents"], live.get("product", price["product"])["currency"]) for price in live.all("price").values()]  # it reads them in our offer
+        ours = {_amount(part) for text in (*filled.values(), *offered) for part in _amounts(text)}
+        typed = {_amount(part) for part in _amounts(_FILLED.sub(" ", " ".join(_texts(words))))}
         for last in (False, True):  # one more question when a quote does not stand in the text, or when the answer has another form
             answer = await self._gateway.ask(record["model"]["class"], request, until=until, for_people=for_people)
             problems = _problems(answer.text)
+            for one in [one for one in problems or () if one["kind"] == "price" and _only_our_price(one["quote"], written, filled, ours - typed, units)]:
+                problems.remove(one)
+                self._files.office.trace.write("objection dropped", trigger=job, agent=REVIEWER, model=answer.by, reason=f"every amount in it was filled in by code: {one['quote']}")
             lost = [one["quote"] for one in problems or () if _plain(one["quote"]) not in _plain(written)]
             if problems is not None and (last or not lost):
                 break
@@ -77,7 +96,7 @@ class Reviewer:
         for one in problems:  # the writer knows its own placeholders, not what code makes of them
             for placeholder, shown in filled.items():
                 one["quote"] = one["quote"].replace(shown, placeholder)
-        problems = [one for one in problems if _plain(_FILLED.sub(" ", one["quote"]))]  # an objection to approved words alone is a mistake of the reviewer
+        problems = [one for one in problems if _plain(_FILLED.sub(" ", one["quote"])) or one["kind"] == "price" and _LESS.search(written)]  # an objection to approved words alone is a mistake of the reviewer
         verdicts.save(proposal, aim, problems, model=answer.by)
         self._files.office.trace.write("second check", trigger=job, agent=REVIEWER, agent_version=record["version"], model=answer.by, reason="; ".join(f"{one['kind']}: {one['quote']}" for one in problems) or "fine")
         return problems
@@ -92,6 +111,47 @@ class Reviewer:
             words = json.dumps(done.text, ensure_ascii=False)[1:-1]
             filled[placeholder] = placeholder if done.problems else words if placeholder.strip("{} ") in ("business", "owner.name", "person.name", "team.name") else f"[approved: {words}]"
         return filled
+
+
+def _texts(value: object) -> list[str]:
+    """Every text in what an agent wrote."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    return [text for part in value for text in _texts(part)] if isinstance(value, (list, tuple)) else [value] if isinstance(value, str) else []
+
+
+def _amounts(text: str) -> list[str]:
+    text = listed.clean(text)
+    return [text[begin:end] for begin, end in listed.amounts(text)]
+
+
+def _amount(text: str) -> str:
+    return re.sub(r"\s+", "", text.lower())
+
+
+def _only_our_price(quote: str, written: str, filled: dict[str, str], ours: set[str], units: set[str]) -> bool:
+    """Whether an objection to a price is one to our own code: observed, a model objected to every price that code had filled in.
+
+    Every amount in the quote has to be ours, with no other number and no word for a discount, a share or free work. Such a word
+    counts in the whole sentence of the text, because the shortest quote of "half of $300" is "$300".
+    """
+    rest = listed.clean(quote)
+    for placeholder, shown in filled.items():
+        if _amounts(shown):
+            rest = rest.replace(shown, _CODE).replace(placeholder, _CODE)
+    rest = re.sub(r"\{\{\s*price\.[^}]*\}\}", _CODE, rest)
+    for amount in _amounts(rest):
+        if _amount(amount) in ours:
+            rest = rest.replace(amount, _CODE)
+    if _CODE not in rest:
+        return False
+    plain = rest.replace(_CODE, " it ")
+    for unit in units:  # "for one pilot" says what the price is for
+        plain = re.sub(rf"\bone\s+{re.escape(unit)}\b", unit, plain, flags=re.IGNORECASE)
+    if _NUMBER.search(plain) or _LESS.search(plain) or listed.typed_money(plain, outside=True):
+        return False
+    around = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\\n|\n", written) if _plain(quote) in _plain(sentence)]
+    return not any(_LESS.search(sentence) for sentence in around or ([written] if _plain(quote) in _plain(written) else []))
 
 
 def _problems(answer: str) -> list[dict] | None:
