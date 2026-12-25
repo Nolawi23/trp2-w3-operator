@@ -90,3 +90,13 @@ async def test_a_channel_with_little_room_gets_fewer_claims(begin):
 ])
 def test_which_rules_allow_a_post(rule, may):
     assert (posts.forbidden([rule], media(), [media(), WHATSAPP]) is None) is may
+
+
+async def test_a_post_that_is_out_is_not_read_again_after_a_crash(office):  # noqa: F811
+    """The kill came after the post and before we noted it. A second look that objects would tell the owner that nothing was published."""
+    agent = await office([[use("nothing_to_do", reason="x")]], before=lambda sim: setattr(sim.world, "media", [media()]))
+    await agent.until(lambda: agent.world.published and agent.session.ledger.get("post"))
+    agent.models.says["reviewer"] = '{"problems": [{"quote": "What we can show", "kind": "fact", "why": "x"}]}'
+    asked = agent.models.count("reviewer")
+    assert await agent.session.run.crew.public_post(agent.session.ledger.get("media")["ours"][0]) == "done"
+    assert agent.models.count("reviewer") == asked and len(agent.world.published) == 1 and not any("publish no post" in text for text in items(agent))

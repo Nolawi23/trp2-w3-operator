@@ -102,6 +102,10 @@ class Ledger:
     def tried(self, *numbers: int) -> None:
         self._db.executemany("UPDATE outbox SET tries = tries + 1 WHERE n = ?", [(n,) for n in numbers])
 
+    def half_asked(self) -> list[sqlite3.Row]:
+        """Questions that left, or were about to, and nobody knows what became of them."""
+        return self._db.execute("SELECT * FROM outbox WHERE kind = 'question' AND tries > 0 AND NOT done ORDER BY n").fetchall()
+
     def not_tried(self, number: int) -> None:
         """It surely did not leave."""
         self._db.execute("UPDATE outbox SET tries = 0 WHERE n = ?", (number,))

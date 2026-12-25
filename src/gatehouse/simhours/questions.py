@@ -39,6 +39,7 @@ _OPTED_OUT = re.compile(
     r"\bopt(?:ed|s|ing)?[\s_-]*outs?\b|\bunsubscri\w*|\b(?:do|does|did)\s*(?:not|n['’]t)\s+(?:want\s+(?:to\s+be\s+)?)?(?:contact|mail|e-?mail|call|write)\w*|\bno\s+(?:further\s+|more\s+)?(?:contact|mails?|e-?mails?)\b"
     r"|\bstop\s+(?:writing|mailing|e-?mailing|contacting)\b|\b(?:do[\s_-]not[\s_-]contact|dnc|gdpr|erasure)\b|\b(?:left|leave)\s+(?:them\s+)?alone\b|\bremoved?\b", re.IGNORECASE,
 )
+_NAME = re.compile(r"\A[^:\n]{1,100} · [^:\n]{1,200}: ")  # "<name> · <role>, <company>: " (observed)
 _GONE = ("opted_out", "do_not_contact", "unsubscribed", "declined", "closed_lost")
 
 
@@ -57,6 +58,23 @@ def to_check_with(text: str, people: list[dict]) -> dict[str, set[str]]:
         for id in named:
             found.setdefault(id, set()).update(topics)
     return found
+
+
+def became_of(view: dict, person: str, question: str) -> tuple[bool, str | None]:
+    """Whether a question arrived, and its answer if there is one, from the transcript of the world.
+
+    Observed: `person.asked` and `person.replied`, numbered from 0, each with the name and the role of the person before the words. The world
+    answers one call after another, so what it does not show in this view did not arrive. A transcript without its beginning shows nothing.
+    """
+    lines = [line for line in view.get("transcript") or () if isinstance(line, dict)]
+    if not lines or lines[0].get("seq") != 0:
+        return True, None
+    theirs = [line for line in lines if line.get("persona_id") == person]
+    asked = [line["seq"] for line in theirs if line.get("type") == "person.asked" and question in str(line.get("text"))]
+    if not asked:
+        return False, None
+    said = next((str(line.get("text") or "") for line in theirs if line.get("type") == "person.replied" and line["seq"] > asked[-1]), None)
+    return True, _NAME.sub("", said) if said else None
 
 
 def before_we_commit(topics: set[str]) -> str:

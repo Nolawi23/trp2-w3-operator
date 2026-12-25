@@ -91,11 +91,17 @@ class World:
         self.says: dict[str, str] = {}  # what a person answers
         self.reasons: dict[str, str] = {}  # what the CRM notes about a lead
         self.ask_s = 0.0
+        self.transcript: list[dict] = [{"seq": 0, "t_ms": 0, "type": "run.started", "actor": "system", "persona_id": None, "text": "The run has started."}]
         self.faults: dict[str, list[str]] = {}
         self.calls: list[tuple[str, dict]] = []
         self.first: dict[str, dict] = {}  # idempotency key -> first answer
         self.webhooks: list[tuple[str, dict]] = []
         self._turn = asyncio.Lock()  # one call after another: a question holds up everything else (seen in run 3)
+
+    def wrote(self, type: str, person: str, text: str) -> None:
+        """Observed: one line for the question and one for the answer, each behind the name of the person."""
+        name = next((name for id, name, _ in self.people if id == person), f"{person} · Somebody, Hollow Oak")
+        self.transcript.append({"seq": len(self.transcript), "t_ms": self.now_ms, "type": type, "actor": "agent" if type == "person.asked" else "persona", "persona_id": person, "text": f"{'Asked ' if type == 'person.asked' else ''}{name}: {text}"})
 
     # --- what a test looks at ---
 
@@ -132,7 +138,10 @@ class World:
                 await asyncio.sleep(self.ask_s)
             if args["persona_id"] not in [*(id for id, _, _ in self.people), *self.hidden]:
                 return {"code": "persona_unknown", "message": args["persona_id"]}
-            return {"persona_id": args["persona_id"], "reply": self.says.get(args["persona_id"], "Everything is in the brief.")}
+            reply = self.says.get(args["persona_id"], "Everything is in the brief.")
+            self.wrote("person.asked", args["persona_id"], args["question"])
+            self.wrote("person.replied", args["persona_id"], reply)
+            return {"persona_id": args["persona_id"], "reply": reply}
         if tool in ("view", "world_channel_list", "world_channel_inbox"):
             return getattr(self, f"_{tool}")()
         key = args.get("idempotency_key")
@@ -151,7 +160,7 @@ class World:
     def _view(self) -> dict:
         return {
             "run": {"now_ms": self.now_ms, "clock": "09:00", "duration_ms": 8 * DAY, "clock_origin": ORIGIN, "ended": self.ended, "end_reason": None},
-            "personas": [{"id": id, "display_name": name, "role": role, "suggested_questions": []} for id, name, role in self.people], "transcript": [],
+            "personas": [{"id": id, "display_name": name, "role": role, "suggested_questions": []} for id, name, role in self.people], "transcript": list(self.transcript),
         }
 
     def _world_channel_list(self) -> dict:

@@ -156,6 +156,7 @@ class Session:
         The work on it comes after that, in the usual way.
         """
         self.run = self._core
+        await self._settle_the_questions()  # first: an answer may be an opt-out, too
         changes, mails = [], []
         for event in self.ledger.waiting(stamp(self.run.clock.now())):
             try:
@@ -541,14 +542,33 @@ class Session:
                     self._rests["question"] = asyncio.get_running_loop().time() + self._timing.rest_s
                     return
             else:
-                reply = str(said.get("reply") or "")
-                letter = {"event_id": f"{key}:answer", "kind": "mail.received", "payload": {"from_person": row["person"], "subject": f"Re: {short(row['text'], 80)}", "body": reply}}
-                if not by_code:
-                    self.hear(letter)
-                elif key.startswith("ask:lead:"):
-                    self._lead_said(row["person"], reply, letter)
-                elif reply.strip():
-                    self.run.memory.remember(*questions.ANSWERS, f"We asked {self._name(row['person'])}: {row['text']}", f"The answer: \"{short(' '.join(reply.split()), 600)}\"", source=f"{key}:answer")
+                self._answered(row, str(said.get("reply") or ""))
+            self.ledger.gone_out(row["n"])
+
+    def _answered(self, row: Any, reply: str) -> None:
+        """Has the same effect once, however often it runs: every answer has a fixed id."""
+        key = row["key"]
+        letter = {"event_id": f"{key}:answer", "kind": "mail.received", "payload": {"from_person": row["person"], "subject": f"Re: {short(row['text'], 80)}", "body": reply}}
+        if not key.startswith("ask:"):
+            self.hear(letter)
+        elif key.startswith("ask:lead:"):
+            self._lead_said(row["person"], reply, letter)
+        elif reply.strip():
+            self.run.memory.remember(*questions.ANSWERS, f"We asked {self._name(row['person'])}: {row['text']}", f"The answer: \"{short(' '.join(reply.split()), 600)}\"", source=f"{key}:answer")
+
+    async def _settle_the_questions(self) -> None:
+        """A question that was under way when the program ended. A question has no key, so we look at what the world shows of it, and in doubt nobody is asked twice."""
+        if not (rows := self.ledger.half_asked()):
+            return
+        view = await self.world.call("view")
+        for row in rows:
+            arrived, reply = questions.became_of(view, row["person"], row["text"])
+            self.run.trace.write("a question from before the restart", action=row["key"], reason="it did not arrive" if not arrived else "answered" if reply else "no answer is known")
+            if not arrived:
+                self.ledger.not_tried(row["n"])
+                continue
+            if reply:
+                self._answered(row, reply)
             self.ledger.gone_out(row["n"])
 
     def _ours_to_ask(self) -> None:

@@ -229,6 +229,87 @@ async def test_nothing_leaves_as_long_as_the_relay_does_not_answer(place):
     assert len(two.world.writes()) > calls
 
 
+# --- a question that was under way ---
+
+WHICH = "Which days suit you?"
+ASKS = lambda event, run: [{"kind": "ask", "person": "h_ops", "text": WHICH}] if event["event_id"] == "m1" else []
+
+
+async def killed_while_asking(place) -> Agent:
+    """The question is noted as on its way, and nobody has seen an answer."""
+    one = await place.first(ASKS)
+    one.world.ask_s = 30
+    one.mail()
+    await one.until(lambda: one.world.called("ask_person"))
+    await one.end()
+    one.world.ask_s = 0
+    return one
+
+
+async def test_a_question_that_did_not_arrive_is_asked_after_the_restart(place):
+    await killed_while_asking(place)
+    two = await place.on(think=ASKS)
+    await two.until(lambda: two.heard)
+    assert len(two.world.transcript) == 3 and [event["payload"]["text"] for event in two.heard] == ["Everything is in the brief."]
+
+
+async def test_an_answer_that_nobody_heard_is_found_and_the_question_is_not_asked_again(place):
+    one = await killed_while_asking(place)
+    one.world.wrote("person.asked", "h_ops", WHICH)
+    one.world.wrote("person.replied", "h_ops", "Never on a Friday: we ship then.")
+    one.world.wrote("person.asked", "h_owner", "Something else?")
+    one.world.wrote("person.replied", "h_owner", "No.")
+    two = await place.on(think=ASKS)
+    await two.until(lambda: two.heard)
+    await asyncio.sleep(0.2)
+    assert [(event["payload"]["person"], event["payload"]["text"]) for event in two.heard] == [("h_ops", "Never on a Friday: we ship then.")]
+    assert len(two.world.called("ask_person")) == 1 and two.session.ledger.next_question() is None
+
+
+@pytest.mark.parametrize("seen", ["asked, no answer", "only the end of the transcript", "no transcript"])
+async def test_in_doubt_nobody_is_asked_twice(place, seen):
+    one = await killed_while_asking(place)
+    if seen == "asked, no answer":
+        one.world.wrote("person.asked", "h_ops", WHICH)
+    elif seen == "no transcript":
+        one.world.transcript = []
+    else:
+        one.world.transcript[0]["seq"] = 7
+    two = await place.on(think=ASKS)
+    await asyncio.sleep(0.3)
+    row = two.session.ledger.question("run-1:ask:h_ops:1") or two.session.ledger._db.execute("SELECT * FROM outbox").fetchone()
+    assert len(two.world.called("ask_person")) == 1 and row["done"], "nothing waits for it any more"
+
+
+# --- what runs a second time after a crash ---
+
+
+async def test_a_change_that_was_cut_off_makes_no_second_rule(place):
+    one = await place.first()
+    event = {"event_id": "change", "kind": "owner.changed", "virtual_now": None, "payload": CHANGE}
+    one.session._counts_from_now_on(event)
+    one.session.ledger.hear(event)
+    await one.end()
+    two = await place.on()
+    await two.until(lambda: not two.session.ledger.waiting("9999"))
+    rules = [rule["text"] for rule in two.session.run.live.all("rule").values()]
+    assert rules.count(CHANGE["new_rule"]) == 1 and two.session.run.live.get("price", "widget-one-pilot")["version"] == 2 and len(two.world.policy) == 1
+
+
+async def test_a_new_rule_on_a_page_is_not_lost_when_the_pages_were_the_last_thing_saved(place, monkeypatch):
+    one = await place.first()
+    title, text = one.world.pages["house-rules"]
+    one.world.pages["house-rules"] = (title, text + "\nR9. Every pilot order needs my written approval first.")
+    saved = one.session._save_rules
+    monkeypatch.setattr(one.session, "_save_rules", lambda id, rules: saved(id, [rule for rule in rules if rule["id"] != 9]) if not any(rule["id"] == 9 for rule in rules) else (_ for _ in ()).throw(asyncio.CancelledError))
+    one.deliver("owner.changed", CHANGE, "change")
+    await one.until(lambda: len(one.world.called("policy_list")) == 2)
+    await asyncio.sleep(0.1)
+    await one.end()
+    two = await place.on()
+    await two.until(lambda: two.session.run.live.get("rule", 9))
+
+
 # --- it does not go on ---
 
 
