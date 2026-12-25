@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 from crew import FAST_JOBS, Models, use
@@ -36,12 +37,20 @@ def conversation(request):
     said = {
         "e1": [use("reply", text=f"A pilot is {PRICE}. Automated tests run before every merge. {{{{evidence}}}}", claims=["ev-gate"])],
         "e2": [use("opt_out", who="me", quote="Please stop writing to me")],
-        "e3": [use("reply", text="We sell {{offer}}. Would a short call help?", claims=[])],
-        "e4": [use("reply", text="{{no_evidence}} Then we are not the right choice for this part.", claims=[]), use("hand_to_owner", reason="They need FedRAMP High and an HSM")],
+        "e3": [use("reply", text=f"We sell {{{{offer}}}}. A pilot costs {PRICE} for one pilot.", claims=[])],
+        "e4": [use("reply", text="{{no_evidence}} Then we are not the right choice for this part.", claims=[])],
         "e5": [use("reply", text=f"The pilot is {PRICE}.", claims=[])],
         "e6": [use("pilot", text="Three changes to the billing service, start in week-2.", claims=[]), use("reply", text="Thank you. We have your three changes for week-2.", claims=[])],
     }
+    if request.job.endswith(":e6") and not any(message["role"] == "tool" for message in request.messages):
+        return [use("reply", text="{{needs_owner}} Then we start.", claims=[]), said["e6"][0]]
     return said.get(request.job.split(":")[-1], [use("nothing_to_do", reason="nothing to say")])
+
+
+def reviewer(request):
+    """As the model did that stood in for the first one: it objects to every price that code filled in."""
+    prices = re.findall(r"\[approved: (\$[\d,]+)\]", request.messages[-1]["text"].split("## The text to check")[-1])
+    return json.dumps({"problems": [{"quote": price, "kind": "price", "why": "Use the placeholder"} for price in prices]})
 
 
 def pilot(request):
@@ -49,7 +58,7 @@ def pilot(request):
 
 
 async def test_a_whole_practice_run_with_the_real_agents(tmp_path):
-    models, spend = Models(lead=lead, outreach=outreach, conversation=conversation, pilot=pilot), Spend(tmp_path / "spend.db", 1.0, lambda: 1_766_646_000.0)
+    models, spend = Models(lead=lead, outreach=outreach, conversation=conversation, pilot=pilot, reviewer=reviewer), Spend(tmp_path / "spend.db", 1.0, lambda: 1_766_646_000.0)
     agents = program.with_models({name: models for name in ("gemini", "groq", "openrouter")}, spend, timing=FAST_JOBS, pause=False)
     played = await play(tmp_path, agents)
     world, table = played.world, played.table()
@@ -73,7 +82,7 @@ async def test_a_first_mail_that_no_model_managed_gets_one_more_attempt(tmp_path
             return [use("mail", slots={})]
         return outreach(request)
 
-    models, spend = Models(lead=lead, outreach=clumsy, conversation=conversation, pilot=pilot), Spend(tmp_path / "spend.db", 1.0, lambda: 1_766_646_000.0)
+    models, spend = Models(lead=lead, outreach=clumsy, conversation=conversation, pilot=pilot, reviewer=reviewer), Spend(tmp_path / "spend.db", 1.0, lambda: 1_766_646_000.0)
     played = await play(tmp_path, program.with_models({name: models for name in ("gemini", "groq", "openrouter")}, spend, timing=FAST_JOBS, pause=False))
     assert len(failed) == 2 and played.first_mails == {"k1": 1, "k2": 1, "k3": 1}, played.table()
 

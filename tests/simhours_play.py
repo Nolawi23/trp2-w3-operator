@@ -46,6 +46,10 @@ class Played:
     def world(self):
         return self.agent.world
 
+    def answers(self, event: str) -> list[str]:
+        """What went out as the answer to this mail."""
+        return [row["text"] for row in self.agent.replies if json.loads(row["proposal"]).get("event") == event]
+
     def problems(self) -> list[str]:
         """What must hold in every run, whatever the models say."""
         world, sent = self.world, self.world.sent
@@ -54,6 +58,10 @@ class Played:
         found += [f"after the opt-out: {one['payload']['body'][:80]}" for one in sent[self.after_opt_out :] if one["to"] == "k2_ops"]
         found += [f"blocked by the world: {one['to']}" for one in world.blocked]
         found += [] if self.before_again == self.after_again else [f"the event that came twice had a second effect: {self.before_again} -> {self.after_again}"]
+        prices = {"e1": OLD, "e5": NEW}  # both ask for the price, the second one in the second of the change
+        found += [f"question {event} got the answers {self.answers(event)}" for event in ("e1", "e3", "e5") if len(self.answers(event)) != 1 or prices.get(event, "") not in self.answers(event)[0]]
+        found += [f"the answer to the order names an approval: {text}" for text in self.answers("e6") if "approv" in text.lower()]
+        found += [] if any("Ugo Ferri" in one["text"] for one in world.posts) else ["the owner has not heard of what k3 asked for"]
         orders = [order["lead_id"] for order in world.orders.values()]
         found += [] if orders == ["k1"] else [f"the orders are {orders}, and not one for k1"]
         texts = [(one["to"], json.dumps(one["payload"], sort_keys=True)) for one in sent]
@@ -173,6 +181,7 @@ async def play(root: Path, agents, *, timing=QUICK, world=WORLD, core=CORE, pati
     finally:
         if agent.session and agent.session._core:
             agent.stages = [dict(row) for row in agent.session._core.store.every("SELECT person, stage FROM stages ORDER BY person")]
+            agent.replies = [dict(row) for row in agent.session._core.store.every("SELECT text, proposal FROM actions WHERE kind = 'reply' AND state = 'done' ORDER BY id")]
             agent.model_calls = [dict(row) for row in agent.session._core.store.every("SELECT model_calls.*, jobs.team FROM model_calls LEFT JOIN jobs ON jobs.id = model_calls.job ORDER BY model_calls.n")]
             note(f"{played.table()}\n\ncalls of models\n{played.calls()}")
         await agent.end()
