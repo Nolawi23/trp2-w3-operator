@@ -604,7 +604,8 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
             if rec.get("model"):
                 day_key = str(rec.get("virtual_time") or "")[:10] or "unknown"
                 ag = str(rec.get("agent") or "unknown")
-                toks = int(rec.get("tokens") or 0)
+                raw_toks = rec.get("tokens") or 0
+                toks = int(raw_toks.get("in", 0)) + int(raw_toks.get("out", 0)) if isinstance(raw_toks, dict) else int(raw_toks)
                 cost = float(rec.get("cost_cents") or 0.0)
                 total_calls += 1
                 total_tokens += toks
@@ -639,6 +640,7 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
             "open": promises_open,
         },
         "misunderstood_questions": int(runner_meta.get("engine", {}).get("misunderstood_count", 0)),
+        "reader_fallbacks": int(runner_meta.get("engine", {}).get("reader_fallback_count", 0)),
         "model_usage": {
             "total_calls": total_calls,
             "total_tokens": total_tokens,

@@ -64,6 +64,7 @@ class RunSummary:
     weeks_written: list[int]
     misunderstood_questions: int
     stopped_early: bool
+    reader_fallbacks: int = 0
 
 
 def _parse_iso(ts: str) -> datetime:
@@ -188,6 +189,7 @@ async def run_simulation(
     resume: bool = False,
     run_id: str | None = None,
     agent_instance: Any = None,
+    reader: Any = None,
 ) -> RunSummary:
     """Run or resume a simulated multi-week market in virtual time."""
     if tick_hours <= 0:
@@ -227,7 +229,7 @@ async def run_simulation(
         troubles_applied: list[str] = saved["troubles_applied"]
         pending_dup_reorder = int(saved["pending_dup_reorder"])
         current_time = _parse_iso(saved["current_time"])
-        prospect_eng = market_engine.ProspectEngine.from_dict(active_teams, saved["engine"])
+        prospect_eng = market_engine.ProspectEngine.from_dict(active_teams, saved["engine"], reader=reader)
         owner_script = market_owner.OwnerScript.from_dict(owner_cfg, active_teams, saved["owner"])
         saved_agent_state = saved.get("agent", {})
     else:
@@ -246,7 +248,7 @@ async def run_simulation(
         restarts_done = 0
         troubles_applied = []
         pending_dup_reorder = 0
-        prospect_eng = market_engine.ProspectEngine(active_teams, seed=seed, start_time=start_time)
+        prospect_eng = market_engine.ProspectEngine(active_teams, seed=seed, start_time=start_time, reader=reader)
         owner_script = market_owner.OwnerScript(owner_cfg, active_teams, start_time=start_time, seed=seed)
         saved_agent_state = {}
 
@@ -653,4 +655,5 @@ async def run_simulation(
         weeks_written=sorted(weeks_written),
         misunderstood_questions=prospect_eng.misunderstood_count,
         stopped_early=stopped_early,
+        reader_fallbacks=prospect_eng.reader_fallback_count,
     )

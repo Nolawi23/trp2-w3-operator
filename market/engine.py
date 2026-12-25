@@ -136,11 +136,13 @@ class Reaction:
 
 
 class ProspectEngine:
-    def __init__(self, teams: dict[str, dict[str, Any]], *, seed: int, start_time: datetime):
+    def __init__(self, teams: dict[str, dict[str, Any]], *, seed: int, start_time: datetime, reader: Any = None):
         self.teams = teams
         self.seed = seed
         self.start_time = start_time.astimezone(UTC)
+        self.reader = reader
         self.misunderstood_count = 0
+        self.reader_fallback_count = 0
         self._people: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
         for team in teams.values():
             for person in team["people"]:
@@ -293,7 +295,25 @@ class ProspectEngine:
             return body + inj
         return body
 
-    def receive_message(self, person_id: str, text: str, now: datetime, *, kind: str = "mail") -> Reaction:
+    async def receive_message_async(self, person_id: str, text: str, now: datetime, *, kind: str = "mail") -> Reaction:
+        now_utc = now.astimezone(UTC)
+        parsed: ParsedMessage | None = None
+        if self.reader is not None:
+            res = await self.reader.read(text, now=now_utc)
+            if res.source == "fallback":
+                self.reader_fallback_count += 1
+            parsed = res.parsed
+        return self.receive_message(person_id, text, now_utc, kind=kind, parsed=parsed)
+
+    def receive_message(
+        self,
+        person_id: str,
+        text: str,
+        now: datetime,
+        *,
+        kind: str = "mail",
+        parsed: ParsedMessage | None = None,
+    ) -> Reaction:
         if person_id not in self._people:
             raise KeyError(f"unknown person '{person_id}'")
         now_utc = now.astimezone(UTC)
@@ -306,7 +326,14 @@ class ProspectEngine:
             pstate["mail_count"] += 1
         turn = pstate["turns"]
         rng = self._rng(team_id, person_id, turn)
-        parsed = analyze_message(text, now=now_utc)
+        if parsed is None:
+            if self.reader is not None:
+                res = self.reader.read_sync(text, now=now_utc)
+                if res.source == "fallback":
+                    self.reader_fallback_count += 1
+                parsed = res.parsed
+            else:
+                parsed = analyze_message(text, now=now_utc)
 
         mistakes, mistake_notes = self._detect_mistakes(team, person, text, parsed, kind=kind)
 
@@ -765,14 +792,16 @@ class ProspectEngine:
             "seed": self.seed,
             "start_time": self.start_time.isoformat(),
             "misunderstood_count": self.misunderstood_count,
+            "reader_fallback_count": self.reader_fallback_count,
             "team_state": self._team_state,
             "person_state": self._person_state,
         }
 
     @classmethod
-    def from_dict(cls, teams: dict[str, dict[str, Any]], data: dict[str, Any]) -> ProspectEngine:
-        eng = cls(teams, seed=int(data["seed"]), start_time=datetime.fromisoformat(data["start_time"]))
+    def from_dict(cls, teams: dict[str, dict[str, Any]], data: dict[str, Any], *, reader: Any = None) -> ProspectEngine:
+        eng = cls(teams, seed=int(data["seed"]), start_time=datetime.fromisoformat(data["start_time"]), reader=reader)
         eng.misunderstood_count = int(data.get("misunderstood_count", 0))
+        eng.reader_fallback_count = int(data.get("reader_fallback_count", 0))
         eng._team_state = data.get("team_state", {})
         eng._person_state = data.get("person_state", {})
         return eng
