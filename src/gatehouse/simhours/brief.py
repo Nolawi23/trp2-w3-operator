@@ -30,6 +30,12 @@ _COUNT = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven
 _N = rf"(\d+|{'|'.join(_COUNT)})"
 
 
+_ABOUT_ORDERS = (
+    "A discount is never yours to promise. Use `discount_request`, and tell them with {{needs_owner}} that the owner decides. "
+    "When they order, use `pilot` and answer in the same turn: its description says whether the owner has to approve it. If not, confirm the order and name no approval."
+)
+
+
 @dataclass
 class Entries:
     files: registry.Registry
@@ -42,6 +48,7 @@ def read(root: Path, session: dict, pages: list[dict], view: dict, *, teams: int
     ours, found = registry.load(root), registry.Registry(Path(root) / "schemas")
     for kind in ("model", "skill", "agent"):
         found.entries[kind] = dict(ours.entries[kind])
+    _orders_need_no_yes(found.entries["agent"])
     out = Entries(found, {})
     house = Path(root) / "run-templates"
     templates = yaml.safe_load((house / "templates.yml").read_text(encoding="utf-8"))
@@ -63,6 +70,14 @@ def read(root: Path, session: dict, pages: list[dict], view: dict, *, teams: int
         if _about(rule) not in typed:
             _keep(out, "rule", _with_phrases({**rule, "approved": APPROVED_HOUSE}, ours))
     return out
+
+
+def _orders_need_no_yes(agents: dict[str, dict]) -> None:
+    """In our own market every pilot waits for the owner, and the agent says so. Here the tool says whether one does (observed: the owner refused to approve an order at the price in force)."""
+    for id, agent in agents.items():
+        said = [_ABOUT_ORDERS if "`pilot`" in line and "{{needs_owner}}" in line else line for line in agent.get("instructions", ())]
+        if _ABOUT_ORDERS in said:
+            agents[id] = {**agent, "instructions": said}
 
 
 def _keep(out: Entries, kind: str, entry: dict) -> bool:
