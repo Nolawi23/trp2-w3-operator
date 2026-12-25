@@ -7,6 +7,38 @@ import re
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 _NO = re.compile(r"\b(?:not|never|cannot|nor)\b|n['’]t\b", re.IGNORECASE)
 _ONLY_IF = re.compile(r"\b(?:if|unless|until|provided|as\s+long\s+as|once|when|as\s+soon\s+as|before|after)\b", re.IGNORECASE)
+_WORD, _COMMAS = re.compile(r"\w+"), re.compile(r"[,;:]+(?=\s|$)|\s[-–—]+\s")
+_ORDERS = re.compile(r"\b(?:order\w*|pilots?|go(?:ing)?\s+ahead|start\w*|begin|proceed|yes|take)\b", re.IGNORECASE)
+_BUT = re.compile(r"\W*(?:but|only|provided|unless|however)\b", re.IGNORECASE)
+_NO_REAL_NO = re.compile(r"\bcan(?:['’]t|not)\s+wait\b|\bdo(?:n['’]t|\s+not)\s+hesitate\b|\bwhy\s+not\b|\bnot\s+only\b", re.IGNORECASE)
+_POLITE = re.compile(  # a request to us in the form of a question
+    r"\b(?:can|could|would|will)\s+you\s+(?:(?:please|kindly|now|just|also|then)\s+)*(?:order|place|submit|start(?!\s+by)|begin(?!\s+by)|go\s+ahead|proceed|set\s+up\s+(?:a|the|one|our)\s+(?:\w+\s+)?pilot)\b",
+    re.IGNORECASE,
+)
+_ASKS = re.compile(r"\W*(?:(?:and|but|so|or|then)\s+)?(?:can|could|would|will|shall|should|may|is|are|do|does|did|has|have|what|when|which|who|where|why|how|ok(?:ay)?|right)\b", re.IGNORECASE)
+_MAYBE = re.compile(
+    r"\b(?:might|could|perhaps|maybe|possibly|potentially|consider\w*|explor\w+|evaluat\w+|wonder\w*|(?:think|talk)\w*\s+(?:about|of|over)|discuss\w*|plan(?:s|ning)?\s+to|hop(?:e|es|ing)\s+to"
+    r"|(?:we|i)\s+should|would(?!\s+(?:like|love|say|you|be\s+(?:happy|glad|delighted)))|hold\s+(?:off|on)|wait|postpone\w*|pause|cancel\w*"
+    r"|(?:interested|curious)(?!.*\b(?:and|but|so)\s+(?:\w+\s+){0,2}(?:want|order|take|go|start|like|please|ready)))\b|\b(?-i:may)\b",
+    re.IGNORECASE,
+)
+_ALWAYS = re.compile(r"\b(?:unless|provided|providing|as\s+long\s+as|assuming|suppos(?:e|ing)|only\s+(?:if|when|once|after)|not\s+(?:before|until))\b", re.IGNORECASE)
+_MAY_BE_ONE = re.compile(r"\bif\b|(?<!\bat\s)\bonce\b|\bwhen\b|\bas\s+soon\s+as\b|\bbefore\b|\bafter\b", re.IGNORECASE)
+_NO_CONDITION = re.compile(
+    r"\s+(?:possible|convenient|you\s+(?:(?:can|like|want)(?=\s*(?:please\b|[.!?]|$))|need|have\s+(?:time|a\s+moment|(?:any\s+)?(?:questions?|problems?)))|(?:it|this|the\s+pilot)\s+(?:starts|begins|ends|is\s+(?:live|done|over)))\b", re.IGNORECASE
+)
+_ASKS_WHEN = re.compile(r"when\s+(?:can|could|will|would|do|does|is|are|shall|should)\b", re.IGNORECASE)
+_WE_FIRST = re.compile(r"\s+(?:we|i|you|ordering|any|an?)\b", re.IGNORECASE)  # the order itself comes behind "before"
+_A_TIME = re.compile(
+    r"\s+(?:(?:the|this|next|our|new)\s+)*(?:holidays?|vacations?|weekend|week|month|quarter|year|summer|winter|spring|autumn|christmas|easter|january|february|march|april|may|june|july|august|september|october|november|december)\b",
+    re.IGNORECASE,
+)
+_DEPENDS = re.compile(  # something that still has to happen. "After legal signed" has happened
+    r"\b(?:has|have|is|are|been)\s+(?:\w+\s+)?(?:signed|approved|agreed|confirmed|decided|cleared|given|accepted|reviewed|sent|shown|paid|delivered|fixed|finished|completed|done|ready)\b"
+    r"|\b(?:signs?|approves?|agrees?|confirms?|decides?|clears?|gives?|accepts?|sends?|shows?|pays?|delivers?|fix(?:es)?|finish(?:es)?|says?|gets?|receives?|approval|sign-?off)\b"
+    r"|\b(?:legal|security|board|internal|a|the)\s+review\b",
+    re.IGNORECASE,
+)
 _TELL_US_IF = re.compile(r"\b(?:tell|know|ask|say|contact|call|write|shout)\b[^,;:]*$", re.IGNORECASE)
 
 _THING = r"(?:orders?|pilots?)"
@@ -23,22 +55,60 @@ _TO_COME = re.compile(r"\b(?:not|never|cannot|can|could|would|may|might|to)\b|n[
 
 
 def no_yes(theirs: str, quote: str) -> str | None:
-    """Why these words of theirs are no clear yes to an order, or None. The words have to stand in the mail already."""
-    found = [(sentence, sentence.lower().find(quote.lower())) for sentence in _SENTENCES.split(theirs)]
-    found = [(sentence, at) for sentence, at in found if at >= 0] or [(quote, 0)]  # a quote may go over two sentences
-    why = None
-    for sentence, at in found:
-        until, rest = sentence[: at + len(quote)], re.split(r"[,;:]", sentence[at + len(quote) :])[0]
-        condition = _ONLY_IF.search(rest)
-        if sentence.rstrip().endswith("?"):
-            why = "is a question"
-        elif _NO.search(re.split(r"[,;:]", sentence[:at])[-1] + sentence[at : at + len(quote)]):
-            why = "has a no in it"
-        elif _ONLY_IF.search(until) or condition and not _TELL_US_IF.search(f"{quote}{rest[: condition.start()]}"):
-            why = "names a condition"
-        else:
-            return None
-    return why
+    """Why these words of theirs are no clear yes to an order, or None. The words have to stand in the mail already.
+
+    The model says that it is a yes. Code stops what is plainly none: a question, a no, a maybe, or an order that hangs on something.
+    """
+    said, wanted = [(one[0].lower(), one.start()) for one in _WORD.finditer(theirs)], [one.lower() for one in _WORD.findall(quote)]
+    if not wanted:
+        return "says nothing"
+    places = [(said[n][1], said[n + len(wanted) - 1][1]) for n in range(len(said) - len(wanted) + 1) if [word for word, _ in said[n : n + len(wanted)]] == wanted]
+    reasons = [_no_yes_at(theirs, *place) for place in places] or [_no_yes_at(quote, 0, len(quote))]
+    return None if None in reasons else reasons[0]
+
+
+def _no_yes_at(theirs: str, first: int, last: int) -> str | None:
+    """The same for one place, from the first to the last word of the quote. In a long quote, only what speaks of the order counts."""
+    sentences = _parts(theirs, _SENTENCES)
+    touched = [n for n, (at, sentence) in enumerate(sentences) if at <= last and first < at + len(sentence)]
+    for n in [n for n in touched if _ORDERS.search(sentences[n][1])] or touched:
+        at, sentence = sentences[n]
+        parts = [(at + begin, part) for begin, part in _parts(sentence, _COMMAS)]
+        quoted = [m for m, (begin, part) in enumerate(parts) if begin <= last and first < begin + len(part)]
+        quoted = [m for m in quoted if _ORDERS.search(parts[m][1])] or quoted
+        after = sentences[n + 1][1] if n + 1 < len(sentences) else ""
+        if _hangs_on_something(sentence) or _BUT.match(after) and _hangs_on_something(after):
+            return "names a condition"
+        for m in quoted:
+            part = _NO_REAL_NO.sub(" ", parts[m][1])
+            polite = _POLITE.search(part)
+            if sentence.rstrip().endswith("?") and not polite and (_ASKS.match(part) or not any(_ASKS.match(later) for _, later in parts[m + 1 :])):
+                return "is a question"
+            if _NO.search(part):
+                return "has a no in it"
+            if _MAYBE.search(_POLITE.sub(" ", part)):
+                return "says only maybe"
+    return None
+
+
+def _parts(text: str, between: re.Pattern) -> list[tuple[int, str]]:
+    """The pieces of a text and where each of them begins."""
+    edges = [0, *(at for found in between.finditer(text) for at in found.span()), len(text)]
+    return [(begin, text[begin:end]) for begin, end in zip(edges[::2], edges[1::2], strict=True) if text[begin:end].strip()]
+
+
+def _hangs_on_something(sentence: str) -> bool:
+    """A date is no condition, nor is one that belongs to another request, like "tell me when it starts"."""
+    if _ALWAYS.search(sentence):
+        return True
+    for _, part in _parts(sentence, _COMMAS):
+        for found in _MAY_BE_ONE.finditer(part):
+            word, rest, before = found[0].lower().split()[0], part[found.end() :], part[: found.start()]
+            if _TELL_US_IF.search(before) or _NO_CONDITION.match(rest) or _ASKS_WHEN.match(part[found.start() :]) and not before.strip():
+                continue
+            if word == "before" and _WE_FIRST.match(rest) or word == "after" and _DEPENDS.search(rest) or word not in ("before", "after") and not _A_TIME.match(rest):
+                return True
+    return False
 
 
 def says_it_is_made(text: str) -> bool:

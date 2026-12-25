@@ -86,7 +86,7 @@ class WorldDesk(Desk):
             return Outcome(False, f"write again: '{quote[:80]}' does not stand in their mail. Quote their exact words")
         theirs = f"{self.message.get('subject') or ''}\n{self.files.their_words(self.job.person, str(self.message.get('text') or ''))}"
         if why := orders.no_yes(theirs, quote.strip()):
-            return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. Answer them, and say that you order as soon as they say yes")
+            return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. If they say yes in other words, quote only those. Else answer them, and say that you order as soon as they say yes")
         return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
 
     async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
