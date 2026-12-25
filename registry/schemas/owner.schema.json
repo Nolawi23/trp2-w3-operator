@@ -26,6 +26,7 @@
     },
     "tone": {"$ref": "common.schema.json#/$defs/text"},
     "approval_mode": {"description": "The value a new run starts with.", "type": "boolean"},
+    "ask_first_hours": {"description": "First mails of a run wait until the owner's own people have answered our questions, but so many virtual hours at most.", "type": "integer", "minimum": 0},
     "call_minutes": {"description": "How long a call with a prospect lasts. The calendar is the owner's own time, so two calls never overlap.", "type": "integer", "minimum": 1},
     "approved": {"$ref": "common.schema.json#/$defs/approved"},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}

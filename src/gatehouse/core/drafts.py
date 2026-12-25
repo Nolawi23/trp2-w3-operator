@@ -22,7 +22,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
     person, team = {"name": office.name(aim.person)}, {"name": contacts.name("team", aim.team)}
     values = {"person": person, "team": team, "claims": proposal.get("claims", ()), "approved": approved}
     match kind:
-        case "ask" | "approval_request" if by_code:
+        case "ask" | "approval_request" | "report" if by_code:
             return Finished(proposal["text"])
         case "mail":
             done = text.mail(live, live.get("template", proposal["template"]), slots=proposal["slots"], **values)
@@ -72,6 +72,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Question to {who}"
         case "approval_request":
             return f"Request {proposal['approval']} to the owner"
+        case "report":
+            return f"Report to {who} ({proposal['about']})"
         case kind:
             return f"'{kind}'" + (f" for {who}" if who else "")
 

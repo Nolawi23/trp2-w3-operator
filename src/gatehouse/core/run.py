@@ -17,10 +17,11 @@ from weakref import WeakValueDictionary
 
 from gatehouse import registry
 from gatehouse.config import CORE, CoreTiming
+from gatehouse.core.approvals import OWN_WORDS
 from gatehouse.core.clock import Clock, parse, stamp
 from gatehouse.core.contacts import Contacts
 from gatehouse.core.locks import hold
-from gatehouse.core.memory import Memory
+from gatehouse.core.memory import EDITS, STAYS, Memory
 from gatehouse.core.office import Office
 from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.perform import Exit
@@ -131,9 +132,7 @@ class Run:
                     await self._work_on(row["id"], again=True)
         await self._exit.work_due()
         if self.crew:
-            await self.crew.heartbeat.beat()
-            await self.crew.work(until)
-            await self._exit.work_due()
+            await self.crew.go_on(until)
 
     async def stop(self, reason: str) -> int:
         """The kill switch. Gives the number of actions that are saved but not finished."""
@@ -222,7 +221,9 @@ class Run:
         if kind == "mail.received" and person and not repeated and person not in self.live.own_people:
             self._opted_out(payload, id, person)
         if kind == "approval.decided":
-            problem = self._exit.approvals.decide(payload, id, repeated=repeated)
+            problem = self._exit.decide(payload, id, repeated=repeated)
+            if not problem:
+                self._learn(payload, id)
             self.trace.write("decision", trigger=id, approval=payload.get("approval_id"), decision=payload.get("decision"), by=payload.get("by"), reason=problem)
             return problem
         if kind == "owner.changed" and not repeated:
@@ -238,6 +239,66 @@ class Run:
         if kind == "call.updated" and payload.get("state") == "cancelled" and not repeated:
             return self._call_cancelled(payload, id)
         return None
+
+    def _learn(self, payload: dict, event: str) -> None:
+        """What the owner refused with a comment or changed, for the next texts. Only messages, short and without names: other teams' mails are written with it."""
+        row = self.store.one("SELECT * FROM approvals WHERE event = ?", event)
+        comment, words = (value.strip() if isinstance(value := payload.get(name), str) else "" for name in ("comment", "text"))
+        if row is None or row["kind"] not in OWN_WORDS or not (comment or words):
+            return
+        action = self.store.one("SELECT person, team FROM actions WHERE key = ? ORDER BY id DESC LIMIT 1", row["action_key"])
+        before = json.loads(row["item"])["text"]
+        lesson = f"We wrote: \"{before[:200]}\" The owner " + (f"changed it to: \"{words[:200]}\"" if words and words != before.strip() else f"said {row['state']}") + (f" and added: \"{comment[:500]}\"" if comment else "")
+        person, team = (self._office.name(action["person"]), self.contacts.name("team", action["team"])) if action else ("", "")
+        for name, sign in ((person, "(name)"), (team, "(team)"), (person.split(" ")[0], "(name)"), (person.split(" ")[-1], "(name)")):
+            lesson = lesson.replace(name, sign) if name else lesson
+        self.memory.remember(*EDITS, f"edit {row['id']}", " ".join(lesson.split()), source=event)
+
+    def forget_person(self, person: str, because: str) -> None:
+        """Delete what we know about somebody, in one step: facts, mails, our texts to them, and what we noted about them.
+
+        The name, the address and the opt-out stay, because we must still know not to write. Keys and times stay too, so nothing goes out twice.
+        """
+        gone, name = "[deleted]", self._office.name(person)
+        ids = self.contacts.same_person(person) or [person]
+        these = f"({', '.join('?' * len(ids))})"
+        with self.store.transaction():
+            self.leave_alone(person=person, because=because)
+            mails = self.store.every(f"SELECT id, payload FROM events WHERE kind = 'mail.received' AND person IN {these}", *ids)
+            jobs = self.store.every(f"SELECT id, event, state FROM jobs WHERE person IN {these}", *ids)
+            actions = self.store.every(f"SELECT * FROM actions WHERE person IN {these} AND state != 'sending'", *ids)
+            facts = [row["id"] for row in self.store.every("SELECT id, source, subject FROM memory WHERE scope != 'business' AND forgotten_at IS NULL") if row["subject"] in ids or row["source"] in {mail["id"] for mail in mails}]
+            abouts = [*(row["id"] for row in mails), *(row["id"] for row in jobs), *(row["key"] for row in actions)]
+            for action in actions:
+                kept = {field: value for field, value in json.loads(action["proposal"]).items() if field not in ("text", "slots", "promises", "reason")}
+                state = "refused" if action["state"] in ("saved", "waiting", "approved") else action["state"]
+                self.store.run("UPDATE actions SET text = ?, owner_text = NULL, proposal = ?, state = ?, reason = NULL WHERE id = ?", gone, as_json(kept), state, action["id"])
+                self.store.run("DELETE FROM handed WHERE key = ?", action["key"])
+                self._exit.approvals.void(action["key"])
+                for asked in self.store.every("SELECT id FROM approvals WHERE action_key IN (?, 'arrived:' || ?)", action["key"], action["key"]):
+                    abouts.append(asked["id"])
+                    self.store.run("UPDATE approvals SET item = json_set(item, '$.text', ?), state = CASE state WHEN 'open' THEN 'void' ELSE state END WHERE id = ?", gone, asked["id"])
+                    self.store.run("UPDATE actions SET text = ?, proposal = json_set(proposal, '$.text', ?) WHERE kind = 'approval_request' AND json_extract(proposal, '$.approval') = ?", gone, gone, asked["id"])
+                    facts += [row["id"] for row in self.store.every("SELECT id FROM memory WHERE key = ? AND forgotten_at IS NULL", f"edit {asked['id']}")]
+            for about in abouts:
+                for note in self.store.every("SELECT id, text FROM owner_notes WHERE about = ?", about):
+                    self.store.run("UPDATE owner_notes SET text = ? WHERE id = ?", gone, note["id"])
+                    self.store.run("UPDATE actions SET text = ?, proposal = json_set(proposal, '$.text', ?) WHERE kind = 'ask' AND text = ? AND state = 'done'", gone, gone, note["text"])
+            for mail in mails:
+                self.store.run("UPDATE events SET payload = ? WHERE id = ?", as_json({field: value for field, value in json.loads(mail["payload"]).items() if field in STAYS}), mail["id"])
+            for sql in (
+                "DELETE FROM summaries WHERE person IN {}", "UPDATE commitments SET text = '[deleted]', kept_at = coalesce(kept_at, 'never') WHERE person IN {}", "UPDATE contacts SET fields = '{{}}' WHERE kind = 'person' AND id IN {}",
+                "UPDATE marks SET because = '[deleted]' WHERE kind = 'person' AND id IN {}", "UPDATE jobs SET state = 'done', task = '{{}}', result = NULL WHERE person IN {}",
+            ):
+                self.store.run(sql.format(these), *ids)
+            self.store.run("DELETE FROM verdicts WHERE problems != '[]'")  # they quote our texts. Without a verdict a text is only read once more
+            for job in jobs:
+                if job["state"] != "done" and job["event"]:
+                    self.event_done(job["event"])
+            self.memory.forget(*facts)
+            self._exit.item(f"forget {person}", f"{name} asked us to delete what we know about them. It is deleted. We keep the name and the address, only so that we never write there again. What went out before is still with the services.")
+        self.store.empty_log()
+        self.trace.write("forgotten", trigger=because)
 
     def _opted_out(self, payload: dict, event: str, person: str) -> None:
         """A clear phrase counts at once, also when no model answers. An agent still reads the mail: it may be about the whole team."""

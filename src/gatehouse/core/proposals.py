@@ -53,7 +53,7 @@ _ID = {"type": "string", "pattern": r"^[^\s\x00-\x1f]([^\x00-\x1f]*[^\s\x00-\x1f
 _TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
 _NUMBER = {"type": "integer", "minimum": 1}
 _FIELDS: dict[str, dict] = {
-    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID,
+    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID, "about": _ID,
     "text": _TEXT, "reason": _TEXT, "slot": _ID,
     "slots": {"type": "object", "additionalProperties": {"type": "string"}},
     "claims": {"type": "array", "items": _ID},
@@ -91,9 +91,10 @@ KINDS = {
     "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
     "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims",)),
     "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
-    "pipeline": Kind("act", "pipeline", ("team", "follows", "slots")),
+    "pipeline": Kind("act", "pipeline", ("team", "follows", "slots"), ("person",)),
     "ask": Kind("act", "mail", ("person", "text")),
     "approval_request": Kind("act", "approvals", ("approval", "text"), by_code_only=True),
+    "report": Kind("act", "mail", ("about", "text"), by_code_only=True),
 }
 OTHER = Kind("wait", None, (), tuple(_FIELDS))  # a kind that is not in the table waits, and no door takes it
 
@@ -172,13 +173,21 @@ def aim_at(proposal: dict, office: Office) -> Aim:
         case "pipeline":
             team = _known(contacts, "team", proposal["team"])["id"]
             event = store.one("SELECT * FROM events WHERE id = ?", proposal["follows"])
-            if event is None and store.one("SELECT 1 FROM actions WHERE key = ?", proposal["follows"]) is None:
-                raise Unfit(f"there is no event or action '{proposal['follows']}' that this record could follow")
-            return Aim(f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}", team, team=team)
+            if event is None and store.one("SELECT 1 FROM actions WHERE key = ? UNION SELECT 1 FROM jobs WHERE id = ?", proposal["follows"], proposal["follows"]) is None:
+                raise Unfit(f"there is no event, action or job '{proposal['follows']}' that this record could follow")
+            key = f"pipeline:{_part(team)}:{_part(_told_by(event)) if event else proposal['follows']}"
+            if "person" not in proposal:
+                return Aim(key, team, team=team)
+            person = _known(contacts, "person", proposal["person"])
+            if person["team"] != team:
+                raise Unfit(f"'{person['id']}' is not in the team '{team}'")
+            return Aim(f"{key}:{_part(person['id'])}:{_part(proposal['slots'].get('stage', ''))}", team, person["id"], team)
         case "ask":
             if proposal["person"] not in live.own_people:
                 raise Unfit(f"'{proposal['person']}' is not the owner or one of the owner's own people")
             return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"], proposal["person"])
+        case "report":
+            return Aim(f"report:{_part(proposal['about'])}", live.owner["owner"]["id"], live.owner["owner"]["id"])
         case "approval_request":
             approval = store.one("SELECT action_key, fingerprint, team FROM approvals WHERE id = ?", proposal["approval"])
             return Aim(f"approval:{approval['action_key']}:{approval['fingerprint'][:16]}", live.owner["owner"]["id"], team=approval["team"])

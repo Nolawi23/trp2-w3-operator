@@ -12,7 +12,8 @@ from gatehouse.core.clock import Clock, parse, stamp
 from gatehouse.core.store import Store, as_json, same_event
 
 SCOPES = ("prospect", "work", "business")
-_STAYS = ("person", "team", "mail_id", "approval_id", "change_id", "delivery_id", "call_id")  # in an event whose words have to go
+EDITS = ("business", "edits")  # scope and subject: what the owner refused with a comment or changed
+STAYS = ("person", "team", "mail_id", "approval_id", "change_id", "delivery_id", "call_id")  # in an event whose words have to go
 
 
 class Memory:
@@ -87,9 +88,10 @@ class Memory:
             """, {"id": id},
         )
         for row in rows:
-            left = as_json({name: value for name, value in json.loads(row["payload"]).items() if name in _STAYS})
+            left = as_json({name: value for name, value in json.loads(row["payload"]).items() if name in STAYS})
             if left != row["payload"]:
                 self._store.run("UPDATE events SET payload = ? WHERE id = ?", left, row["id"])
+                self._store.run("DELETE FROM summaries WHERE instr(covers, ?)", as_json(row["id"]))
                 self._store.empty_log()
 
     def forget_subject(self, subject: str) -> None:

@@ -16,6 +16,8 @@ from gatehouse.core.text import money
 from gatehouse.registry import is_approved
 
 _LIVE = "state NOT IN ('refused', 'replaced')"
+ARRIVED = "arrived"  # a request that asks whether something reached the service
+OWN_WORDS = ("mail", "reply", "owed")  # the owner may put other words in their place
 
 
 class Approvals:
@@ -59,6 +61,8 @@ class Approvals:
         role, owner = self._role(by), self._office.live.owner
         if role == "owner":
             return None
+        if row["kind"] == ARRIVED:
+            return "only the owner can say whether something arrived"
         if role is None:
             return "only the owner decides, or the stand-in while the owner is away"
         if not while_away:
@@ -126,6 +130,11 @@ class Approvals:
         is_this = action is not None and action["fingerprint"] == row["fingerprint"]
         if decision == "yes" and (row["state"] == "void" or action is not None and not is_this):
             return f"The yes to {what} was for a text that is not up to date any more. Nothing was sent because of it."
+        words = payload.get("text")
+        if decision == "yes" and isinstance(words, str) and words.strip() and words.strip() != json.loads(row["item"])["text"].strip():
+            if self._role(by) != "owner" or row["kind"] not in OWN_WORDS or not is_this:
+                return f"The yes to {what} came with other words. Only the owner can change them, and only in a message that still waits. It still waits."
+            self._store.run("UPDATE actions SET owner_text = ? WHERE id = ?", words.strip(), action["id"])
         self._store.run(
             "UPDATE approvals SET state = ?, by = ?, role = ?, while_away = ?, decided_at = ?, event = ? WHERE id = ?",
             decision, by, self._role(by), away, stamp(self._office.clock.now()), event, row["id"],

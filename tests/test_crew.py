@@ -56,16 +56,23 @@ class Slow:
         models.answer = answer
         return self
 
+    async def has_begun(self, n):
+        """Wait until so many are asked, and then a little longer, so that one too many would show."""
+        async with asyncio.timeout(10):
+            while len(self.begun) < n:
+                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+
 
 async def test_four_teams_at_once_and_never_two_jobs_for_one_team(make):
-    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, call_gives_up_s=5))
+    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, call_gives_up_s=20))
     market.run.add_team("fourth", "Fourth", {})
     market.run.add_person("ada", "fourth", "Ada Holm", "ada@fourth.example")
     market.run.add_team("fifth", "Fifth", {})
     market.run.add_person("bo", "fifth", "Bo Lind", "bo@fifth.example")
     slow = Slow().into(market.models)
     hearing = [asyncio.create_task(market.hears(person)) for person in ("hanna", "tomas", "marcus", "yuki", "ada", "bo")]
-    await asyncio.sleep(0.15)
+    await slow.has_begun(4)
     teams = {job["id"]: job["team"] for job in market.jobs()}
     working = [teams[job] for job in slow.begun]
     assert len(working) == 4 and len(set(working)) == 4 and "fifth" not in working
@@ -76,7 +83,7 @@ async def test_four_teams_at_once_and_never_two_jobs_for_one_team(make):
 
 async def test_one_place_stays_free_for_people(make):
     models = Models(conversation=ANSWER, outreach=FOLLOW_UP)
-    market = await make(timing=replace(FAST_JOBS, call_gives_up_s=5))
+    market = await make(timing=replace(FAST_JOBS, call_gives_up_s=20))
     for n in range(5):
         market.run.add_team(f"t{n}", f"Team {n}", {})
         market.run.add_person(f"p{n}", f"t{n}", f"Person {n}", f"p{n}@t{n}.example")
@@ -84,10 +91,10 @@ async def test_one_place_stays_free_for_people(make):
     market.models.says = models.says
     slow = Slow().into(market.models)
     due = asyncio.create_task(market.later(days=3, minutes=1))
-    await asyncio.sleep(0.15)
+    await slow.has_begun(3)
     assert len(slow.begun) == 3 and all("follow_up" in job for job in slow.begun)
     asked = asyncio.create_task(market.hears("hanna", "A question."))
-    await asyncio.sleep(0.15)
+    await slow.has_begun(4)
     assert len(slow.begun) == 4 and "mail.received" in slow.begun[-1]
     slow.go.set()
     await asyncio.gather(due, asked)
@@ -95,7 +102,7 @@ async def test_one_place_stays_free_for_people(make):
 
 
 async def test_a_job_gives_control_back_when_its_time_is_up_and_goes_on_later(make):
-    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, slice_s=0.1, call_gives_up_s=5))
+    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, slice_s=0.1, call_gives_up_s=20))
     slow = Slow().into(market.models)
     answer = await market.event("mail.received", {"person": "hanna", "text": "Hello?"}, "in-1")
     assert answer["status"] == "accepted" and not market.handled("in-1") and market.jobs()[0]["tries"] == 0 and market.notes("item") == []
@@ -243,10 +250,10 @@ async def test_the_budget_of_the_day_is_used_up_and_the_answer_goes_first_on_the
 
 
 async def test_after_a_stop_no_model_is_asked_and_after_the_resume_the_job_goes_on(make):
-    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, call_gives_up_s=5))
+    market = await make(Models(conversation=ANSWER), timing=replace(FAST_JOBS, call_gives_up_s=20))
     slow = Slow().into(market.models)
     hearing = asyncio.create_task(market.hears("hanna"))
-    await asyncio.sleep(0.1)
+    await slow.has_begun(1)
     await market.run.stop("test")
     slow.go.set()
     await hearing
