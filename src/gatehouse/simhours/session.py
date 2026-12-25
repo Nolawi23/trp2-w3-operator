@@ -8,7 +8,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 from collections.abc import Callable
 from contextlib import suppress
@@ -23,11 +22,10 @@ from gatehouse.config import REGISTRY_DIR, CoreTiming
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.proposals import CODE
-from gatehouse.core.store import run_file
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
-from gatehouse.simhours import brief, posts, questions
+from gatehouse.simhours import brief, kept, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
 from gatehouse.simhours.run import TIMING, WorldRun
@@ -58,10 +56,10 @@ class Session:
         door = start["world"]
         self.id, self.run, self.over = run_id, None, False
         self._state_dir, self._traces_dir, self._agents, self._timing, self._core_timing = Path(state_dir), traces_dir, agents, timing, core_timing
-        self._secret = Path(state_dir) / "secret" / f"{run_file(Path(), run_id).stem}.json"
-        _save_secret(self._secret, {"mcp_url": door["mcp_url"], "operator_token": door["operator_token"], "expires_at": door.get("expires_at")})
+        self._secret, self._door = kept.file_of(state_dir, run_id), door
         self.ledger = Ledger(state_dir, run_id)
         self.ledger.set("session", {name: value for name, value in start.items() if name != "world"})
+        kept.save(self._secret, door)  # last: where this file is, a restart finds the rest
         self.world = WorldClient(door["mcp_url"], door["operator_token"], transport=transport, timing=world_timing)
         self._token, self._core, self._stopped, self._closed = door["operator_token"], None, False, False
         self._working: dict[str, asyncio.Task] = {}
@@ -352,6 +350,8 @@ class Session:
         view = await self.world.call("view")
         if view["run"].get("ended"):
             return self._end()
+        if kept.expired(self._door):  # nobody can use it any more. Whether the run is over, only the world knows
+            self._secret.unlink(missing_ok=True)
         self.run.clock.move_to(self._now_in(view))
         self._go()
         if "due" not in self._working:
@@ -585,12 +585,3 @@ class Session:
             self._core.close()
         self.ledger.close()
         await self.world.aclose()
-
-
-def _save_secret(path: Path, secret: dict) -> None:
-    """The only file with the token: `start_session` comes once, and a restart needs it."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    path.parent.chmod(0o700)
-    path.unlink(missing_ok=True)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
-        json.dump(secret, file)
