@@ -41,7 +41,19 @@ STOPPED = [
     (f"We take 10 percent off {PILOT}.", "10 percent off [approved: $2,000]"),
     (f"You pay {PILOT} in instalments.", "$2,000 in instalments"),
     (f"A pilot is {PILOT}, less for you.", "$2,000, less for you"),
+    # when they pay, and how the price looks next to another one
+    (f"A pilot is {PILOT}, and you pay later.", "$2,000"),
+    (f"A pilot is {PILOT}. You can pay later.", "$2,000"),
+    (f"You pay {PILOT} after the pilot.", "[approved: $2,000]"),
+    (f"A pilot is {PILOT} now, the rest later.", "[approved: $2,000] now"),
+    (f"A pilot is {PILOT}. The rest is due later.", "$2,000"),
+    (f"A pilot is {PILOT}, and you only pay if it works.", "$2,000"),
+    (f"A pilot is {PILOT}. You only pay if you are happy.", "A pilot is [approved: $2,000]"),
+    (f"You pay {PILOT} only if it works.", "You pay $2,000"),
+    (f"Our offer is better than {PILOT}.", "$2,000"),
+    (f"Our offer is better than {PILOT}.", "better than [approved: $2,000]"),
 ]
+STILL_FINE = [f"You pay {PILOT} for a pilot.", f"If it fits, a pilot costs {PILOT}. We start later this month.", f"A pilot costs {PILOT}. Is another day better for you?"]
 
 
 @pytest.fixture
@@ -74,6 +86,11 @@ async def test_the_seven_real_objections_to_our_own_prices_are_dropped(check, te
 async def test_a_price_of_its_own_a_share_and_free_work_are_still_stopped(check, text, quote):
     problems, _ = await check(text, 200000, [quote])
     assert len(problems) == 1
+
+
+@pytest.mark.parametrize("text", STILL_FINE)
+async def test_a_price_without_such_words_still_goes_out(check, text):
+    assert (await check(text, 200000, ["$2,000"]))[0] == []
 
 
 async def test_only_objections_of_the_kind_price_are_dropped(check):

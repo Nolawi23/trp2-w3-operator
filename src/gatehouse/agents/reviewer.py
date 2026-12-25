@@ -27,6 +27,12 @@ _LESS = re.compile(  # a discount, a share, free work or paying later. In doubt 
     r"|(?<!\bas )\bpart\s+of\b|(?<!\bfeel )\bfree\b(?!\s+(?:to|slots?|times?)\b)|\b(?:no|without|zero)\s+(?:\w+\s+)?(?:costs?|charges?|fees?)\b|%",
     re.IGNORECASE,
 )
+_TERMS = re.compile(  # when they pay, or whether at all. These words count wherever they stand in the text
+    r"\bpay(?:s|ing|ment|able)?\b[^.!?\n]{0,60}\b(?:later|afterwards?|after|once|when|if|unless|until|only|then)\b|\b(?:only|just|not|never)\s+(?:\w+\s+)?(?:pay|charge|bill|invoice)\w*\b"
+    r"|\b(?:the\s+)?(?:rest|remainder|balance)\b[^.!?\n]{0,40}\b(?:later|afterwards?|after|once|when|if|due|then)\b",
+    re.IGNORECASE,
+)
+_BESIDE = re.compile(r"\bthan\b|\blater\b|\bafterwards?\b|\bthe\s+(?:rest|remainder|balance)\b", re.IGNORECASE)  # next to another price, or a later one: these count in the sentence of the price
 _NUMBER = re.compile(
     r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|couple|few|both|once|twice|double|first|second|next|last)\b",
     re.IGNORECASE,
@@ -98,7 +104,7 @@ class Reviewer:
         for one in problems:  # the writer knows its own placeholders, not what code makes of them
             for placeholder, shown in filled.items():
                 one["quote"] = one["quote"].replace(shown, placeholder)
-        problems = [one for one in problems if _plain(_FILLED.sub(" ", one["quote"])) or one["kind"] == "price" and _LESS.search(written)]  # an objection to approved words alone is a mistake of the reviewer
+        problems = [one for one in problems if _plain(_FILLED.sub(" ", one["quote"])) or one["kind"] == "price" and (_LESS.search(written) or _TERMS.search(written))]  # an objection to approved words alone is a mistake of the reviewer
         verdicts.save(proposal, aim, problems, model=answer.by)
         self._files.office.trace.write("second check", trigger=job, agent=REVIEWER, agent_version=record["version"], model=answer.by, reason="; ".join(f"{one['kind']}: {one['quote']}" for one in problems) or "fine")
         return problems
@@ -134,7 +140,7 @@ def _amount(text: str) -> str:
 def _only_our_price(quote: str, written: str, filled: dict[str, str], ours: set[str], units: set[str]) -> bool:
     """Whether an objection to a price is one to our own code: observed, a model objected to every price that code had filled in.
 
-    Every amount in the quote has to be ours, with no other number and no word for a discount, a share or free work. Such a word
+    Every amount in the quote has to be ours, with no other number and no word for a discount, a share, free work, paying later or another price. Such a word
     counts in the whole sentence of the text, because the shortest quote of "half of $300" is "$300".
     """
     rest = listed.clean(quote)
@@ -150,10 +156,10 @@ def _only_our_price(quote: str, written: str, filled: dict[str, str], ours: set[
     plain = rest.replace(_CODE, " it ")
     for unit in units:  # "for one pilot" says what the price is for
         plain = re.sub(rf"\bone\s+{re.escape(unit)}\b", unit, plain, flags=re.IGNORECASE)
-    if _NUMBER.search(plain) or _LESS.search(plain) or listed.typed_money(plain, outside=True):
+    if _NUMBER.search(plain) or _LESS.search(plain) or _BESIDE.search(plain) or _TERMS.search(written) or listed.typed_money(plain, outside=True):
         return False
     around = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\\n|\n", written) if _plain(quote) in _plain(sentence)]
-    return not any(_LESS.search(sentence) for sentence in around or ([written] if _plain(quote) in _plain(written) else []))
+    return not any(_LESS.search(sentence) or _BESIDE.search(sentence) for sentence in around or ([written] if _plain(quote) in _plain(written) else []))
 
 
 def _problems(answer: str) -> list[dict] | None:
