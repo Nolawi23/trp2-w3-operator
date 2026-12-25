@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import re
 
+import httpx
+import pytest
+
 from crew import FAST_JOBS, Models, use
 from gatehouse.agents.spend import Spend
 from gatehouse.simhours import agent as program
@@ -93,12 +96,12 @@ def test_the_program_starts_with_the_agents_and_without_a_flag(monkeypatch):
     started = []
     monkeypatch.setattr(program.config, "read_key", lambda path, name: "a-key")
 
-    async def run(relay_key, alone):
-        started.append((relay_key, alone))
+    async def run(relay_key, alone, only):
+        started.append((relay_key, alone, only))
 
     monkeypatch.setattr(program, "_run", run)
-    assert program.main([]) == 0 and program.main(["--stand-in"]) == 0
-    assert started == [("a-key", False), ("a-key", True)]
+    assert program.main([]) == 0 and program.main(["--stand-in"]) == 0 and program.main(["--models", "openrouter"]) == 0
+    assert started == [("a-key", False, None), ("a-key", True, None), ("a-key", False, "openrouter")]
 
 
 def test_without_any_key_for_a_model_the_program_does_not_start(monkeypatch, capsys):
@@ -109,3 +112,39 @@ def test_without_any_key_for_a_model_the_program_does_not_start(monkeypatch, cap
 
     monkeypatch.setattr(program.config, "read_key", read_key)
     assert program.main([]) == 2 and "--stand-in" in capsys.readouterr().err
+
+
+def test_with_openrouter_alone_the_other_keys_do_not_count(monkeypatch, capsys):
+    """Gemini and Groq have a key here, and the program still refuses to start."""
+    def read_key(path, name):
+        if name == "OPENROUTER_API_KEY":
+            raise program.config.ConfigError("missing")
+        return "a-key"
+
+    monkeypatch.setattr(program.config, "read_key", read_key)
+    assert program.main(["--models", "openrouter"]) == 2 and "OPENROUTER_API_KEY" in capsys.readouterr().err
+
+
+def test_with_openrouter_alone_no_other_provider_is_connected(monkeypatch):
+    monkeypatch.setattr(program.config, "read_key", lambda path, name: "a-key")
+    assert set(program.providers_for("openrouter")) == {"openrouter"} and set(program.providers_for(None)) == {"gemini", "groq", "openrouter"}
+
+
+@pytest.mark.parametrize("status, body, says", [
+    (200, {"data": {"label": "sk-or-v1-abc", "limit": 5, "limit_remaining": 3.25, "usage": 1.75}}, "$3.25 of $5.00 left on the key"),
+    (200, {"data": {"limit": None, "limit_remaining": None, "usage": 1.75}}, "the key has no limit"),
+    (503, {}, "could not be read (HTTP 503)"),
+])
+async def test_at_the_start_it_says_which_models_and_what_is_left(tmp_path, status, body, says):
+    seen = []
+
+    def handle(request):
+        seen.append(request)
+        return httpx.Response(status, json=body)
+
+    spend = Spend(tmp_path / "spend.db", 1.0, lambda: 0.0)
+    spend.reserve("r", "m", 0.25)
+    said = "\n".join(await program.openrouter_state("sk-or-v1-secret", spend, httpx.MockTransport(handle)))
+    assert says in said and "$0.75 of $1.00 left of our own cap" in said and "sk-or" not in said
+    assert "writer: google/gemini-3.5-flash-lite, then anthropic/claude-haiku-5.5" in said and "check: openai/gpt-5.6-luna, then google/gemini-3.1-flash-lite" in said
+    assert str(seen[0].url) == "https://openrouter.ai/api/v1/key" and seen[0].headers["authorization"] == "Bearer sk-or-v1-secret"

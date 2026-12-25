@@ -56,9 +56,9 @@ async def desk(tmp_path):
     """A run, a gateway with fake providers, and its books."""
     market = await Market(tmp_path).open(MONDAY)
 
-    def make(provider, *, cap=PAID_CAP_USD, timing=QUICK, wall=None):
+    def make(provider, *, cap=PAID_CAP_USD, timing=QUICK, wall=None, only=None):
         spend = Spend(tmp_path / "spend.db", cap, wall or Wall())
-        gateway = Gateway({name: provider for name in ("gemini", "groq", "openrouter")}, spend, timing=timing, pause=False)
+        gateway = Gateway({name: provider for name in ("gemini", "groq", "openrouter")}, spend, timing=timing, pause=False, only=only)
         gateway.join(market.run._office, lambda: market.run._exit.stopped)
         gateway.market = market
         return gateway
@@ -255,6 +255,29 @@ async def test_the_openai_form_forces_a_call_and_shows_broken_arguments():
     body = json.loads(seen[0].content)
     assert body["tool_choice"] == "required" and [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "tool", "tool"]
     assert answer.calls == [{"id": "x", "name": "reply", "args": None}] and answer.paid_usd == 0.0001
+
+
+async def test_openrouter_sends_the_signed_thoughts_and_gets_them_back_unchanged():
+    """Gemini signs a tool call in its reasoning details, and may refuse the second turn without them."""
+    thoughts = [{"type": "reasoning.encrypted", "data": "sig", "id": "x", "format": "google-gemini-v1", "index": 0}]
+    told = {"content": None, "reasoning": "hm", "reasoning_details": thoughts, "tool_calls": [{"id": "x", "type": "function", "function": {"name": "reply", "arguments": "{}"}}]}
+    seen = []
+    router = service([(200, {"choices": [{"message": told}]})] * 2, seen)["openrouter"]
+    first = await router.answer({"model": "g", "thinking": "low"}, TALK)
+    await router.answer({"model": "g", "thinking": "low"}, replace(TALK, messages=[TALK.messages[0], first.message(), {"role": "tool", "id": "x", "name": "reply", "text": "fits"}]))
+    assert json.loads(seen[0].content)["reasoning"] == {"effort": "low"}, "with `exclude` they would not come"
+    back = json.loads(seen[1].content)["messages"][2]
+    assert back["reasoning_details"] == thoughts and back["tool_calls"] == told["tool_calls"] and first.text == ""
+
+
+async def test_with_one_provider_alone_its_own_list_counts_and_no_other_model_is_asked(desk):
+    fake = Fake(gemini_3_5_flash_lite=[Fault("HTTP 503", status=503)], gpt_5_6_luna=[Fault("HTTP 503", status=503)])
+    gateway = desk(fake, only="openrouter")
+    assert (await gateway.ask("writer", ASKED)).by == "openrouter/anthropic/claude-haiku-5.5"
+    assert (await gateway.ask("check", ASKED)).by == "openrouter/google/gemini-3.1-flash-lite"
+    assert (await gateway.ask("small", ASKED)).by == "openrouter/anthropic/claude-haiku-5.5", "the first one of `writer` failed a moment ago"
+    assert fake.asked == ["google/gemini-3.5-flash-lite", "anthropic/claude-haiku-5.5", "openai/gpt-5.6-luna", "google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]
+    assert gateway.spend.paid_usd > 0
 
 
 @pytest.mark.parametrize("status, body, wait_s, daily", [

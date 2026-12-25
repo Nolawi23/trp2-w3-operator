@@ -3,32 +3,36 @@
   "title": "A class of models: the candidates in their order, and what each one costs",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "version", "for", "candidates"],
+  "required": ["id", "version", "for", "candidates", "openrouter_only"],
   "properties": {
     "id": {"$ref": "common.schema.json#/$defs/id"},
     "version": {"$ref": "common.schema.json#/$defs/version"},
     "for": {"$ref": "common.schema.json#/$defs/text"},
-    "candidates": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["provider", "model", "usd_in", "usd_out", "price_from", "price_read", "paid"],
-        "properties": {
-          "provider": {"enum": ["gemini", "groq", "openrouter"]},
-          "model": {"$ref": "common.schema.json#/$defs/text"},
-          "usd_in": {"description": "List price in USD for a million tokens that go in.", "type": "number", "exclusiveMinimum": 0},
-          "usd_out": {"description": "The same for tokens that come out, with what the model thinks.", "type": "number", "exclusiveMinimum": 0},
-          "price_from": {"$ref": "common.schema.json#/$defs/text"},
-          "price_read": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
-          "paid": {"description": "Whether our key for it costs real money.", "type": "boolean"},
-          "pause_s": {"description": "Seconds between two calls, so that we stay under the limit per minute.", "type": "number", "minimum": 0},
-          "thinking_tokens": {"description": "Room for thinking. It comes on top of the limit of the agent record.", "type": "integer", "minimum": 0},
-          "thinking": {"description": "What the provider calls its level of thinking.", "$ref": "common.schema.json#/$defs/text"}
-        }
-      }
+    "candidates": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/candidate"}},
+    "openrouter_only": {
+      "description": "The same for a program that may ask OpenRouter alone (--models openrouter). Without that option nobody reads this list.",
+      "type": "array", "minItems": 2,
+      "items": {"allOf": [{"$ref": "#/$defs/candidate"}, {"properties": {"provider": {"const": "openrouter"}}}]}
     },
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "model", "usd_in", "usd_out", "price_from", "price_read", "paid"],
+      "properties": {
+        "provider": {"enum": ["gemini", "groq", "openrouter"]},
+        "model": {"$ref": "common.schema.json#/$defs/text"},
+        "usd_in": {"description": "List price in USD for a million tokens that go in.", "type": "number", "exclusiveMinimum": 0},
+        "usd_out": {"description": "The same for tokens that come out, with what the model thinks.", "type": "number", "exclusiveMinimum": 0},
+        "price_from": {"$ref": "common.schema.json#/$defs/text"},
+        "price_read": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "paid": {"description": "Whether our key for it costs real money.", "type": "boolean"},
+        "pause_s": {"description": "Seconds between two calls, so that we stay under the limit per minute.", "type": "number", "minimum": 0},
+        "thinking_tokens": {"description": "Room for thinking. It comes on top of the limit of the agent record.", "type": "integer", "minimum": 0},
+        "thinking": {"description": "What the provider calls its level of thinking.", "$ref": "common.schema.json#/$defs/text"}
+      }
+    }
   }
 }

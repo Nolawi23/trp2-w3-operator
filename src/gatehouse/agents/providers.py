@@ -105,7 +105,7 @@ class OpenAIStyle:
             "messages": [{"role": "system", "content": system}, *_openai_messages(request.messages)],
         }
         if level := candidate.get("thinking"):
-            body |= {"reasoning": {"effort": level, "exclude": True}} if self._name == "openrouter" else {"reasoning_effort": level}
+            body |= {"reasoning": {"effort": level}} if self._name == "openrouter" else {"reasoning_effort": level}
         if request.shape:
             body["response_format"] = {"type": "json_object"}
         if request.tools:
@@ -126,7 +126,7 @@ class OpenAIStyle:
             text=str(said.get("content") or "").strip(),
             calls=[{"id": str(call.get("id") or f"call-{n}"), "name": str(call["function"].get("name")), "args": _arguments(call["function"].get("arguments"))} for n, call in enumerate(said.get("tool_calls") or [])],
             tokens_in=int(usage.get("prompt_tokens") or 0), tokens_out=int(usage.get("completion_tokens") or 0), paid_usd=usage.get("cost"),
-            raw={name: said[name] for name in ("content", "tool_calls") if said.get(name)},
+            raw={name: said[name] for name in ("content", "tool_calls", "reasoning_details") if said.get(name)},  # Gemini signs its calls in the last one
         )
 
 
