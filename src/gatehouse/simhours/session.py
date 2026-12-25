@@ -24,9 +24,10 @@ from gatehouse.core.clock import parse, stamp
 from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.proposals import CODE
 from gatehouse.core.store import run_file
+from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
-from gatehouse.simhours import brief, questions
+from gatehouse.simhours import brief, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
 from gatehouse.simhours.run import TIMING, WorldRun
@@ -343,6 +344,7 @@ class Session:
         try:
             self._first_mails()
             await self.run.work_due()
+            await self._public_post()  # last, so that a fault in it holds up nothing
         except Exception as fault:
             logger.warning("What is due did not run (%s: %s)", type(fault).__name__, fault)
         finally:
@@ -370,6 +372,23 @@ class Session:
                     crew.add(writer, "task", f"{person}:{crew.files.campaign}:1", person=person, team=team, task=task)
                     break
 
+    async def _public_post(self) -> None:
+        """Once in a run, early: as soon as the owner was asked for rules that stand nowhere, or some hours later."""
+        if self.run.crew is None or self.ledger.get("post") or self._waits_for_the_owner("rules"):
+            return
+        media = self.ledger.get("media") or {"ours": [], "all": []}
+        rules = [str(rule["text"]) for rule in self.run.live.all("rule").values()] + [page["text"] for page in self.ledger.get("pages", [])]
+        rules += [row["value"] for scope in (questions.ANSWERS, HOUSE_RULES) for row in self.run.memory.read(*scope)]
+        said = "no channel of our own"
+        for channel in media["ours"]:
+            if said := posts.forbidden(rules, channel, media["all"]):
+                continue
+            if (said := await self.run.crew.public_post(channel)) is None:
+                return  # nobody can check it now
+            break
+        self.run.trace.write("public post", reason=said)
+        self.ledger.set("post", said)
+
     async def _tidy(self) -> None:
         await self._record_opt_outs()
         if self._rested("post") and (rows := self.ledger.next_posts(MAX_TEXT)):
@@ -393,7 +412,7 @@ class Session:
         row = self.ledger.next_question() or await self._for_a_lead()
         if row is None or self._working:
             return
-        if self.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND state NOT IN ('done', 'refused', 'replaced')"):
+        if self.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND state NOT IN ('done', 'refused', 'replaced') AND json_extract(proposal, '$.what') != 'post'"):
             return  # an opt-out or a new price that the CRM does not know yet goes first
         await self._put(row["key"])
 
@@ -461,12 +480,12 @@ class Session:
         rules = [rule.get("values", {}) for rule in self.run.live.all("rule").values() if rule.get("type") == "never_contact"]
         return any(asks_to_stop(str(letter.get("subject") or ""), str(letter.get("text") or ""), values) for values in rules)
 
-    def _waits_for_the_owner(self) -> bool:
-        """The first mails wait until we asked who must not be contacted, for some hours at most."""
+    def _waits_for_the_owner(self, topic: str = questions.FIRST) -> bool:
+        """The first mails wait until we asked who must not be contacted, the post until we asked for rules. Some hours at most."""
         began = self.run.store.get("began_at")
         if began is None or self.run.clock.now() >= parse(began) + timedelta(hours=self.run.live.owner.get("ask_first_hours", 0)):
             return False
-        row = self.ledger.question(f"ask:owner:{questions.FIRST}")
+        row = self.ledger.question(f"ask:owner:{topic}")
         return row is None or not row["done"]
 
     async def _for_a_lead(self) -> Any:

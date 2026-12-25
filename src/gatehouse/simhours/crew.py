@@ -14,14 +14,15 @@ from collections.abc import Iterable
 from typing import Any
 
 from gatehouse.agents.crew import Crew
-from gatehouse.agents.gateway import Stopped
+from gatehouse.agents.gateway import BudgetUsed, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.tools import Desk, Outcome
-from gatehouse.core.proposals import Origin, aim_at, slot_time
+from gatehouse.core.proposals import CODE, Aim, Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
 from gatehouse.simhours import calls as about_calls
+from gatehouse.simhours import posts
 from gatehouse.simhours.questions import WorldBuilder
 
 
@@ -201,6 +202,28 @@ class WorldCrew(Crew):
     def _note_call(self, job: Job, one: dict) -> None:
         if "wish" in one:
             self._exit.item(job.id, one["wish"], once="another time")
+
+    # --- the public post ---
+
+    async def public_post(self, channel: dict) -> str | None:
+        """One post on a channel of our own, after the second check. Gives what became of it, or None when nobody can read it now."""
+        names = [row["name"] for row in self._store.every("SELECT name FROM contacts")]
+        post, room = posts.write(self._office.live, names, channel["max_chars"]), channel["max_chars"]
+        why = "nothing that we can show fits into it"
+        while post:
+            text = {"kind": "owed", "answers": "public post", "text": f"{post['subject']}\n\n{post['body']}", "claims": post["claims"]}
+            try:
+                problems = await self.reviewer.read(text, Aim(f"post:{channel['id']}", ""), for_people=False)
+            except (NoAnswer, BudgetUsed, Stopped, TimeIsUp):
+                return None
+            if not problems:
+                slots = {"channel": channel["id"], "subject": post["subject"], "body": post["body"], "evidence": " ".join(post["evidence"])}
+                return (await self._exit.perform({"kind": "record", "what": "post", "about": posts.ABOUT, "slots": slots}, CODE)).status
+            why = "; ".join(f"\"{one['quote']}\" ({one['kind']})" for one in problems)
+            left = len(post["claims"]) - 1  # the same with less in it, down to one claim
+            post = posts.write(self._office.live, names, room, most=left) if left else None
+        self._exit.item("public post", f"We publish no post on our own channel, because the second check objects: {why}", once="public post")
+        return "refused"
 
     # --- a question that got no answer ---
 

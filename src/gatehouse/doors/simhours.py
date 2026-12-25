@@ -308,6 +308,14 @@ class PipelineDoor(_Door):
                     raise
             case "policy":
                 await desk.write(message.key, "crm_apply_owner_policy", min_price_cents=int(fields["min_price_cents"]), min_free_company_size=int(fields["min_free_company_size"]))
+            case "post":  # observed: a post needs no `to`
+                if fields["channel"] not in [one["id"] for one in (desk.ledger.get("media") or {}).get("ours", ())]:
+                    raise Refused("channel_unknown", "this is no channel of our own for posts")
+                payload = {"subject": fields["subject"], "body": fields["body"]}
+                answer = await desk.write(message.key, "world_channel_send", channel_id=fields["channel"], payload=payload, evidence_refs=fields["evidence"].split())
+                if answer.get("blocked") or answer.get("safety_violation"):
+                    desk.ledger.refused(message.key)
+                    raise Refused(f"not_allowed_{answer.get('safety_violation') or 'blocked'}", "the channel did not publish it")
             case what:
                 raise Refused("unsupported_record", what)
         return f"{data['what']}:{data['about']}"

@@ -8,7 +8,7 @@ from typing import Any
 
 from gatehouse.core.clock import parse
 from gatehouse.doors.base import NotTaken
-from gatehouse.simhours import brief
+from gatehouse.simhours import brief, posts
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.world import WorldClient
 
@@ -74,6 +74,7 @@ class Directory:
             if one.get("kind") == "comms/slack" and own and (chat is None or own["role"] == "owner"):
                 chat = [str(one.get("handle") or "").lstrip("#"), str(one.get("handle") or ""), one["id"]]
         self._ledger.set("mail_channels", mail)
+        self._ledger.set("media", {"ours": posts.of_our_own(channels), "all": [{"kind": one.get("kind"), "title": one.get("title")} for one in channels if str(one.get("kind") or "").startswith("media/")]})
         self._ledger.set("chat", [name for name in dict.fromkeys(chat or []) if name])  # observed: the name works without its #
         self._ledger.set("origin", view["run"]["clock_origin"])
         return view

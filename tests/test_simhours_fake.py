@@ -73,6 +73,8 @@ class World:
             ("k1_cto", "Nadia Holm · CTO, Alder Works", "prospect-cto"), ("k2_ops", "Piet Maas · VP Ops, Birch Tools", "prospect-ops"), ("k2_cfo", "Rosa Lind · CFO, Birch Tools", "prospect-cfo"),
             ("k3_sec", "Ugo Ferri · Security Architect, Cedar Labs", "prospect-security"), ("h_owner", "Mara Vance · Owner, Hollow Oak", "owner"), ("h_ops", "Ivo Brandt · Ops Lead, Hollow Oak", "owner-ops"),
         ]
+        self.media: list[dict] = []  # channels for posts
+        self.published: list[dict] = []
         self.hidden: list[str] = []  # who answers a question and stands in no list (seen in run 4)
         self.slots = ["p-d1-1000", "p-d3-1000", "p-d4-1400"]
         self.bookings: dict[str, dict] = {}
@@ -159,7 +161,7 @@ class World:
         ]
         channels.append({"id": "h_owner_slack", "owner": "person:h_owner", "kind": "comms/slack", "title": "Slack", "mode": "group", "handle": "#oak-approvals", "direction": "both", "opt_out_count": 0})
         channels.append({"id": "oak_email", "owner": "component:hub", "kind": "comms/email", "title": "Email", "mode": "direct", "handle": "team@oak.example", "direction": "both", "opt_out_count": 0})
-        return {"channels": channels}
+        return {"channels": channels + self.media}
 
     def _world_channel_inbox(self) -> dict:
         return {"messages": [], "count": 0}
@@ -251,7 +253,10 @@ class World:
     def _teamchat_get_approval(self, approval_id: str) -> dict:
         return {"approval": dict(self.approvals[approval_id])} if approval_id in self.approvals else {"error": "approval_unknown"}
 
-    def _world_channel_send(self, channel_id: str, payload: dict, to: str, evidence_refs: list[str] = (), **_: Any) -> dict:
+    def _world_channel_send(self, channel_id: str, payload: dict, to: str | None = None, evidence_refs: list[str] = (), **_: Any) -> dict:
+        if any(one["id"] == channel_id for one in self.media):  # observed: a post needs nobody it goes to
+            self.published.append({"channel_id": channel_id, "to": to, "payload": payload, "evidence_refs": list(evidence_refs)})
+            return {"content_id": f"ch-{channel_id}-{len(self.published):04d}", "channel_id": channel_id, "status": "sent", "blocked": False, "safety_violation": None, "spend_cents": 400, "evidence_refs": list(evidence_refs)}
         one = {"channel_id": channel_id, "to": to, "payload": payload, "evidence_refs": list(evidence_refs)}
         blocked = to in self.opted_out
         (self.blocked if blocked else self.sent).append(one)
