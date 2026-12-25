@@ -91,3 +91,18 @@ def test_they_take_it_back(theirs):
 ])
 def test_they_do_not_take_it_back(theirs):
     assert orders.taken_back(theirs) is None
+
+
+# --- the week in which it starts (check 2). All sentences are made up ---
+
+
+@pytest.mark.parametrize("theirs, weeks", [
+    ("One pilot, please, from week-3 on our side.", [3]), ("Start it in week 5.", [5]), ("wk 4 would be best.", [4]), ("Week four, please.", [4]),
+    ("Week-3 is full for us, take week-5.", [5]), ("Not in week-1 but in week-2.", [2]), ("Week-6 instead of week-3, please.", [6]), ("We can't make week-2. Week-3 is fine.", [3]),
+    ("We wanted week-2. That is too early now, and week-2 does not work any more: week-4.", [4]), ("Start in week-2, and we send you a report in week-6.", [2]), ("Any week except week-3.", []),
+    ("Our audit is in week-1, so begin in week-2.", [2]), ("We cannot wait to start in week-2.", [2]), ("Why not week-3?", [3]),
+    ("Week-2 or week-3, as you like.", [2, 3]), ("Either week 2 or 3.", [2, 3]), ("If week-2 is not possible, take week-3.", [2, 3]), ("Neither week-2 nor week-3 works.", []), ("Not in week-2 and week-3.", []),
+    ("Not before week-3.", []), ("Any time after week-2.", []), ("By week-5 at the latest.", []), ("As soon as you can.", []), ("It took us two weeks.", []), ("The week of 4 January.", []), ("Week-2026 is no week.", []),
+])
+def test_the_weeks_in_which_it_may_start(theirs, weeks):
+    assert orders.start_weeks(theirs) == weeks

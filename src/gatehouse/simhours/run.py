@@ -110,7 +110,7 @@ class WorldExit(Exit):
 
     def week_of(self, order: dict) -> str | None:
         """The week in which an order starts, as the CRM will get it."""
-        return start_week(self._store, order)
+        return start_week(order)
 
     def _just_ordered(self, event: str) -> str | None:
         row = self._store.one("SELECT proposal FROM actions WHERE kind = 'pilot' AND json_extract(origin, '$.trigger') = ? AND state = 'done' ORDER BY id DESC LIMIT 1", event)
@@ -135,7 +135,7 @@ class WorldExit(Exit):
                 if price and whole_percent(proposal["amount_cents"], price["cents"]) is None:
                     steps = price["cents"] / 100 / 100
                     return f"the owner's CRM knows only whole percent. Take a multiple of {steps:g} as the amount"
-            case "pilot" if start_week(self._store, proposal) is None:
+            case "pilot" if start_week(proposal) is None:
                 return "nobody has said in which week it starts. Ask them first, then write it into the order as week-<number>"
         return None
 

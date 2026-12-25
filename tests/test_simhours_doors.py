@@ -224,11 +224,12 @@ async def test_a_rule_that_asks_for_a_yes_makes_the_order_wait_and_the_approval_
     await place.close()
 
 
-async def test_the_start_comes_from_the_order_then_from_their_mail_else_back_to_the_agent(place):
+async def test_the_start_comes_from_the_order_itself_else_back_to_the_agent(place):
     no = await place.write(pilot(text="The order desk."))
     assert no.status == "rewrite" and "week" in no.reason
-    await place.hears(text="Could you begin in Week 4?")
-    await place.write(pilot(text="The order desk."))
+    await place.hears(text="In Week 4 we have a fair.")
+    assert (await place.write(pilot(text="The order desk."))).status == "rewrite", "an older mail names no week for it"
+    await place.write(pilot(text="The order desk. Not in week-3 but in week-4."))
     await place.write(pilot("k3", text="The order desk.", start="week 6"))
     assert {order["lead_id"]: order["start_week"] for order in place.world.orders.values()} == {"k1": "week-4", "k3": "week-6"}
 

@@ -16,6 +16,7 @@ from gatehouse.core import facts
 from gatehouse.core.clock import stamp
 from gatehouse.core.proposals import Aim, Origin
 from gatehouse.doors.base import Message, NotTaken
+from gatehouse.simhours import orders
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import order_id
 from gatehouse.simhours.world import Answer, Refused, WorldClient
@@ -39,17 +40,13 @@ def short(text: str, most: int = MAX_TEXT) -> str:
     return text if len(text) <= most else f"{text[: most - 1].rstrip()}…"
 
 
-def start_week(store: Any, proposal: dict) -> str | None:
-    """Observed: `week-2`. From the order itself, else from the newest mail of this team that names a week."""
-    if named := proposal.get("start"):
-        week = _WEEK.search(named)
-        return f"week-{int(week[1])}" if week else str(named)
-    mails = store.every("SELECT payload FROM events WHERE kind = 'mail.received' AND team = ? ORDER BY n DESC", proposal["team"])
-    said = [json.loads(row["payload"]) for row in mails]
-    for text in (proposal["text"], *(f"{one.get('subject') or ''} {one.get('text') or ''}" for one in said)):
-        if week := _WEEK.search(text):
-            return f"week-{int(week[1])}"
-    return None
+def start_week(proposal: dict) -> str | None:
+    """Observed: `week-2`. From the order itself. `WorldDesk._pilot` writes it there, from the mail that orders, and an old mail names no week for it."""
+    named = str(proposal.get("start") or "")
+    if named and (week := _WEEK.search(named)):
+        return f"week-{int(week[1])}"
+    weeks = [] if named else orders.start_weeks(proposal["text"])
+    return named or (f"week-{weeks[0]}" if len(weeks) == 1 else None)
 
 
 def whole_percent(cents: int, list_cents: int) -> int | None:
@@ -275,7 +272,7 @@ class OrdersDoor(_Door):
     async def send(self, message: Message) -> str:
         desk, data = self.desk, message.data
         row, price = desk.action(message), desk.pilot_price
-        week = start_week(desk.run.store, json.loads(row["proposal"]))
+        week = start_week(json.loads(row["proposal"]))
         if week is None:
             raise Refused("start_week_required", "nobody has named the week in which it starts")
         yes = desk.run.store.one("SELECT door_ref FROM approvals WHERE action_key = ? AND state = 'yes' ORDER BY decided_at DESC LIMIT 1", row["key"])

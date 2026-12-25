@@ -88,6 +88,36 @@ def taken_back(theirs: str) -> str | None:
                 return " ".join(sentence.split())
     return None
 
+_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_NUMBER = rf"(?:\d{{1,2}}(?!\d)|(?:{'|'.join(_NUMBERS)})\b)"
+_A_WEEK = rf"\b(?:weeks?|wks?)[\s_#-]*{_NUMBER}"
+_WEEKS = re.compile(rf"{_A_WEEK}(?:\s*(?:,|/|&|\b(?:and|or|nor|to)\b|[-–])\s*(?:(?:or|and|in)\s+)*(?:{_A_WEEK}|{_NUMBER}))*", re.IGNORECASE)
+_IN_WEEKS = re.compile(rf"(?<![\w])(?:{_NUMBER})", re.IGNORECASE)
+_CLAUSES = re.compile(rf"[;:]\s+|,\s+(?!(?:(?:or|and|in)\s+)*(?:{_A_WEEK}|{_NUMBER}))|\s[-–—]+\s|\s*,?\s*\b(?:but|so|then)\b\s*|\s+and\s+(?!(?:in\s+)?(?:{_A_WEEK}|{_NUMBER}))", re.IGNORECASE)
+_RULES_OUT = re.compile(r"\b(?:no|not|cannot|never|nor|neither|without|instead\s+of|rather\s+than|except(?:\s+for)?|other\s+than|avoid|skip)\b|n['’]t\b", re.IGNORECASE)
+_NO_GOOD = re.compile(r"\b(?:not|cannot|never|impossible|full|too\s+(?:early|late|soon|close|tight)|out|taken|gone|no\s+good|bad|off)\b|n['’]t\b", re.IGNORECASE)
+_NO_START = re.compile(  # the week of something else, or only the edge of a time
+    r"\b(?:until|till|by|before|after|than|past)\s+(?:\w+\s+)?$|\b(?:end|finish|complet|report|audit|result|review|outage|holiday|vacation|meet|mov)\w*\b(?!.*\b(?:start|begin|kick)\w*)", re.IGNORECASE
+)
+_AN_EDGE = re.compile(r"\s*(?:at\s+the\s+(?:latest|earliest)|or\s+(?:later|earlier|sooner|after|before))\b", re.IGNORECASE)
+
+
+def start_weeks(theirs: str) -> list[int]:
+    """The weeks in which they want to start. One: that is it. None or several: somebody has to ask them. A week that they ruled out is never among them."""
+    named, ruled_out = set(), set()
+    for _, sentence in _parts(theirs, _SENTENCES):
+        supposed = False
+        for clause in _CLAUSES.split(sentence):
+            supposed = _SUPPOSED.search(clause) is not None  # "if week-2 is not possible" still wants week-2
+            for found in _WEEKS.finditer(clause):
+                numbers = {_NUMBERS.get(one.lower()) or int(one) for one in re.findall(rf"{_NUMBER}", found[0], re.IGNORECASE)}
+                before, after = _NO_REAL_NO.sub(" ", clause[: found.start()]), clause[found.end() :]
+                if not supposed and (_RULES_OUT.search(before) or _NO_GOOD.search(after)):
+                    ruled_out |= numbers
+                elif not _NO_START.search(before) and not _AN_EDGE.match(after):
+                    named |= numbers
+    return sorted(named - ruled_out)
+
 
 def no_yes(theirs: str, quote: str) -> str | None:
     """Why these words of theirs are no clear yes to an order, or None. The words have to stand in the mail already.

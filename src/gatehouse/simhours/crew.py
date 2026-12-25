@@ -28,6 +28,7 @@ from gatehouse.core.words import listed
 from gatehouse.simhours import calls as about_calls
 from gatehouse.simhours import orders, pauses, posts
 from gatehouse.simhours.questions import WorldBuilder
+from gatehouse.simhours.run import their_mail
 
 
 _APPROVAL = re.compile(r"\{\{\s*needs_owner\s*\}\}|\bapprov(?:al|es?|ed|ing)\b|\bsign(?:s|ed)?[\s-]?off\b|\bpermission\b|\bgo-ahead\b", re.IGNORECASE)
@@ -42,6 +43,7 @@ _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tel
 _WANTS_LESS = re.compile(r"\b(?:discount\w*|rebate|cheaper|lower\s+(?:the\s+)?price|(?:price|cost)\s+(?:\w+\s+){0,2}down|better\s+price|come\s+down)\b", re.IGNORECASE)
 _NOT_READ = "calendar not read"
 _SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
+_WEEK_IS_OPEN = "their mail names not one week"
 _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
@@ -132,9 +134,19 @@ class WorldDesk(Desk):
         return await super()._decline(who, quote, colleague)
 
     async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
-        """The week stands in the order itself, so the CRM and the lead get the same one, whatever they write later."""
-        week = self.files.exit.week_of({"team": self.job.team, "text": text})
-        return await super()._pilot(text if week is None or week in text else f"{text.rstrip()} Start: {week}.", claims)
+        """The week comes from the mail that orders and stands in the order itself, so the owner, the CRM and the lead get the same one, whatever they write later."""
+        named = orders.start_weeks(their_mail({**self.message, "text": self._their_words()}))
+        if len(named) != 1:
+            self.loaded.append(_WEEK_IS_OPEN)
+            what = f"several weeks ({', '.join(f'week-{n}' for n in named)})" if named else "no week in which it may start"
+            return Outcome(False, f"not possible yet: their mail names {what}. Ask them for one week. As soon as they name it, order with those words of theirs as the quote")
+        week, others = f"week-{named[0]}", [n for n in orders.start_weeks(text) if n != named[0]]
+        if others:
+            return Outcome(False, f"write again: they want to start in {week}, and your text names week-{others[0]}. Leave the week out, code writes it")
+        number, open_one = self.files.next_number("pilot", self.job.team)
+        if open_one:
+            return Outcome(True, f"nothing to order: {open_one}")
+        return self._propose({"kind": "pilot", "team": self.job.team, "number": number, "text": text, "claims": claims, "start": week}, "the order")
 
     def _ordered_before(self) -> bool:
         """An order that an earlier mail brought. Then an answer may speak of it."""
@@ -143,6 +155,8 @@ class WorldDesk(Desk):
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
         if orders.says_it_is_made(text) and not self._ordered_before():
             return Outcome(False, "write again: say nowhere that an order is placed, confirmed or starts. Code writes that under your answer once the CRM has the order. If they order now, use `pilot`")
+        if _WEEK_IS_OPEN in self.loaded and not any(one["tool"] == "pilot" for one in self.kept.values()) and not re.search(r"\bweeks?\b", text, re.IGNORECASE):
+            return Outcome(False, "write again: they want to order, and we do not know the week in which it starts. Ask them for one week")
         if wrong := self._approval_that_nobody_asks_for(text):
             return Outcome(False, f"write again: {wrong}")
         if (_NOT_READ in self.loaded or "call later" in self.kept) and about_calls.says_nothing_is_free(text):
