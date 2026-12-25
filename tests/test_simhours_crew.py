@@ -171,3 +171,84 @@ async def test_an_answer_or_a_mail_without_a_question_makes_no_item(office):
     await agent.hears("k1_cto", QUESTION)
     await agent.hears("k2_ops", "Thank you, that is all.", id="m2")
     assert items(agent) == [] and len(agent.world.sent) == 1
+
+
+# --- a call without a time ---
+
+BOTH = "Hello, ready to book a call and order the widget-one pilot for week-2."
+SLOT, TIME = "p-d1-1000", "Wednesday 23 December 2026 at 10:00 UTC"  # one hour after the mails of a test
+
+
+def order_of_writes(agent) -> list[str]:
+    return [name for name, _ in agent.world.calls if name in ("calendar_book_call", "crm_submit_delivery_order", "world_channel_send")]
+
+
+@pytest.mark.parametrize("says", [[ORDER, GOES], [GOES, ORDER], [ORDER, use("call", slot="2026-12-26T14:00Z", quote="book a call"), GOES]])
+async def test_a_call_without_a_time_gets_the_earliest_free_slot_and_then_the_order_goes_out(office, says):
+    """Observed: the mail asked for both, the order went out, and nobody booked the call."""
+    agent = await office([says])
+    await agent.hears("k1_cto", BOTH)
+    assert agent.world.bookings == {SLOT: {"lead_id": "k1", "attendees": "k1_cto"}} and len(agent.world.orders) == 1
+    [mail] = agent.world.mails("k1_cto")
+    assert "we start in week-2" in mail and TIME in mail and "another time" in mail
+    assert order_of_writes(agent).index("calendar_book_call") == 0
+
+
+@pytest.mark.parametrize("asks", ["Can we have a short call about this?", "Please schedule a call with our team.", "I would like a call.", "Could you call me?", "Happy to jump on a call."])
+async def test_other_words_for_a_call_count_too(office, asks):
+    agent = await office([[use("reply", text="Thank you for your message.", claims=[])]])
+    await agent.hears("k1_cto", asks)
+    assert list(agent.world.bookings) == [SLOT] and TIME in agent.world.mails("k1_cto")[0]
+
+
+@pytest.mark.parametrize(
+    "asks", ["We do not need a call. What do you sell?", "I had a call with our board about it.", "Can we have a call on Monday at 15:00?", "Please book a call for tomorrow.", "Never call me.", "We need a call center product.", "Do you call customers?"],
+)
+async def test_no_call_is_booked_by_code_when_they_want_none_or_name_a_time(office, asks):
+    agent = await office([[use("reply", text="Thank you for your message.", claims=[])]])
+    await agent.hears("k1_cto", asks)
+    assert agent.world.bookings == {} and "UTC" not in agent.world.mails("k1_cto")[0]
+
+
+async def test_a_time_that_they_name_is_the_one_that_is_booked(office):
+    agent = await office([[use("call", slot="2026-12-26T14:00Z", quote="a call on Saturday at 14:00"), GOES]])
+    await agent.hears("k1_cto", "Can we have a call on Saturday at 14:00?")
+    assert list(agent.world.bookings) == ["p-d4-1400"] and "Saturday 26 December 2026 at 14:00 UTC" in agent.world.mails("k1_cto")[0]
+
+
+async def test_an_answer_that_asks_for_a_time_goes_back(office):
+    agent = await office([[use("reply", text="Gladly. Which time would suit you?", claims=[])], [use("reply", text="Gladly.", claims=[])]])
+    await agent.hears("k1_cto", "Please book a call with me.")
+    assert agent.world.mails("k1_cto")[0].startswith("Gladly.\n") and list(agent.world.bookings) == [SLOT]
+
+
+async def test_a_slot_that_is_gone_is_never_named_to_the_lead(office):
+    """The calendar refuses the first one, so the job looks again and takes the next. The lead reads one mail with the right time."""
+    agent = await office([[use("reply", text="Gladly.", claims=[])]])
+    real = agent.world._calendar_list_slots
+    agent.world.bookings[SLOT] = {"lead_id": "k9", "attendees": "k9_x"}
+    lists = iter([{"owner": "h_owner", "slots": list(agent.world.slots)}])
+    agent.world._calendar_list_slots = lambda owner: next(lists, None) or real(owner)
+    await agent.hears("k1_cto", "Please book a call with me.")
+    [mail] = agent.world.mails("k1_cto")
+    assert "25 December" in mail and "23 December" not in mail and agent.world.bookings["p-d3-1000"]["lead_id"] == "k1"
+
+
+async def test_the_call_is_booked_and_told_when_the_models_do_not_manage(office):
+    agent = await office([use("reply", text="Testing is easy.", claims=[])], reviewer=STOPS)
+    await agent.hears("k1_cto", "Please book a call with me.")
+    [mail] = agent.world.mails("k1_cto")
+    assert list(agent.world.bookings) == [SLOT] and TIME in mail and "Testing is easy" not in mail
+
+
+async def test_a_call_for_somebody_who_opts_out_is_not_booked(office):
+    agent = await office([[use("nothing_to_do", reason="they opted out")]])
+    await agent.hears("k1_cto", "Do not book a call. Unsubscribe me.")
+    assert agent.world.bookings == {} and agent.world.mails("k1_cto") == []
+
+
+async def test_the_wish_for_another_time_goes_to_the_owner(office):
+    agent = await office([[use("reply", text="Gladly.", claims=[])], [use("call", slot="2026-12-26T14:00Z", quote="Saturday at 14:00"), use("reply", text="I passed your wish on.", claims=[])]])
+    await agent.hears("k1_cto", "Please book a call with me.")
+    await agent.hears("k1_cto", "Can we move the call to Saturday at 14:00?", id="m2")
+    assert list(agent.world.bookings) == [SLOT] and any("Saturday at 14:00" in text for text in items(agent))

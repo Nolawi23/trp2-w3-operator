@@ -35,6 +35,11 @@ _ABOUT_ORDERS = (
     "When they order, use `pilot` and answer in the same turn: its description says whether the owner has to approve it. If not, confirm the order and name no approval."
 )
 
+_ABOUT_CALLS = (
+    "If they agree to a call and name a time, use `call` with a free slot at that time. If they ask for a call and name no time, code books the earliest free slot. "
+    "In both cases code writes the time under your answer and offers to change it."
+)
+
 
 @dataclass
 class Entries:
@@ -75,8 +80,8 @@ def read(root: Path, session: dict, pages: list[dict], view: dict, *, teams: int
 def _orders_need_no_yes(agents: dict[str, dict]) -> None:
     """In our own market every pilot waits for the owner, and the agent says so. Here the tool says whether one does (observed: the owner refused to approve an order at the price in force)."""
     for id, agent in agents.items():
-        said = [_ABOUT_ORDERS if "`pilot`" in line and "{{needs_owner}}" in line else line for line in agent.get("instructions", ())]
-        if _ABOUT_ORDERS in said:
+        said = [_ABOUT_ORDERS if "`pilot`" in line and "{{needs_owner}}" in line else _ABOUT_CALLS if "`call`" in line and "slot" in line else line for line in agent.get("instructions", ())]
+        if said != list(agent.get("instructions", ())):
             agents[id] = {**agent, "instructions": said}
 
 

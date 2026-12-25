@@ -1,21 +1,25 @@
-"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Four things are added here, because only this world has them:
+"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Five things are added here, because only this world has them:
 
-a mail names no commit, a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, and an
-order at the price in force needs no yes unless a rule of the brief asks for one.
+a mail names no commit, a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, an
+order at the price in force needs no yes unless a rule of the brief asks for one, and an answer to somebody whose call was just booked names its time.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from typing import Any
 
 from gatehouse.config import CORE, CoreTiming
 from gatehouse.core.facts import unapproved
+from gatehouse.core.memory import Memory
 from gatehouse.core.perform import Draft, Exit
 from gatehouse.core.policy import Decision
-from gatehouse.core.proposals import Aim, Origin, Result
+from gatehouse.core.proposals import Aim, Origin, Result, slot_time
 from gatehouse.core.run import Run
+from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
+from gatehouse.simhours.calls import told
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
@@ -44,11 +48,23 @@ class WorldExit(Exit):
         draft = super()._check(proposal, origin, aim, owner_text)
         for product in self._office.live.all("product").values():  # here a commit is only our own mark for the pages of the brief, so nobody outside may read of one
             draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
+        if proposal["kind"] == "reply" and owner_text is None and (call := self._just_booked(proposal["event"])):
+            draft.finished.text = f"{draft.finished.text.rstrip()}\n\n{call}"
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if self._needs_no_yes(proposal, aim, draft):
             return replace(draft, decision=Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes"))
         return draft
+
+    def _just_booked(self, event: str) -> str | None:
+        """The call that this mail brought, once the calendar has it. The agent never writes the time, so it cannot be a wrong one."""
+        row = self._store.one("SELECT proposal FROM actions WHERE kind = 'call' AND json_extract(origin, '$.trigger') = ? AND state = 'done' AND finished_at IS NULL ORDER BY id DESC LIMIT 1", event)
+        if row is None:
+            return None
+        at = slot_time(json.loads(row["proposal"])["slot"])
+        stands_in = f"In our tools {at:%Y-%m-%dT%H:%MZ} stands for it"  # what `SimReads.free_slots` noted about a slot without a clock time
+        named = next((line["key"].removeprefix("slot ") for line in Memory(self._store, self._office.clock).read(*HOUSE_RULES) if stands_in in line["value"]), None)
+        return told(at, named)
 
     def _no_tool_takes_it(self, proposal: dict, draft: Draft) -> str | None:
         match proposal["kind"]:

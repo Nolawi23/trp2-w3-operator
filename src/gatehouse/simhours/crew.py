@@ -1,8 +1,9 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Seven things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Eight things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
 what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
-owner what a rule of the brief wants the owner to know, and a question that got no answer is with the owner at once.
+owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, and somebody who asks for a call
+and names no time gets the earliest free one, before their order goes out.
 """
 
 from __future__ import annotations
@@ -13,11 +14,14 @@ from collections.abc import Iterable
 from typing import Any
 
 from gatehouse.agents.crew import Crew
+from gatehouse.agents.gateway import Stopped
 from gatehouse.agents.job import Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.tools import Desk, Outcome
+from gatehouse.core.proposals import Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
+from gatehouse.simhours import calls as about_calls
 
 
 _APPROVAL = re.compile(r"\{\{\s*needs_owner\s*\}\}|\bapprov(?:al|es?|ed|ing)\b|\bsign(?:s|ed)?[\s-]?off\b|\bpermission\b|\bgo-ahead\b", re.IGNORECASE)
@@ -35,7 +39,12 @@ _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 class WorldDesk(Desk):
     def shown(self) -> list[dict]:
         """Observed: a model that sees only "one text for every slot" leaves slots out, because Gemini shows it no field without a name."""
-        return [self._with_slots(tool) if tool["name"] == "mail" else self._with_the_rule(tool) if tool["name"] == "pilot" else tool for tool in super().shown()]
+        changed = {"mail": self._with_slots, "pilot": self._with_the_rule, "call": self._with_the_first_slot}
+        return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in super().shown()]
+
+    def _with_the_first_slot(self, tool: dict) -> dict:
+        what = "Book a call at a time that they named or chose. If they ask for a call and name no time, code books the earliest free slot. Either way code writes the time under your answer, so name no time and ask for none."
+        return {**tool, "description": what}
 
     def _with_the_rule(self, tool: dict) -> dict:
         what = "Order a pilot for this team, after they clearly said yes to it. Name what they want changed, and the week in which it starts, like week-2. "
@@ -47,16 +56,58 @@ class WorldDesk(Desk):
         return any(rule.get("type") == "needs_approval" and "pilot" in rule["values"]["kinds"] for rule in self.files.live.all("rule").values())
 
     async def take(self, calls: list[dict]) -> list[Outcome]:
-        """An order before the answer that speaks of it, whichever the model named first."""
+        """A call and an order before the answer that speaks of them, whichever the model named first."""
         self._now = {call["name"] for call in calls}
-        turn = sorted(range(len(calls)), key=lambda n: calls[n]["name"] != "pilot")
+        self._no_time_named = self._a_call_without_a_time()
+        if self._no_time_named and not self._now & {"opt_out", "decline", "forget_me"}:
+            await self._book_the_first()
+        turn = sorted(range(len(calls)), key=lambda n: ("call", "pilot").index(calls[n]["name"]) if calls[n]["name"] in ("call", "pilot") else 2)
         outcomes = dict(zip(turn, await super().take([calls[n] for n in turn]), strict=True))
         return [outcomes[n] for n in range(len(calls))]
 
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
         if wrong := self._approval_that_nobody_asks_for(text):
             return Outcome(False, f"write again: {wrong}")
+        if self._no_time_named and self._booked() and about_calls.leaves_the_time_open(text):
+            return Outcome(False, "write again: code books the call with them at the earliest free time and writes that time under your answer. Name no time, and ask for none")
         return await super()._reply(text, claims, promises)
+
+    # --- a call ---
+
+    def _a_call_without_a_time(self) -> bool:
+        """Observed: "Ready to book a call and order a pilot", and only the order went out."""
+        if self.job.kind != "mail.received" or not self._applies("call"):
+            return False
+        theirs = self.files.their_words(self.job.person, str(self.message.get("text") or ""))
+        return about_calls.wants_a_call(theirs) and not about_calls.names_a_time(theirs)
+
+    def _booked(self) -> bool:
+        return any(one["tool"] == "call" and "proposal" in one for one in self.kept.values())
+
+    def _call_ahead(self) -> str | None:
+        """When this team has a call with us already."""
+        rows = self.files.store.every("SELECT json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND team = ? AND state = 'done' AND finished_at IS NULL", self.job.team)
+        return next((row["slot"] for row in rows if slot_time(row["slot"]) > self.files.clock.now()), None)
+
+    async def _book_the_first(self) -> Outcome:
+        """The earliest slot that the rules allow. The choice is kept with the job, so a restart books the same one."""
+        said = Outcome(False, "not possible: no time is free at the moment. Say that you will come back with one")
+        if self._booked():
+            return Outcome(True, "code has chosen the earliest free time already")
+        for slot in (await self.files.read("free_slots", default=[]))[:20]:
+            said = self._propose({"kind": "call", "person": self.job.person, "slot": slot}, "the invitation")
+            if said.ok and said.keep:
+                self.kept[said.keep["key"]] = {"tool": "call", **said.keep}
+                return Outcome(True, "fits, code books the earliest free time and writes it under your answer")
+        return said
+
+    async def _call(self, slot: str, quote: str) -> Outcome:
+        if self._no_time_named:
+            return await self._book_the_first()
+        if self._stands_there(quote) and (ahead := self._call_ahead()):
+            wish = f"{self.files.name(self.job.person)} has a call with us on {ahead} and wants another time. Their words: \"{quote[:300]}\". The calendar gives us no way to move it."
+            return Outcome(True, "the owner's people move the call. Tell them that you passed their wish on", {"key": "another time", "wish": wish})
+        return await super()._call(slot, quote)
 
     def _approval_that_nobody_asks_for(self, text: str) -> str | None:
         """Observed: an order was out, and the lead read that the owner still had to approve it."""
@@ -106,11 +157,44 @@ class WorldCrew(Crew):
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":
             return await self._once_more(job, "; ".join(result["reasons"]) or result["end"])
+        if any(one["tool"] == "call" and "proposal" in one for one in result["kept"]) and not await self._calls_first(job, result):
+            return
         if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough":
             result = {**result, "kept": self._with_the_question(job, result["kept"])}
             if why := self._for_the_owner(job, result["kept"]):
                 result["kept"].append({"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(why)[:12]}", "reason": why})
         await super()._carry_out(job, result)
+
+    # --- a call ---
+
+    async def _calls_first(self, job: Job, result: dict) -> bool:
+        """Book before anybody reads of it. If the time is gone, the job looks once more, and no answer has gone out yet."""
+        if any(one["tool"] in ("opt_out", "forget_me") for one in result["kept"]):
+            return True
+        by = result["usage"]
+        origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=by["tokens_in"] + by["tokens_out"], cost_cents=by["list_cents"])
+        for one in [one for one in result["kept"] if one["tool"] == "call" and "proposal" in one]:
+            sent = await self._exit.perform(one["proposal"], origin)
+            if sent.status == "stopped":
+                raise Stopped
+            if sent.status in ("refused", "rewrite") and sent.rule is None and job.attempt == 1:
+                await self._once_more(job, f"call: {sent.reason}")
+                return False
+            if sent.status not in ("done", "refused", "rewrite"):  # the calendar did not answer yet, so our answer names no time
+                self._exit.item(job.id, f"The calendar has not confirmed the call with {self._office.name(job.person)} at {one['proposal']['slot']} yet, and they have not read the time. Please look.", once="call not sure")
+            if sent.status == "done" and result["end"] != "enough":  # no answer of a model may go out, but they have to know when we call
+                note = {"kind": "reply", "event": job.event, "text": "Thank you for your message.", "claims": []}
+                await self._exit.perform(self._fixed(note), origin)
+        return True
+
+    def _fixed(self, proposal: dict) -> dict:
+        """A text that code wrote from approved words. The second check is for what a model wrote."""
+        self._exit.verdicts.save(proposal, aim_at(proposal, self._office), [], model="fixed text")
+        return proposal
+
+    def _note_call(self, job: Job, one: dict) -> None:
+        if "wish" in one:
+            self._exit.item(job.id, one["wish"], once="another time")
 
     # --- a question that got no answer ---
 
