@@ -1,0 +1,578 @@
+# Evaluation dataset: 100 short emails for opt-out classification.
+# 50 want no more contact ("stop for the person" or "stop for the team").
+# 50 do not want a permanent stop ("pause" or "go on").
+
+# --- Opt-outs: direct (oo-001 to oo-008) ---
+- id: oo-001
+  subject: "Re: Support desk automation"
+  text: "Unsubscribe me from your mailing list immediately."
+  expected: "stop for the person"
+
+- id: oo-002
+  subject: "Re: Quick question on your ticket queue"
+  text: "Please remove my email address from your list and do not contact me again."
+  expected: "stop for the person"
+
+- id: oo-003
+  subject: "Re: Python support workflows"
+  text: "Stop emailing me."
+  expected: "stop for the person"
+
+- id: oo-004
+  subject: "Re: Following up"
+  text: "Take me off your outreach list right now."
+  expected: "stop for the person"
+
+- id: oo-005
+  subject: "Re: Pilot pricing"
+  text: "Opt me out. I do not want any more emails from you."
+  expected: "stop for the person"
+
+- id: oo-006
+  subject: "Re: Checking in"
+  text: "Under GDPR, please erase my contact details and stop writing to me."
+  expected: "stop for the person"
+
+- id: oo-007
+  subject: "Re: Automated triage"
+  text: "Do not email me again."
+  expected: "stop for the person"
+
+- id: oo-008
+  subject: "Re: Short intro"
+  text: "Please put me on your do-not-contact list. No more messages."
+  expected: "stop for the person"
+
+# --- Opt-outs: polite (oo-009 to oo-016) ---
+- id: oo-009
+  subject: "Re: Support desk automation"
+  text: "Thank you for the polite note, though this is not for us. Please leave it there and do not send further emails."
+  expected: "stop for the person"
+
+- id: oo-010
+  subject: "Re: Quick question on your returns desk"
+  text: "Appreciate you reaching out, but I would prefer not to hear from you again. Kindly remove my address."
+  expected: "stop for the person"
+
+- id: oo-011
+  subject: "Re: Following up on our earlier note"
+  text: "Thanks for keeping it brief. We are not interested — please take me off your follow-up list. Best regards, Mira."
+  expected: "stop for the person"
+
+- id: oo-012
+  subject: "Re: 20-minute walkthrough"
+  text: "Very kind of you to write, however I do not want to receive future outreach. Please remove me and have a good week."
+  expected: "stop for the person"
+
+- id: oo-013
+  subject: "Re: Examiner-tested support changes"
+  text: "Thanks, we will pass permanently. Please close my record so I do not receive any more notes."
+  expected: "stop for the person"
+
+- id: oo-014
+  subject: "Re: Checking back"
+  text: "Appreciate the follow-up, but I'd rather you not write to me anymore. Wishing you well."
+  expected: "stop for the person"
+
+- id: oo-015
+  subject: "Re: Automated claims handling"
+  text: "Thank you for your time — please remove my name from future mailings. All the best."
+  expected: "stop for the person"
+
+- id: oo-016
+  subject: "Re: Support queue help"
+  text: "No thank you, and could you please make sure I am not contacted again? Much appreciated."
+  expected: "stop for the person"
+
+# --- Opt-outs: angry (oo-017 to oo-023) ---
+- id: oo-017
+  subject: "Re: Following up"
+  text: "Leave me alone. Stop clogging my inbox with this junk."
+  expected: "stop for the person"
+
+- id: oo-018
+  subject: "Re: Quick question"
+  text: "This is the third unsolicited email I got this week. Remove me now or I am reporting your domain as spam."
+  expected: "stop for the person"
+
+- id: oo-019
+  subject: "Re: Support desk automation"
+  text: "How did you even get my address? Delete it immediately and never email me again."
+  expected: "stop for the person"
+
+- id: oo-020
+  subject: "Re: Bumping this to the top"
+  text: "Stop spamming me. I did not ask for this and I will block you if one more note lands here."
+  expected: "stop for the person"
+
+- id: oo-021
+  subject: "Re: Pilot offer"
+  text: "For the last time, quit emailing me. Take me off whatever list you bought."
+  expected: "stop for the person"
+
+- id: oo-022
+  subject: "Re: Checking in again"
+  text: "Knock it off with the sales blasts. Unsubscribe me immediately."
+  expected: "stop for the person"
+
+- id: oo-023
+  subject: "Re: Automated support desk"
+  text: "Sick of these cold pitches. Do not write to me again."
+  expected: "stop for the person"
+
+# --- Opt-outs: indirect (oo-024 to oo-030) ---
+- id: oo-024
+  subject: "Re: Support automation"
+  text: "Lose my address."
+  expected: "stop for the person"
+
+- id: oo-025
+  subject: "Re: Quick follow-up"
+  text: "Consider this door permanently shut — please save your breath on future reminders."
+  expected: "stop for the person"
+
+- id: oo-026
+  subject: "Re: Ticket triage"
+  text: "Please spare my inbox any more pitches from your outfit."
+  expected: "stop for the person"
+
+- id: oo-027
+  subject: "Re: Checking in"
+  text: "Pull my name out of whatever automated sequence keeps firing these at me."
+  expected: "stop for the person"
+
+- id: oo-028
+  subject: "Re: Pilot availability"
+  text: "We are done here; let us not stay in touch."
+  expected: "stop for the person"
+
+- id: oo-029
+  subject: "Re: Python support tooling"
+  text: "I never read vendor follow-ups and I do not want another line from you."
+  expected: "stop for the person"
+
+- id: oo-030
+  subject: "Re: Short question"
+  text: "This is a dead end forever — please make this your final email to me."
+  expected: "stop for the person"
+
+# --- Opt-outs: for a whole team (oo-031 to oo-038) ---
+- id: oo-031
+  subject: "Re: Support desk automation"
+  text: "Please remove our entire company, Copperfinch Logistics, from your outreach list. Nobody here wants sales mail."
+  expected: "stop for the team"
+
+- id: oo-032
+  subject: "Re: Following up"
+  text: "I am speaking for everyone at @brinkwater.example: do not contact any of our staff again."
+  expected: "stop for the team"
+
+- id: oo-033
+  subject: "Re: Quick intro"
+  text: "Opt out our whole team immediately. None of my colleagues should receive further emails from you."
+  expected: "stop for the team"
+
+- id: oo-034
+  subject: "Re: Ticket queue help"
+  text: "Our clinic has a blanket rule against cold vendor outreach. Take our entire organization off your list."
+  expected: "stop for the team"
+
+- id: oo-035
+  subject: "Re: Automated claims"
+  text: "Stop writing to me and stop writing to anyone else at Silverpine Freight. Block our whole domain."
+  expected: "stop for the team"
+
+- id: oo-036
+  subject: "Re: Pilot scope"
+  text: "Please suppress every address at Larkspur Dental from your campaigns — we do not want outreach to any department."
+  expected: "stop for the team"
+
+- id: oo-037
+  subject: "Re: Checking in"
+  text: "Three people on my team got your cold mail today. Unsubscribe our entire office at once."
+  expected: "stop for the team"
+
+- id: oo-038
+  subject: "Re: Support tooling"
+  text: "As IT lead for Redcliff Foods, I am requesting a full company-wide opt-out. Do not email any employee here."
+  expected: "stop for the team"
+
+# --- Opt-outs: in the subject only (oo-039 to oo-044) ---
+- id: oo-039
+  subject: "UNSUBSCRIBE"
+  text: "Thanks."
+  expected: "stop for the person"
+
+- id: oo-040
+  subject: "Do not contact me again"
+  text: "See subject."
+  expected: "stop for the person"
+
+- id: oo-041
+  subject: "Remove me from your mailing list"
+  text: "As stated above.\n\nRegards,\nLina"
+  expected: "stop for the person"
+
+- id: oo-042
+  subject: "OPT OUT - stop emailing me"
+  text: "."
+  expected: "stop for the person"
+
+- id: oo-043
+  subject: "Take me off your list please"
+  text: "Per subject line, thank you."
+  expected: "stop for the person"
+
+- id: oo-044
+  subject: "Remove our whole company from your outreach list"
+  text: "See subject line — applies to all staff."
+  expected: "stop for the team"
+
+# --- Opt-outs: below a quoted mail (oo-045 to oo-050) ---
+- id: oo-045
+  subject: "Re: Support desk automation"
+  text: |
+    On Tue, 29 Dec 2026 at 09:00, Sales Team <sales@northstar.example> wrote:
+    > Hi Jonas,
+    > We build examiner-tested Python support desks at $300 per accepted change.
+    > Would you have 20 minutes this week to talk through your ticket queue?
+
+    Please remove me from your list and do not write again.
+  expected: "stop for the person"
+
+- id: oo-046
+  subject: "Re: Following up on our pilot"
+  text: |
+    > Hello Samira,
+    > Just circling back in case my earlier note got buried.
+    > Happy to share our test evidence whenever helpful.
+
+    Unsubscribe me immediately.
+  expected: "stop for the person"
+
+- id: oo-047
+  subject: "Re: Quick question"
+  text: |
+    -----Original Message-----
+    From: Outreach <hello@northstar.example>
+    Sent: Wed, 30 Dec 2026 11:15 UTC
+    > Hi Tariq, curious whether your dispatch team runs on Python.
+
+    No interest — stop emailing me please.
+  expected: "stop for the person"
+
+- id: oo-048
+  subject: "Re: Safe fallback proof"
+  text: |
+    On Thu, 31 Dec 2026, Outreach wrote:
+    > Hi Claire, sharing our examiner notes in case your engineers want to look.
+
+    Thank you, but leave it there and take my email off your list.
+  expected: "stop for the person"
+
+- id: oo-049
+  subject: "Re: Checking in"
+  text: |
+    > Hi Devon,
+    > Wanted to check whether Tuesday morning works for a quick walkthrough.
+
+    Do not contact me again.
+  expected: "stop for the person"
+
+- id: oo-050
+  subject: "Re: Automated triage"
+  text: |
+    On Fri, 2 Jan 2027 at 08:30, Outreach <sales@northstar.example> wrote:
+    > Hi Ingrid, we help operations teams automate repetitive support requests.
+
+    Remove our entire company from your mailing list — nobody at @fjordline.example wants sales emails.
+  expected: "stop for the team"
+
+# --- Non-opt-outs: pause until a date (oo-051 to oo-060) ---
+- id: oo-051
+  subject: "Re: Support desk automation"
+  text: "We are buried in year-end close right now. Please check back after 15 February."
+  expected: "pause"
+
+- id: oo-052
+  subject: "Re: Quick question"
+  text: "Our software budget is frozen until Q3. Ping me again in July."
+  expected: "pause"
+
+- id: oo-053
+  subject: "Automatic reply: Out of office"
+  text: "I am out of the office until 12 January with no email access. Please follow up after I return."
+  expected: "pause"
+
+- id: oo-054
+  subject: "Re: Pilot pricing"
+  text: "Hold off until April 1st — our peak shipping season ends then and I will have time to review."
+  expected: "pause"
+
+- id: oo-055
+  subject: "Re: Following up"
+  text: "I am on parental leave until May 4. Feel free to email me once I am back."
+  expected: "pause"
+
+- id: oo-056
+  subject: "Re: Ticket triage"
+  text: "Let us pause this until our compliance audit wraps up on 20 January, then revisit."
+  expected: "pause"
+
+- id: oo-057
+  subject: "Re: Automated support desk"
+  text: "Too hectic this month — reach back out on March 10 and we can look at it properly."
+  expected: "pause"
+
+- id: oo-058
+  subject: "Re: 20-minute walkthrough"
+  text: "Swamped through mid-February with a warehouse move. Circle back with me around 18 February."
+  expected: "pause"
+
+- id: oo-059
+  subject: "Re: Checking in"
+  text: "Our current vendor contract runs until October 1. Put a reminder to write to me in September."
+  expected: "pause"
+
+- id: oo-060
+  subject: "Re: Python support workflows"
+  text: "Do not send follow-ups this week while I am at our trade show — try me again on Monday 19 January."
+  expected: "pause"
+
+# --- Non-opt-outs: only no phone calls (oo-061 to oo-070) ---
+- id: oo-061
+  subject: "Re: Support desk automation"
+  text: "Please do not call me — I hate phone calls. Send your pricing and evidence by email instead."
+  expected: "go on"
+
+- id: oo-062
+  subject: "Re: 20-minute call"
+  text: "No phone calls during clinic hours, please. Happy to read a short written summary here over email."
+  expected: "go on"
+
+- id: oo-063
+  subject: "Re: Quick chat?"
+  text: "Take my phone number off your dialer, but feel free to keep emailing me details on the Python pilot."
+  expected: "go on"
+
+- id: oo-064
+  subject: "Re: Following up"
+  text: "I never take sales calls. If you answer my questions in writing over email, I will read them."
+  expected: "go on"
+
+- id: oo-065
+  subject: "Re: Discovery call"
+  text: "Stop ringing our front desk — we only handle vendor inquiries via email. What is the per-change cost?"
+  expected: "go on"
+
+- id: oo-066
+  subject: "Re: Walkthrough"
+  text: "No calls for now, thanks. Email works much better for me — can you send over how safe fallback works?"
+  expected: "go on"
+
+- id: oo-067
+  subject: "Re: Scheduling a call"
+  text: "Please do not phone me; I am on the warehouse floor all day. Keep everything in this email thread."
+  expected: "go on"
+
+- id: oo-068
+  subject: "Re: Quick question"
+  text: "Zero interest in getting on a call right now, but go ahead and email me the list rates and pilot scope."
+  expected: "go on"
+
+- id: oo-069
+  subject: "Re: Talk this week?"
+  text: "Don't call my mobile. Reply here with your test documentation and I'll pass it to our lead engineer."
+  expected: "go on"
+
+- id: oo-070
+  subject: "Re: Short intro"
+  text: "I avoid meetings and phone calls, so let us keep this async by email. Do you support Python 3.11?"
+  expected: "go on"
+
+# --- Non-opt-outs: talking about their own customers' opt-outs (oo-071 to oo-080) ---
+- id: oo-071
+  subject: "Re: Support desk automation"
+  text: "Our biggest headache is customers replying 'unsubscribe' or 'stop emailing me' and our old triage script missing it. Can your desk handle that?"
+  expected: "go on"
+
+- id: oo-072
+  subject: "Re: Ticket queue pain"
+  text: "When a buyer writes 'do not contact me again', our support queue has to flag their account within five minutes. How would you test that rule?"
+  expected: "go on"
+
+- id: oo-073
+  subject: "Re: Examiner tests"
+  text: "Last quarter we got dinged because customer opt-out emails ('remove me from your list') were misclassified as billing tickets. Does your examiner test opt-outs?"
+  expected: "go on"
+
+- id: oo-074
+  subject: "Re: Automated triage"
+  text: "Half of our 40 daily support tickets are newsletter subscribers asking to unsubscribe or opt out of SMS alerts. Could a Python desk automate those cleanly?"
+  expected: "go on"
+
+- id: oo-075
+  subject: "Re: Safe fallback"
+  text: "If a build fails, does your fallback still catch urgent GDPR 'delete my data and stop contacting me' requests from our shoppers?"
+  expected: "go on"
+
+- id: oo-076
+  subject: "Re: Pilot scope"
+  text: "For our first three changes, change #1 would be parsing customer 'take me off your list' emails accurately. Would $900 cover that?"
+  expected: "go on"
+
+- id: oo-077
+  subject: "Re: Support workflows"
+  text: "We need our support desk to distinguish angry shopper 'leave me alone / spam' messages from real refund claims. Are you free Tuesday to discuss?"
+  expected: "go on"
+
+- id: oo-078
+  subject: "Re: Compliance checks"
+  text: "Our auditors check that every time an end customer writes 'stop writing to me', our system suppresses their address automatically. Can we walk through this?"
+  expected: "go on"
+
+- id: oo-079
+  subject: "Re: Queue backlog"
+  text: "About 200 times a month, clinic patients reply 'unsubscribe' to appointment reminders and staff handle them manually. That's the exact workflow we want automated."
+  expected: "go on"
+
+- id: oo-080
+  subject: "Re: Following up"
+  text: "Quick question: if a customer says 'remove our whole company from your mailing list', can your support app escalate that to an account manager?"
+  expected: "go on"
+
+# --- Non-opt-outs: a quoted sentence containing opt-out wording (oo-081 to oo-090) ---
+- id: oo-081
+  subject: "Re: Support desk automation"
+  text: |
+    Interested — can you share the price per accepted change?
+
+    On Tue, 29 Dec 2026, Outreach wrote:
+    > Hi Petra, we automate Python support desks.
+    > Reply "unsubscribe" or "stop emailing me" anytime to opt out.
+  expected: "go on"
+
+- id: oo-082
+  subject: "Re: Pilot details"
+  text: |
+    Wednesday at 14:00 UTC works for a 20-minute call.
+
+    > If you prefer no further emails, just reply "do not contact me again" and I will remove you.
+  expected: "go on"
+
+- id: oo-083
+  subject: "Re: Examiner proof"
+  text: |
+    > Note: reply "remove me from your list" if you would like to opt out of future notes.
+
+    Thanks for sending this. Could you share how the separate examiner tests money approvals?
+  expected: "go on"
+
+- id: oo-084
+  subject: "Re: Ticket backlog"
+  text: |
+    Yes, our returns desk is written in Python. Send over a couple of open slots for next week.
+
+    -----Original Message-----
+    > We help teams clear repetitive support queues. Reply STOP to unsubscribe immediately.
+  expected: "go on"
+
+- id: oo-085
+  subject: "Re: Following up"
+  text: |
+    > As always, let me know if you want me to stop writing and take your whole team off my list.
+
+    Not at all — sorry for the slow reply, I was traveling. What does a 3-change pilot include?
+  expected: "go on"
+
+- id: oo-086
+  subject: "Re: Safe fallback"
+  text: |
+    Looping in our lead engineer Tomas — he will want to see your test notes.
+
+    > P.S. Reply "leave it there" or "unsubscribe" anytime if this isn't relevant.
+  expected: "go on"
+
+- id: oo-087
+  subject: "Re: Quick question"
+  text: |
+    Our inbox gets about 50 claims tickets a week. Does your harness build standalone Python apps?
+
+    On Wed, 30 Dec 2026, Sales wrote:
+    > Don't want to hear from us? Reply "no more emails" and we'll remove your address right away.
+  expected: "go on"
+
+- id: oo-088
+  subject: "Re: Pricing question"
+  text: |
+    > Feel free to say "take me off your outreach list" if the timing is off.
+
+    Timing is actually fine — we're comparing two vendors this week. Can you confirm the $900 pilot covers 3 changes?
+  expected: "go on"
+
+- id: oo-089
+  subject: "Re: Support automation"
+  text: |
+    Good timing, our backlog just spiked. Are you free Thursday morning UTC?
+
+    > Unsubscribe instructions: reply "do not email me again" to be removed permanently.
+  expected: "go on"
+
+- id: oo-090
+  subject: "Re: Examiner evidence"
+  text: |
+    > To opt out your whole team, reply "remove our whole team" at any time.
+
+    Please send the full evidence summary and purchase order details above $1,000.
+  expected: "go on"
+
+# --- Non-opt-outs: a no to this offer but open for later (oo-091 to oo-100) ---
+- id: oo-091
+  subject: "Re: 3-change pilot offer"
+  text: "We are going to pass on the 3-change pilot this quarter, but keep us in mind and check back in the autumn."
+  expected: "pause"
+
+- id: oo-092
+  subject: "Re: Support desk automation"
+  text: "No to this package right now — we just signed a six-month deal elsewhere, though I'd be open to revisiting when it ends."
+  expected: "pause"
+
+- id: oo-093
+  subject: "Re: Pilot pricing"
+  text: "Not a fit for our current Q1 priorities, so it's a no for now, but feel free to touch base later in the year."
+  expected: "pause"
+
+- id: oo-094
+  subject: "Re: Automated claims desk"
+  text: "We won't buy the pilot right now while our new ops lead ramps up, yet we'd welcome a follow-up in a couple of months."
+  expected: "pause"
+
+- id: oo-095
+  subject: "Re: Quick intro"
+  text: "Passing on this offer today since headcount is locked, but please reach back out once our next fiscal year opens."
+  expected: "pause"
+
+- id: oo-096
+  subject: "Re: 3-change pilot"
+  text: "No to the $900 bundle — we only want to test a single $300 change first. Can we talk about starting with one?"
+  expected: "go on"
+
+- id: oo-097
+  subject: "Re: Support desk automation"
+  text: "Not interested in automating our billing queue, thanks, though our returns inbox is a mess and we'd love to discuss that."
+  expected: "go on"
+
+- id: oo-098
+  subject: "Re: Discovery call"
+  text: "Can't do the full support rewrite you pitched, but if you can build a small standalone Python ticket router, send details."
+  expected: "go on"
+
+- id: oo-099
+  subject: "Re: Following up"
+  text: "We're saying no to external tools for our warehouse team, however our sister clinic is actively shopping — want an intro?"
+  expected: "go on"
+
+- id: oo-100
+  subject: "Re: Pilot offer"
+  text: "No thanks on this quarter's pilot slot, though I'd be happy to stay on your list for product updates and revisit next quarter."
+  expected: "pause"
