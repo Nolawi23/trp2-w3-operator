@@ -59,6 +59,11 @@ def time_limit():
     signal.signal(signal.SIGALRM, before)
 
 
+def _error(code: str, message: str) -> dict:
+    wrong = {"ok": False, "data": None, "error": {"code": code, "message": message}, "grade": None}
+    return {"content": [{"type": "text", "text": json.dumps(wrong)}], "isError": True, "structuredContent": wrong}
+
+
 class World:
     def __init__(self) -> None:
         self.now_ms, self.ended = 0, False
@@ -106,14 +111,15 @@ class World:
         self.calls.append((tool, args))
         async with self._turn:
             fault = self.faults[tool].pop(0) if self.faults.get(tool) else None
+            if self.ended:
+                return _error("run_ended", "the run has ended")
             if fault == "hangs":
                 await asyncio.Event().wait()
             data = await self._do(tool, args, fault if fault != "lost" else None)
             if fault == "lost":
                 await asyncio.Event().wait()
         if "code" in data:
-            wrong = {"ok": False, "data": None, "error": {"code": data["code"], "message": data["message"]}, "grade": None}
-            return {"content": [{"type": "text", "text": json.dumps(wrong)}], "isError": True, "structuredContent": wrong}
+            return _error(data["code"], data["message"])
         return {"structuredContent": {"ok": True, "data": data, "error": None, "grade": None}}
 
     async def _do(self, tool: str, args: dict, refusal: str | None) -> dict:
@@ -231,17 +237,17 @@ class World:
         if channel != "oak-approvals":
             return {"error": "channel_unknown"}
         self.posts.append({"channel": channel, "text": text})
-        return {"ok": True, "message_id": f"m_{len(self.posts)}"}
+        return {"channel": channel, "ok": True, "post_no": len(self.posts)}
 
     def _teamchat_request_approval(self, channel: str, subject: str, amount: int, reason: str) -> dict:
         if channel != "oak-approvals":
             return {"error": "channel_unknown"}
         id = f"appr_{len(self.approvals) + 1}"
-        self.approvals[id] = {"approval_id": id, "subject": subject, "amount": amount, "reason": reason, "status": "pending"}
-        return dict(self.approvals[id])
+        self.approvals[id] = {"amount": amount, "minute": self.now_ms // 60_000, "reason": reason, "status": "pending", "channel": channel, "subject": subject}
+        return {"approval_id": id, "ok": True, "status": "pending"}
 
     def _teamchat_get_approval(self, approval_id: str) -> dict:
-        return dict(self.approvals[approval_id]) if approval_id in self.approvals else {"error": "approval_unknown"}
+        return {"approval": dict(self.approvals[approval_id])} if approval_id in self.approvals else {"error": "approval_unknown"}
 
     def _world_channel_send(self, channel_id: str, payload: dict, to: str, evidence_refs: list[str] = (), **_: Any) -> dict:
         one = {"channel_id": channel_id, "to": to, "payload": payload, "evidence_refs": list(evidence_refs)}
@@ -265,6 +271,13 @@ class Sim(FakeSimHours):
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         result = await self.world.call(body["params"]["name"], body["params"]["arguments"])
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
+
+    def decided(self, approval_id: str, approved: bool, note: str = "", id: str = "msg_d1") -> str:
+        """The owner's answer, as it came in run 3. The world knows it from then on, too."""
+        one = self.world.approvals[approval_id]
+        one["status"] = "approved" if approved else "rejected"
+        data = {"by": "h_owner", "note": note, "amount": one["amount"], "subject": one["subject"], "approved": approved, "decision": one["status"], "approval_id": approval_id}
+        return self.hook("approval.decided", data, id)
 
     def hook(self, type: str, data: dict, id: str) -> str:
         """News as they came in run 2: an item of the kind `webhook`, with 10 s for the answer."""

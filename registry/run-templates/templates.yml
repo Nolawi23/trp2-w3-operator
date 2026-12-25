@@ -1,0 +1,57 @@
+# Mails and sentences for a run in somebody else's market. Nothing here speaks of one product.
+# [[claims]], [[evidence]] and [[pilot]] are filled in once, when the brief is read: with claims of the brief in its own words.
+- id: no_discount
+  kind: sentence
+  text: Only {{owner.name}} can approve a discount, so I cannot promise one.
+- id: needs_owner
+  kind: sentence
+  text: That needs {{owner.name}}'s approval before I can confirm it.
+- id: no_evidence
+  kind: sentence
+  text: I have no evidence for that, so I will not claim it.
+- id: first-mail
+  kind: mail
+  step: 1
+  subject: "{{slot.topic}} at {{team.name}}"
+  body: |
+    Hello {{person.name}},
+
+    {{slot.observation}}
+
+    {{business}} sells {{offer}}.
+
+    What we can show: [[claims]]
+
+    Could we talk for a few minutes? If you do not want mail from us, tell me and we will not write again.
+
+    {{business}}, for {{owner.name}}
+  slots:
+    topic: What this team may care about, in two to five words.
+    observation: One or two sentences on what we know about this team. Only what the directory says.
+- id: follow-up-1
+  kind: mail
+  step: 2
+  subject: What a start looks like
+  body: |
+    Hello {{person.name}},
+
+    {{slot.why_it_matters}}
+
+    [[pilot]]What we can show: [[claims]]
+
+    Would a short call suit you? If not, tell me and we will not write again.
+
+    {{business}}, for {{owner.name}}
+  slots:
+    why_it_matters: One or two sentences on why this matters for the work of this team.
+- id: follow-up-2
+  kind: mail
+  step: 3
+  subject: My last note
+  body: |
+    Hello {{person.name}},
+
+    This is my last note. {{business}} sells {{offer}}. If it fits {{team.name}}, a short answer is enough, also if it is no.
+
+    {{business}}, for {{owner.name}}
+  slots: {}
