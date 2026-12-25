@@ -104,11 +104,11 @@ class Desk:
         return percent, str(answer["approval_id"])
 
     async def stage(self, key: str, lead: str, stage: str, reason: str) -> str:
-        """Bring the company to this stage, through the steps that the CRM asks for. It never goes back to an earlier one."""
+        """Bring the company to this stage, through the steps that the CRM asks for. It never goes back to an earlier one, but a no of one person ends when a colleague talks with us."""
         now = str(((await self.world.call("crm_get_lead", lead_id=lead)).get("lead") or {}).get("stage") or "new")
         if now == stage or now == "pilot_ordered" and stage in (*_FIRST_STEPS, *_AFTER_THEM):
             return now
-        if stage in _FIRST_STEPS and (now not in _FIRST_STEPS or _FIRST_STEPS.index(now) > _FIRST_STEPS.index(stage)):
+        if stage in _FIRST_STEPS and now not in ("opted_out", "declined") and (now not in _FIRST_STEPS or _FIRST_STEPS.index(now) > _FIRST_STEPS.index(stage)):
             return now
         before = _FIRST_STEPS[_FIRST_STEPS.index(now) + 1 :] if now in _FIRST_STEPS and stage in (*_AFTER_THEM, "qualified") else ()
         for step in dict.fromkeys([*before, stage]):

@@ -1,8 +1,7 @@
 """The operator: answers the five tools of Sim Hours over Relay and works on the open run.
 
-Start with: python -m gatehouse.simhours.agent --stand-in
-Until the agents are joined (step 8), a stand-in takes their place: opt-outs, the owner's changes, decisions and the stop
-work, and nobody is written to.
+Start with: python -m gatehouse.simhours.agent
+With --stand-in nobody is written to: opt-outs, the owner's changes, decisions and the stop work, and no model is asked.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import asyncio
 import logging
 import signal
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +19,10 @@ from typing import Any
 import httpx
 
 from gatehouse import config
+from gatehouse.agents.crew import Crew
+from gatehouse.agents.gateway import Gateway
+from gatehouse.agents.providers import KEYS, Provider, connect
+from gatehouse.agents.spend import Spend
 from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
 from gatehouse.simhours import contract_shapes as shapes
@@ -116,8 +120,21 @@ def stand_in(reads: Any) -> dict[str, Any]:
     return {"think": _silent}
 
 
+def with_models(providers: dict[str, Provider], spend: Spend, **options: Any) -> Callable[[Any], dict[str, Any]]:
+    """The real agents. Every run gets a gateway of its own, and all of them share the books of what models cost."""
+    return lambda reads: {"crew": Crew(Gateway(providers, spend, **options), reads)}
+
+
+def _key_of(name: str) -> str | None:
+    """A model without a key is left out."""
+    try:
+        return config.read_key(config.KEYS_FILE, name)
+    except config.ConfigError:
+        return None
+
+
 def build(
-    relay_key: str, *, agents: Callable[[Any], dict] = stand_in, state_dir: Path = config.STATE_DIR, captures_dir: Path = config.CAPTURES_DIR, traces_dir: Path = config.TRACES_DIR,
+    relay_key: str, *, agents: Callable[[Any], dict], state_dir: Path = config.STATE_DIR, captures_dir: Path = config.CAPTURES_DIR, traces_dir: Path = config.TRACES_DIR,
     transport: httpx.AsyncBaseTransport | None = None, timing: SessionTiming = SessionTiming(), world_timing: WorldTiming = WorldTiming(), core_timing: config.CoreTiming = TIMING,
 ) -> RelayWorker:
     """`agents` gets the reads of a run and gives what the core needs of them: `crew`, or `think` in a test."""
@@ -130,8 +147,14 @@ def build(
     return RelayWorker(AgentHandler(store, captures, transport, open_session), store, captures, relay_key=relay_key, transport=transport, timing=config.RELAY)
 
 
-async def _run(relay_key: str) -> None:
-    worker = build(relay_key)
+async def _run(relay_key: str, alone: bool) -> None:
+    if alone:
+        agents = stand_in
+    else:
+        providers = connect(_key_of)
+        agents = with_models(providers, Spend(config.SPEND_FILE, config.PAID_CAP_USD, time.time))
+        logger.info("The agents are joined. We have keys for: %s", ", ".join(sorted(providers)))
+    worker = build(relay_key, agents=agents)
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, worker.stop)
     await worker.run_forever()
@@ -139,17 +162,21 @@ async def _run(relay_key: str) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m gatehouse.simhours.agent", description="The operator for Sim Hours.")
-    parser.add_argument("--stand-in", action="store_true", required=True, help="run without agents: nobody is written to. The agents are joined in step 8")
-    parser.parse_args(argv)
+    parser.add_argument("--stand-in", action="store_true", help="run without agents: nobody is written to")
+    alone = parser.parse_args(argv).stand_in
     try:
         relay_key = config.read_key(config.KEYS_FILE, config.RELAY_KEY_NAME)
     except config.ConfigError as exc:
         print(exc, file=sys.stderr)
         return 2
+    if not alone and not any(_key_of(name) for name in KEYS.values()):
+        print(f"No key for a model in {config.KEYS_FILE}, so no agent can work. Add one of {', '.join(KEYS.values())}, or use --stand-in.", file=sys.stderr)
+        return 2
     setup_logging()
-    logger.warning("A stand-in takes the place of the agents: this program writes to nobody")
+    if alone:
+        logger.warning("A stand-in takes the place of the agents: this program writes to nobody")
     try:
-        asyncio.run(_run(relay_key))
+        asyncio.run(_run(relay_key, alone))
     except RelayAuthError as exc:
         print(exc, file=sys.stderr)
         return 1

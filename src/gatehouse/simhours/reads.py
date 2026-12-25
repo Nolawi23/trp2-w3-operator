@@ -64,7 +64,7 @@ class Directory:
         channels = (await self._world.call("world_channel_list")).get("channels") or []
         people = brief.people(view)
         self._ledger.set("people", people)
-        self._ledger.set("leads", {one["lead_id"]: {"company": one.get("company") or one["lead_id"], "size": one.get("size")} for one in leads})
+        self._ledger.set("leads", {one["lead_id"]: {"company": one.get("company") or one["lead_id"], "size": one.get("size"), "stage": one.get("stage")} for one in leads})
         mail, chat = {}, None
         for one in channels:
             person = str(one.get("owner") or "").removeprefix("person:") if str(one.get("owner") or "").startswith("person:") else None

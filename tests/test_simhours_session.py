@@ -26,10 +26,10 @@ CORE = CoreTiming(door_gives_up_s=3, stop_waits_s=0.8)
 class Agent:
     """The program on one folder. A second one on the same folder is a restart."""
 
-    def __init__(self, root, sim=None, think=None, timing=QUICK) -> None:
+    def __init__(self, root, sim=None, think=None, timing=QUICK, agents=None, world=WORLD, core=CORE) -> None:
         self.root, self.sim, self.heard, self._think = root, sim or Sim(), [], think
         self.world = self.sim.world
-        self.worker = build(RELAY_KEY, state_dir=root / "state", captures_dir=root / "captures", traces_dir=root / "traces", transport=self.sim.transport(), agents=lambda reads: {"think": self.think}, timing=timing, world_timing=WORLD, core_timing=CORE)
+        self.worker = build(RELAY_KEY, state_dir=root / "state", captures_dir=root / "captures", traces_dir=root / "traces", transport=self.sim.transport(), agents=agents or (lambda reads: {"think": self.think}), timing=timing, world_timing=world, core_timing=core)
         self.handler = self.worker.handler
 
     async def think(self, event, run) -> Work:

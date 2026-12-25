@@ -339,11 +339,34 @@ class Session:
 
     async def _work_due(self) -> None:
         try:
+            self._first_mails()
             await self.run.work_due()
         except Exception as fault:
             logger.warning("What is due did not run (%s: %s)", type(fault).__name__, fault)
         finally:
             self._working.pop("due", None)
+
+    def _first_mails(self) -> None:
+        """Every new lead gets a first mail from us, whoever writes first. That needs no judgement, so code gives the task and no model can forget a lead.
+
+        The core still decides whether it may go out, and it waits for the answers of the owner's people like every first mail.
+        """
+        crew, store = self.run.crew, self.run.store
+        writer = next((id for id, trigger in crew.triggers() if trigger.get("task") and self.run.live.get("agent", id)["tools"].get("mail", "never") != "never"), None) if crew else None
+        if writer is None:
+            return
+        for team, lead in self.ledger.get("leads", {}).items():
+            if lead.get("stage") not in (None, "new"):  # observed: a lead that nobody has worked on is `new`
+                continue
+            if store.one("SELECT 1 FROM events WHERE kind = 'mail.received' AND team = ? UNION SELECT 1 FROM jobs WHERE agent = ? AND kind = 'task' AND team = ?", team, writer, team):
+                continue  # they wrote already and get an answer, or the task is there
+            if store.one("SELECT 1 FROM contacts WHERE team = ? AND left_alone_since IS NOT NULL", team):
+                continue  # observed rule: after an opt-out a colleague hears from us only when they write on their own
+            for person in crew.files.people_of(team):
+                task, refused = crew.files.may_assign(writer, team, person, "Write the first mail to this new lead.", forecast=True)
+                if refused is None:
+                    crew.add(writer, "task", f"{person}:{crew.files.campaign}:1", person=person, team=team, task=task)
+                    break
 
     async def _tidy(self) -> None:
         await self._record_opt_outs()
