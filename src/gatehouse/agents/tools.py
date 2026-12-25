@@ -127,6 +127,10 @@ class Desk:
                 return bool(self.record["memory"]["writes"])
             case "load_skill":
                 return bool(self.record["skills"])
+            case "note_rule":
+                return job.person is not None and not prospect  # somebody has to have said it
+            case "hold":
+                return not prospect
         return True
 
     def _ends(self) -> set[str]:

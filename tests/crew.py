@@ -17,6 +17,8 @@ from market import MONDAY, Market
 
 FAST_JOBS = replace(JOBS, call_gives_up_s=1, short_wait_s=0.02, rest_s=0.05, read_gives_up_s=0.5)
 FILES = registry.load(REGISTRY_DIR)
+QUIET = registry.load(REGISTRY_DIR)  # the lead neither asks first nor plans, so a test sees only what it is about
+QUIET.entries["agent"]["lead"] = {**FILES.get("agent", "lead"), "triggers": [trigger for trigger in FILES.get("agent", "lead")["triggers"] if "due" not in trigger]}
 DOWN = Fault("HTTP 503: overloaded", status=503)
 
 
@@ -78,7 +80,7 @@ class Office(Market):
         self.reads = LocalReads(lambda: self.run.clock.now()) if reads is True else reads
         gateway = Gateway({name: self.models for name in ("gemini", "groq", "openrouter")}, self.spend, timing=timing, pause=False)
         self.crew = Crew(gateway, self.reads or None)
-        super().__init__(folder, files=files or FILES, crew=self.crew, **options)
+        super().__init__(folder, files=files or QUIET, crew=self.crew, **options)
 
     async def close(self):
         await super().close()

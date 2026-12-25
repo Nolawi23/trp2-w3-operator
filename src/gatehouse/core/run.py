@@ -131,9 +131,7 @@ class Run:
                     await self._work_on(row["id"], again=True)
         await self._exit.work_due()
         if self.crew:
-            await self.crew.heartbeat.beat()
-            await self.crew.work(until)
-            await self._exit.work_due()
+            await self.crew.go_on(until)
 
     async def stop(self, reason: str) -> int:
         """The kill switch. Gives the number of actions that are saved but not finished."""

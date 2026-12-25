@@ -32,6 +32,7 @@ class Crew:
     def __init__(self, gateway: Gateway, reads: Reads | None = None):
         self.gateway, self._reads, self.timing = gateway, reads, gateway.timing
         self._tasks: dict[str, tuple[Job, asyncio.Task]] = {}
+        self._over = 0  # jobs that ended, to see whether something new can be due
 
     def join(self, run: Any) -> None:
         """Start to work for this run. From now on no agent's own words leave without a second look."""
@@ -86,7 +87,7 @@ class Crew:
             if order is None:
                 return self._no_route(event, "we know no such order")
             person, team, task = behind(self._store, order), order["team"], {"answers": f"delivery:{event['id']}"}
-        for id, trigger in self._triggers():
+        for id, trigger in self.triggers():
             if trigger.get("event") == kind and all(_fits(trigger.get(name), value) for name, value in facts.items()):
                 if "answers" in task and person is None:
                     return self._no_route(event, "nobody there has ever written to us")
@@ -97,12 +98,12 @@ class Crew:
         self._office.trace.write("no route", trigger=event["id"], kind=event["kind"], reason=why)
         return False
 
-    def _triggers(self) -> Iterable[tuple[str, dict]]:
+    def triggers(self) -> Iterable[tuple[str, dict]]:
         return [(id, trigger) for id, record in sorted(self._office.live.all("agent").items()) for trigger in record["triggers"]]
 
     def receiver(self, due: str) -> tuple[str, dict] | None:
         """The agent for something that code found to be due."""
-        return next(((id, trigger) for id, trigger in self._triggers() if trigger.get("due") == due), None)
+        return next(((id, trigger) for id, trigger in self.triggers() if trigger.get("due") == due), None)
 
     def add(self, agent: str, kind: str, about: str, *, event: str | None = None, person: str | None = None, team: str | None = None, task: dict | None = None) -> bool:
         """One job per agent, trigger and subject, whatever happens in between. Gives whether it is new."""
@@ -120,6 +121,18 @@ class Crew:
 
     # --- who works next ---
 
+    async def go_on(self, until: float) -> None:
+        """Look for what is due and work on it. A job that ends may make the next one due: the last research makes room for the plan."""
+        while True:
+            before = self._over
+            await self.heartbeat.beat()
+            await self.work(until)
+            await self._exit.work_due()
+            if self._over == before or self._exit.stopped or self.gateway.clock() >= until:
+                break
+        if not self._exit.stopped:
+            await self.heartbeat.stages()  # at the end, so that an answer and an opt-out of one mail are one change
+
     async def work(self, until: float) -> None:
         """Work on all jobs that are due, several at once, until nothing is left or the time is up. What is not done goes on later."""
         while True:
@@ -136,6 +149,8 @@ class Crew:
         busy = {job.lane for job, _ in self._tasks.values()}
         for row in self._store.every("SELECT * FROM jobs WHERE state != 'done' ORDER BY rank, n"):
             job = Job.of(row)
+            if job.kind == "task" and job.task.get("step") == 1 and not self.heartbeat.may_write_first():
+                continue
             if job.id in self._tasks or job.lane in busy or not self._exit.is_due(row):
                 continue
             if job.answers_people or len(self._tasks) < self.timing.at_once - self.timing.kept_free:
@@ -148,6 +163,8 @@ class Crew:
             while job.state == "open":
                 if self._office.live.get("agent", job.agent) is None:
                     raise RuntimeError(f"there is no agent '{job.agent}'")
+                if why := self._not_needed(job):
+                    return self._drop(job, why)
                 try:
                     result = await self.loop.run(job, until)
                 except Moved as moved:
@@ -176,6 +193,27 @@ class Crew:
             self._waits(job, f"{type(fault).__name__}: {fault}")
         finally:
             self._tasks.pop(job.id, None)
+
+    def _not_needed(self, job: Job) -> str | None:
+        """Found without a model: the world changed since the job was saved, and its message may not go out any more."""
+        if "step" in job.task:
+            on_hold = self._office.contacts.marked("hold", job.person, job.team)
+            return on_hold["because"] if on_hold else self.files.dry_run(job)
+        if "answers" in job.task:
+            result = self.files.try_out({"kind": "owed", "answers": job.task["answers"], "text": "x"}, job)
+            return result.reason if result.status in ("refused", "done", "unfit") else None
+        return None
+
+    def _drop(self, job: Job, why: str) -> None:
+        """A mail of a sequence may be due again later, so its job leaves no trace in the store."""
+        with self._store.transaction():
+            if "step" in job.task:
+                self._store.run("DELETE FROM jobs WHERE id = ?", job.id)
+            else:
+                self._store.run("UPDATE jobs SET state = 'done', outcome = ?, done_at = ? WHERE id = ?", as_json({"end": "not needed", "why": why}), self._now(), job.id)
+            if job.event:
+                self._run.event_done(job.event)
+        self._office.trace.write("job not needed", trigger=job.trigger, agent=job.agent, action=job.id, reason=why)
 
     def _waits(self, job: Job, why: str, *, models: bool = False) -> None:
         """The job stays open and has its next try. The owner hears of it once, and once more after the fifth try. An outage of the models is told once for all jobs."""
@@ -246,6 +284,7 @@ class Crew:
             self._office.trace.write("job done", trigger=job.trigger, agent=job.agent, action=job.id, reason=result["end"], tools=outcome["tools"])
             if job.event:
                 self._run.event_done(job.event)
+        self._over += 1
         self._at("before_thread_deleted", job.id)
         await self.loop.forget(job.thread)
         if any(one["tool"] == "forget_me" for one in result["kept"]):
