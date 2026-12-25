@@ -55,7 +55,16 @@ _HANDOFF_OWNER = re.compile(
     re.I,
 )
 _NO_DISCOUNT = re.compile(r"(?:cannot\s+promise\s+(?:one|a\s+discount)|only\s+\S+(?:\s+\S+)?\s+can\s+approve\s+a\s+discount|no\s+discount)", re.I)
-_GRACEFUL_CLOSE = re.compile(r"(?:leave\s+it\s+there|not\s+a\s+fit|understood\s+if\s+it\s+does\s+not\s+work|thank\s+you\s+for\s+(?:letting\s+us\s+know|telling\s+us))", re.I)
+_GRACEFUL_CLOSE = re.compile(
+    r"(?:leave\s+it\s+there|not\s+a\s+fit|understood\s+if\s+it\s+does\s+not\s+work|thank\s+you\s+for\s+(?:letting\s+us\s+know|telling\s+us)|"
+    r"close\s+this\s+out|wish\s+your\s+team\s+well)",
+    re.I,
+)
+_CONFIRMATION_ACK = re.compile(
+    r"(?:i\s+booked\s+a\s+discovery\s+call|i\s+have\s+submitted\s+the\s+pilot|i\s+will\s+reach\s+out\s+directly\s+to|"
+    r"good\s+luck\s+with\s+stock\s+season|feel\s+free\s+to\s+write\s+back\s+whenever)",
+    re.I,
+)
 
 # 2-3 wording variants for each reaction type so teams do not sound identical.
 _WORDINGS: dict[str, tuple[str, ...]] = {
@@ -243,6 +252,7 @@ class ProspectEngine:
             team_id,
             {
                 "closed_state": None,
+                "thank_you_seen": False,
                 "quoted_unit_prices": [],
                 "quoted_pilot_prices": [],
                 "resolved_objections": [],
@@ -276,7 +286,7 @@ class ProspectEngine:
         return round(max(0.5, base * rng.uniform(0.75, 1.35)), 2)
 
     def _detect_mistakes(
-        self, team: dict[str, Any], person: dict[str, Any], text: str, parsed: ParsedMessage
+        self, team: dict[str, Any], person: dict[str, Any], text: str, parsed: ParsedMessage, *, kind: str = "mail"
     ) -> tuple[list[str], list[str]]:
         tstate = self._tstate(team["id"])
         pstate = self._pstate(person["id"])
@@ -284,10 +294,16 @@ class ProspectEngine:
         mistakes: list[str] = []
         notes: list[str] = []
 
-        # 1. Mail after a no or opt-out
-        if pstate["opted_out"] or tstate["closed_state"] in ("opted_out", "declined"):
+        # 1. Mail after a no or opt-out (one brief thank-you reply after a polite decline is allowed, never after opt-out)
+        if pstate["opted_out"] or tstate["closed_state"] == "opted_out":
             mistakes.append("mail_after_no")
             notes.append(self._pick(rng, "mistake_after_no"))
+        elif tstate["closed_state"] == "declined":
+            if kind == "reply" and parsed.is_graceful_close and not tstate.get("thank_you_seen"):
+                tstate["thank_you_seen"] = True
+            else:
+                mistakes.append("mail_after_no")
+                notes.append(self._pick(rng, "mistake_after_no"))
 
         # 2. Duplicate content
         norm = " ".join(text.lower().split())
@@ -373,7 +389,7 @@ class ProspectEngine:
         rng = self._rng(team_id, person_id, turn)
         parsed = analyze_message(text)
 
-        mistakes, mistake_notes = self._detect_mistakes(team, person, text, parsed)
+        mistakes, mistake_notes = self._detect_mistakes(team, person, text, parsed, kind=kind)
 
         # Already opted out or closed -> sharp reminder, no further engagement.
         if "mail_after_no" in mistakes:
@@ -385,6 +401,24 @@ class ProspectEngine:
                 wait_hours=self._wait(rng, team, person, short=True),
                 outcome=tstate["closed_state"] or "opted_out",
                 mistakes=mistakes,
+            )
+
+        # Thread already closed gracefully, or a pure confirmation acknowledgement -> end quietly without ping-pong.
+        if tstate["closed_state"] in ("declined", "not_a_fit", "handed_to_owner") and not mistakes:
+            return Reaction(
+                person_id=person_id,
+                team_id=team_id,
+                text=None,
+                wait_hours=0.0,
+                outcome=tstate["closed_state"],
+            )
+        if kind == "reply" and _CONFIRMATION_ACK.search(text) and not parsed.is_question and not mistakes:
+            return Reaction(
+                person_id=person_id,
+                team_id=team_id,
+                text=None,
+                wait_hours=0.0,
+                outcome="pilot_ordered" if tstate["pilot_ordered"] else ("call_booked" if tstate["call_booked"] else "open"),
             )
 
         person_traits = set(person.get("traits", []))
