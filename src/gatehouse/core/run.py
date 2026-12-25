@@ -303,8 +303,9 @@ class Run:
     def _opted_out(self, payload: dict, event: str, person: str) -> None:
         """A clear phrase counts at once, also when no model answers. An agent still reads the mail: it may be about the whole team."""
         subject, text = (value if isinstance(value := payload.get(name), str) else "" for name in ("subject", "text"))
+        ours = [row["text"] for row in self.store.every("SELECT text FROM actions WHERE person = ? AND kind IN ('mail', 'reply', 'owed') AND text IS NOT NULL AND state IN ('sending', 'done', 'unknown')", person)]
         for _, rule in sorted(self.live.all("rule").items()):
-            if rule.get("type") == "never_contact" and (sentence := asks_to_stop(subject, text, rule.get("values", {}))):
+            if rule.get("type") == "never_contact" and (sentence := asks_to_stop(subject, text, rule.get("values", {}), ours)):
                 self.leave_alone(person=person, because=event)
                 self._exit.item(event, f"{self._office.name(person)} asked us to stop: \"{sentence}\" We do not write to them any more.")
                 return

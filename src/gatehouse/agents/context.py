@@ -16,7 +16,6 @@ from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
 from gatehouse.core.memory import EDITS
-from gatehouse.core.optout import written_by_them
 from gatehouse.core.text import money
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.registry import is_approved, rule_text
@@ -111,8 +110,8 @@ class Builder:
             return None
         said = json.loads(row["payload"])
         subject, text = (value if isinstance(value := said.get(name), str) else "" for name in ("subject", "text"))
-        own = written_by_them(text)
-        body = "\n".join(filter(None, [f"Subject: {subject}" if subject else "", own or text, "[They quote an older mail below. It is left out.]" if own and own != text.strip() else ""]))
+        own = self.files.their_words(row["person"], text)
+        body = "\n".join(filter(None, [f"Subject: {subject}" if subject else "", own or text, "[They quote an older mail. It is left out.]" if own and own != text.strip() else ""]))
         return Part("The message to work on", outside(f"{self.files.name(row['person'])} wrote on {row['at'][:16]}", body), row["n"])
 
     async def _thread(self, most: int) -> Part | None:
@@ -133,7 +132,7 @@ class Builder:
 
     def _as_text(self, one: dict) -> str:
         if one["theirs"]:
-            return outside(f"{self.files.name(one['person'])} wrote on {one['at'][:16]}", f"{one['subject']}\n{written_by_them(one['text']) or one['text']}")
+            return outside(f"{self.files.name(one['person'])} wrote on {one['at'][:16]}", f"{one['subject']}\n{self.files.their_words(one['person'], one['text']) or one['text']}")
         return f"We wrote on {one['at'][:16]}:\n{harmless(one['text'])}"
 
     async def _summary(self, covers: list[dict], shown: list[str]) -> str:

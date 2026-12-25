@@ -18,7 +18,6 @@ from gatehouse import vocabulary
 from gatehouse.agents.files import Files, in_lines, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
-from gatehouse.core.optout import written_by_them
 from gatehouse.core.store import hash_of
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
@@ -292,7 +291,7 @@ class Desk:
 
     def _stands_there(self, quote: str) -> bool:
         said = self.message
-        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{written_by_them(str(said.get('text') or ''))}")
+        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{self.files.their_words(self.job.person, str(said.get('text') or ''))}")
 
     async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
         whom, wrong = self._whom(who, colleague)

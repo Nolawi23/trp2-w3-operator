@@ -6,7 +6,7 @@ import pytest
 
 from gatehouse import registry
 from gatehouse.config import REGISTRY_DIR
-from gatehouse.core.optout import asks_to_stop, written_by_them
+from gatehouse.core.optout import asks_to_stop, matcher, written_by_them
 from market import Market, call, mail, reply
 
 VALUES = registry.load(REGISTRY_DIR).get("rule", 1)["values"]
@@ -72,3 +72,74 @@ async def test_a_new_phrase_is_an_entry(market):
     await market.changes(entry="rule", id=1, set={"values": {"phrases": ["let us be"]}})
     await market.hears("hanna", "Just let us be.")
     assert market.run.contacts.left_alone("hanna", None)
+
+
+CLEAR = """I'd like to opt out.
+Opting out
+Take us off your mailing list
+We want no further contact
+Do not message me on any channel
+I no longer wish to receive these messages
+Please cease all communication
+Remove all of our staff from your outreach
+If you don't stop contacting us, I will report you.
+We do not want to hear from you.
+Please don't reach out to us again.
+I would prefer not to be contacted.
+These emails have to stop.
+Hi Selam,\\nunsubscribe\\nInes""".splitlines()
+NOT_ONE = """Our users opt out of newsletters, can it handle that?
+Do not contact me by phone, email is fine
+Please don't stop writing to me
+A customer wrote 'unsubscribe me' and the agent ignored it
+We want to unsubscribe from our old help desk. Can you replace it?
+We are opting out of the old system in May.
+What does it do when a mail says "Stop. Do not contact me again."?
+There are no more emails in the queue on a good day.
+We do not want to receive emails from customers twice.
+Can it remove people from the list on its own?
+Do not write to me at this address, use the new one.
+Does your app stop all messages at night?
+You did not contact us last week.""".splitlines()
+
+
+@pytest.mark.parametrize("text", [line.replace("\\n", "\n") for line in CLEAR])
+def test_general_patterns_find_a_clear_opt_out(text):
+    assert asks_to_stop("", text, VALUES)
+
+
+@pytest.mark.parametrize("text", NOT_ONE)
+def test_words_about_others_or_about_one_channel_are_no_opt_out(text):
+    assert asks_to_stop("", text, VALUES) is None
+
+
+ABOVE = "On Mon, 28 Dec 2026 at 09:00, Gatehouse wrote:\n"
+
+
+@pytest.mark.parametrize("text", [
+    f"{ABOVE}{QUOTED}\n\nPlease opt me out.", f"Hello,\n\n{ABOVE}\n> Hello Ines,\n>\n> Gatehouse, for Selam\nPlease opt me out.",
+    f"{ABOVE}{OUR_MAIL}\n\nPlease opt me out.", f"-----Original Message-----\nFrom: Gatehouse\n{OUR_MAIL}\n\nPlease opt me out.",
+])
+def test_an_opt_out_below_the_quoted_mail_counts(text):
+    assert asks_to_stop("", text, VALUES, ours=[OUR_MAIL]) == "Please opt me out."
+
+
+@pytest.mark.parametrize("text", [
+    f"{ABOVE}{QUOTED}\n\nThat sounds good.", f"Yes.\n\n{ABOVE}{OUR_MAIL}\n\nThat sounds good.",
+    f"{ABOVE}> If this is not for you, one short line from you is enough for us, then write\nunsubscribe me\n> and we will not write again.\n\nThat sounds good.",
+])
+def test_our_own_words_never_count_wherever_they_stand(text):
+    assert asks_to_stop("", text, VALUES, ours=[OUR_MAIL]) is None and "That sounds good." in written_by_them(text, [OUR_MAIL])
+
+
+async def test_an_opt_out_below_our_own_mail_counts_in_a_run(market):
+    first = await market.hears("ines", "What does it cost?")
+    await market.write(reply(first, "Thank you. Happy to explain.\n\nGatehouse"))
+    await market.hears("ines", f"{ABOVE}{market.sent()[-1]}\n\nPlease opt me out.")
+    assert market.run.contacts.left_alone("ines", None)
+
+
+def test_the_notation_of_the_rule_cannot_break_the_search():
+    assert matcher("stop writing/mailing [to] me").search("please stop writing to me") and matcher("a_b/c").search("a b") and not matcher("a_b/c").search("a")
+    for odd in ("(", "[", "a//b", "*", ""):
+        matcher(odd)

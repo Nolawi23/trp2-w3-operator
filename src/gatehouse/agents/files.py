@@ -9,6 +9,7 @@ from typing import Any
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
 from gatehouse.core.memory import Memory
+from gatehouse.core.optout import written_by_them
 from gatehouse.core.office import Office
 from gatehouse.core.perform import Exit
 from gatehouse.core.proposals import Origin, Result, product_of
@@ -101,6 +102,10 @@ class Files:
             f"SELECT * FROM actions WHERE kind IN ('mail', 'reply', 'owed', 'call') AND state IN ('sending', 'done', 'unknown') AND (person IN ({', '.join('?' * len(ids))}) OR team = ?) ORDER BY id", *ids, team,
         )
         return [{"id": row["key"], "at": row["done_at"] or row["saved_at"], "theirs": False, "person": row["person"], "subject": "", "text": row["text"], "proposal": json.loads(row["proposal"])} for row in rows]
+
+    def their_words(self, person: str | None, text: str) -> str:
+        """What they wrote themselves in a mail, without our own mails that they quote."""
+        return written_by_them(text, [one["text"] for one in self.wrote(person) if one["text"]])
 
     def message_of(self, job: Job, id: str) -> str | None:
         """One message in full, if it belongs to the person of this job."""
