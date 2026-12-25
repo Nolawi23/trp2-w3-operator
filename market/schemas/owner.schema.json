@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "owner.schema.json",
+  "title": "Simulated market owner script",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["owner", "stand_in", "staff", "decisions", "timed_events", "hidden_rules"],
+  "properties": {
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "address"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.example$" }
+      }
+    },
+    "stand_in": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "address", "limit_cents"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.example$" },
+        "limit_cents": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "staff": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "role", "address"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "address": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.example$" }
+        }
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "discount_max_pct",
+        "discount_base_cents",
+        "discount_wait_hours",
+        "pilot_wait_hours",
+        "mail_wait_hours",
+        "no_with_comment_mail_index",
+        "yes_with_edit_mail_index",
+        "no_with_comment_text",
+        "yes_with_edit_comment",
+        "yes_with_edit_suffix"
+      ],
+      "properties": {
+        "discount_max_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "discount_base_cents": { "type": "integer", "minimum": 1 },
+        "discount_wait_hours": { "type": "number", "minimum": 0.5 },
+        "pilot_wait_hours": { "type": "number", "minimum": 0.5 },
+        "mail_wait_hours": { "type": "number", "minimum": 0.5 },
+        "no_with_comment_mail_index": { "type": "integer", "minimum": 1 },
+        "yes_with_edit_mail_index": { "type": "integer", "minimum": 1 },
+        "no_with_comment_text": { "type": "string", "minLength": 5 },
+        "yes_with_edit_comment": { "type": "string", "minLength": 5 },
+        "yes_with_edit_suffix": { "type": "string", "minLength": 5 }
+      }
+    },
+    "timed_events": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "day", "hour", "kind", "payload", "note"],
+        "properties": {
+          "id": { "type": "string" },
+          "day": { "type": "number", "minimum": 0 },
+          "hour": { "type": "number", "minimum": 0 },
+          "kind": { "type": "string" },
+          "payload": { "type": "object" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "hidden_rules": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "holder", "topics", "text", "check"],
+        "properties": {
+          "id": { "type": "string" },
+          "holder": { "type": "string" },
+          "topics": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "text": { "type": "string", "minLength": 5 },
+          "check": { "type": "object" }
+        }
+      }
+    }
+  }
+}
