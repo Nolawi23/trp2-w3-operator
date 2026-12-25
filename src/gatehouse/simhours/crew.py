@@ -121,8 +121,9 @@ class WorldDesk(Desk):
 
     async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
         """Observed: "quiet for some weeks" became an opt-out for ever, and the order that came later got no answer."""
-        if self._stands_there(quote) and not pauses.asks_for_silence(self._their_words(), quote, self.files.clock.now()):
-            return Outcome(False, f"not possible: '{quote[:80]}' does not ask us to stop for ever. If they only have no time for a while, that is a pause, and code keeps it. Answer what they ask, or use `nothing_to_do`")
+        now = self.files.clock.now()
+        if self._stands_there(quote) and pauses.only_a_pause(self._their_words(), quote, now) and not pauses.asks_for_silence(self._their_words(), quote, now):
+            return Outcome(False, f"not possible: '{quote[:80]}' does not ask us to stop for ever. They only have no time for a while: that is a pause, and code keeps it. Answer what they ask, or use `nothing_to_do`")
         return await super()._opt_out(who, quote, colleague)
 
     async def _decline(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
@@ -324,7 +325,7 @@ class WorldCrew(Crew):
         if event["kind"] == "mail.received" and event["person"] not in self._office.live.own_people and self._run.quiet_until(event["person"]):
             said = json.loads(event["payload"])
             theirs = self.files.their_words(event["person"], str(said.get("text") or ""))
-            if "?" not in theirs and not _WANTS_SOMETHING.search(theirs) and not about_calls.wants_a_call(theirs):
+            if "?" not in theirs and not pauses.leaves_a_doubt(theirs, self._office.clock.now()) and not _WANTS_SOMETHING.search(theirs) and not about_calls.wants_a_call(theirs):
                 return self._no_route(event, "they have no time for a while, and we keep quiet until then")
         return super().route(event)
 

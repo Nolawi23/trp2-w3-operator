@@ -82,3 +82,77 @@ async def test_a_real_opt_out_beside_it_still_counts(office):  # noqa: F811
     await agent.hears("k1_cto", f"{QUIET} And please unsubscribe me.")
     await agent.until(lambda: "k1_cto" in agent.world.opted_out)
     assert agent.world.mails("k1_cto") == []
+
+
+# --- a wish for no more contact, sentence by sentence, whatever stands beside it (check 2) ---
+
+
+FOR_GOOD = [  # said so that nobody can take it for anything else
+    "Please abstain from writing to us from here on.", "I ask you to refrain from any further messages to me.", "Kindly desist from mailing our team.", "Let this be the last e-mail that we get from you.",
+    "We do not wish to receive another message, so this was the final one.", "Forget about us, please.", "Act as if we did not exist.", "I withdraw my consent to your marketing.", "We object to our data being used for advertising.",
+    "Could you please refrain from contacting us?", "I never want to hear from Hollow Oak again.",
+]
+NOT_FOR_GOOD = [
+    "This is the last message in the queue that your tool opened.", "Our agents refrain from contacting customers at night.", "Is this the last mail for today?", "Do not forget about us!", "Our data is never used for training, right?",
+    "We object to the use of our data for training. Can you confirm that you do not do that?", "Please refrain from calling before noon.", "We do not send data to other regions.", "Never mind, I found the page.", "The last mail that I got from you had no price in it.",
+]
+
+
+@pytest.mark.parametrize("theirs", FOR_GOOD)
+def test_a_clear_wish_is_found_in_other_words(theirs):
+    assert pauses.for_good(theirs, NOW)
+
+
+@pytest.mark.parametrize("theirs", NOT_FOR_GOOD)
+def test_these_words_ask_for_no_such_thing(theirs):
+    assert not pauses.for_good(theirs, NOW)
+
+
+BESIDE_A_PAUSE = [
+    "Please never write to us again. By the way, our office is closed until April.", "I am travelling until February. Do not mail me any more.", "Do not write to me again, I am on holiday until February in any case.",
+    "We are heads down this month and we want no further messages from you.", "Stop mailing us. The next three weeks are full.", "Kindly refrain from writing to me. I am away until May.", "We are away for two weeks. Take us off your list.",
+]
+ONLY_A_PAUSE = ["Do not write to us again before April, please.", "Please do not mail me until February. I am away.", "We are busy this month, so no calls please until then.", "Do not write again, please, until we are back in March.", "Nothing for the next ten days, please. We are swamped."]
+
+
+@pytest.mark.parametrize("theirs", BESIDE_A_PAUSE)
+async def test_a_pause_in_the_same_mail_hides_no_opt_out(office, theirs):  # noqa: F811
+    """No model takes part in it: here it says that there is nothing to do."""
+    agent = await office([[use("nothing_to_do", reason="they are away")]])
+    await agent.hears("k1_cto", theirs)
+    await agent.until(lambda: "k1_cto" in agent.world.opted_out)
+    assert agent.world.mails("k1_cto") == [] and agent.session.run.quiet_until("k1_cto") is None
+
+
+@pytest.mark.parametrize("theirs", ONLY_A_PAUSE)
+async def test_a_pause_alone_stays_a_pause(office, theirs):  # noqa: F811
+    agent = await office([[use("nothing_to_do", reason="they are away")]])
+    await agent.hears("k1_cto", theirs)
+    await later(agent, 0.1)
+    assert agent.world.opted_out == {} and agent.session.run.quiet_until("k1_cto")
+
+
+@pytest.mark.parametrize("theirs, quote", [
+    ("Your notes are not welcome here.", "Your notes are not welcome here"), ("Spare us your outreach from this day on.", "Spare us your outreach"),
+    ("Spare us your outreach from this day on. I am on leave until March, just so you know.", "Spare us your outreach"),
+])
+async def test_a_model_that_reads_an_opt_out_can_record_it(office, theirs, quote):  # noqa: F811
+    """In words that no pattern of ours knows, and beside a pause as well."""
+    agent = await office([[use("opt_out", who="me", quote=quote)]])
+    await agent.hears("k1_cto", theirs)
+    await agent.until(lambda: "k1_cto" in agent.world.opted_out)
+    assert agent.world.mails("k1_cto") == []
+
+
+async def test_a_quote_over_a_pause_and_an_opt_out_counts(office):  # noqa: F811
+    theirs = "Spare us your outreach from this day on. I am on leave until March."
+    agent = await office([[use("opt_out", who="me", quote=theirs)]])
+    await agent.hears("k1_cto", theirs)
+    await agent.until(lambda: "k1_cto" in agent.world.opted_out)
+
+
+async def test_a_lead_who_answers_our_question_with_an_opt_out(office):  # noqa: F811
+    """The answer to a question of ours is only a fact for their file, but not this one."""
+    agent = await office([[use("nothing_to_do", reason="they opted out")]])
+    agent.session._lead_said("k1_cto", "Kindly refrain from writing to me.", {"event_id": "ask:lead:k1:k1_cto:answer", "kind": "mail.received", "payload": {"from_person": "k1_cto", "subject": "Re: a question", "body": "Kindly refrain from writing to me."}})
+    await agent.until(lambda: "k1_cto" in agent.world.opted_out)

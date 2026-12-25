@@ -27,7 +27,7 @@ from gatehouse.core.store import run_file
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
-from gatehouse.simhours import brief, kept, posts, questions
+from gatehouse.simhours import brief, kept, pauses, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
 from gatehouse.simhours.run import TIMING, WorldRun
@@ -598,6 +598,8 @@ class Session:
 
     def _wants_silence(self, letter: dict) -> bool:
         if self.run.contacts.left_alone(letter.get("person"), letter.get("team")):
+            return True
+        if pauses.for_good(str(letter.get("text") or ""), self.run.clock.now()):
             return True
         rules = [rule.get("values", {}) for rule in self.run.live.all("rule").values() if rule.get("type") == "never_contact"]
         return any(asks_to_stop(str(letter.get("subject") or ""), str(letter.get("text") or ""), values) for values in rules)

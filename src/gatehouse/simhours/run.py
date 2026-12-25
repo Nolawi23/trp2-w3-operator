@@ -145,14 +145,20 @@ class WorldRun(Run):
         await super()._catch_up(starting=starting)
 
     def _opted_out(self, payload: dict, event: str, person: str) -> None:
-        """Whoever writes ends their pause, and may begin another one. A pause is no opt-out."""
+        """Whoever writes ends their pause, and may begin another one. A pause is no opt-out, and it hides none: every sentence counts for itself."""
         self.store.run("DELETE FROM control WHERE key = ?", f"quiet:{person}")
         self.store.run("UPDATE jobs SET next_try = NULL WHERE person = ? AND state != 'done'", person)
-        theirs = written_by_them(str(payload.get("text") or ""))
-        if (at := pauses.until(theirs, self.clock.now())) is None or pauses.asks_for_silence(theirs, theirs, self.clock.now()):
-            return super()._opted_out(payload, event, person)
-        self.store.set(f"quiet:{person}", stamp(at))
-        self.trace.write("a pause", trigger=event, person=person, until=stamp(at))
+        now, theirs = self.clock.now(), written_by_them(str(payload.get("text") or ""))
+        pause = pauses.until(theirs, now)
+        super()._opted_out({**payload, "text": pauses.beside(theirs, now)} if pause else payload, event, person)
+        if self.contacts.left_alone(person, None):
+            return
+        if sentence := pauses.for_good(theirs, now):
+            self.leave_alone(person=person, because=event)
+            return self.item(event, f"{self._office.name(person)} asked us to stop: \"{sentence}\" We do not write to them any more.")
+        if pause:
+            self.store.set(f"quiet:{person}", stamp(pause))
+            self.trace.write("a pause", trigger=event, person=person, until=stamp(pause))
 
     def quiet_until(self, person: str | None) -> str | None:
         """Until when we write nothing to them on our own."""
