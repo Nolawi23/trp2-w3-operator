@@ -101,6 +101,7 @@ class Session:
             self.desk.join(self._core)
             self.reads.join(self._core)
             self.directory.introduce(self._core)
+            await self._note_the_leads(self._core)
             for line in entries.left_out:
                 self._core.trace.write("left out of the brief", reason=line)
             if not entries.sold:
@@ -113,6 +114,19 @@ class Session:
             now = max(now, parse(start["virtual_now"]))
         await self._core.start(now)
         self.run = self._core
+
+    async def _note_the_leads(self, core: WorldRun) -> None:
+        """What the CRM notes about a lead goes into its file, so that the second check knows it, too. Observed: for it such a note was a "made-up fact"."""
+        for team in self.ledger.get("leads", {}):
+            try:
+                note = str(((await self.world.call("crm_get_lead", lead_id=team)).get("lead") or {}).get("reason") or "").strip()
+            except Halted:
+                raise
+            except (NotTaken, NoAnswer) as fault:
+                core.trace.write("no note about a lead", reason=f"{team}: {fault}")
+                continue
+            if note:
+                core.memory.remember("prospect", team, "note in the CRM", short(note, 300), source="crm")
 
     async def _read_pages(self) -> list[dict]:
         found = []
@@ -495,7 +509,7 @@ class Session:
         for team in self.ledger.get("leads", {}):
             if team in self._never_ask or self.ledger.question_about(f"ask:lead:{team}:"):
                 continue
-            if await self.may_have_opted_out(team):
+            if await self.reads.may_have_opted_out(team):
                 self._never_ask.add(team)
                 continue
             if person := next(iter(self.run.crew.files.people_of(team)), None):
@@ -503,13 +517,6 @@ class Session:
                 self.ledger.put_out(key, "question", person, questions.TO_A_LEAD)
                 return self.ledger.question(key)
         return None
-
-    async def may_have_opted_out(self, team: str) -> bool:
-        """What we know ourselves, and what the CRM says about this lead now."""
-        if self.run.store.one("SELECT 1 FROM contacts WHERE (team = ? OR id = ?) AND left_alone_since IS NOT NULL", team, team):
-            return True
-        lead = (await self.world.call("crm_get_lead", lead_id=team)).get("lead") or {}
-        return questions.may_have_opted_out(str(lead.get("reason") or ""), lead.get("stage"))
 
     def _lead_said(self, person: str, reply: str, letter: dict) -> None:
         """A fact for their file. Only an opt-out in it counts like one in a mail."""

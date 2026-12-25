@@ -69,9 +69,11 @@ class Reviewer:
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))
         texts = {claim["id"]: claim["text"] for product in live.all("product").values() for claim in product["claims"]}
-        named = "\n".join(f"- {id}: {texts.get(id, 'unknown')}" for id in proposal.get("claims", ())) or "none"
+        template = live.get("template", proposal["template"]) if "template" in proposal else None
+        ids = dict.fromkeys([*proposal.get("claims", ()), *((template or {}).get("claims") or ())])  # those of the template are in the mail, too
+        named = "\n".join(f"- {id}: {texts.get(id, 'unknown')}" for id in ids) or "none"
         to = self._files.name(aim.person) or self._files.contacts.name("team", aim.team) or "everybody, because it is a public post"
-        messages = [{"role": "user", "text": f"{context.text}\n\n## The text to check\nIt goes to {to}. What stands in [approved: ...] was filled in by code.\nThe claims that the writer named: {named}\n{written}"}]
+        messages = [{"role": "user", "text": f"{context.text}\n\n## The text to check\nIt goes to {to}. What stands in [approved: ...] was filled in by code.\nThe claims that it names. Their ids go along beside the text, so the text itself needs none:\n{named}\n{written}"}]
         request = Request(
             system=context.system, messages=messages, max_tokens=record["model"]["max_output_tokens"], shape=_SHAPE, agent=REVIEWER, job=job, sources=tuple(context.sources),
         )

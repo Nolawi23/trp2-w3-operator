@@ -8,7 +8,7 @@ from typing import Any
 
 from gatehouse.core.clock import parse
 from gatehouse.doors.base import NotTaken
-from gatehouse.simhours import brief, posts
+from gatehouse.simhours import brief, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.world import WorldClient
 
@@ -117,6 +117,13 @@ class SimReads:
             for one in self._ledger.get("people", []) if not brief.is_own(one) and self._directory.team_of(one) == team
         ]
         return {"name": lead.get("company") or team, "fields": {"employees": lead["size"]} if lead.get("size") is not None else {}, "people": people, "notes": str(lead.get("reason") or "")}
+
+    async def may_have_opted_out(self, team: str) -> bool:
+        """What we know ourselves, and what the CRM says about this lead now. In doubt yes."""
+        if self._run.store.one("SELECT 1 FROM contacts WHERE (team = ? OR id = ?) AND left_alone_since IS NOT NULL", team, team):
+            return True
+        lead = (await self._world.call("crm_get_lead", lead_id=team)).get("lead") or {}
+        return questions.may_have_opted_out(str(lead.get("reason") or ""), lead.get("stage"))
 
     async def free_slots(self, days: int = 10) -> list[str]:
         """Times for the core, and in the ledger which slot each of them is. An outage gives no times, never old ones."""

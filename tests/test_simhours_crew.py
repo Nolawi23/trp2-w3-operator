@@ -20,8 +20,9 @@ WAITS, GOES = use("reply", text="{{needs_owner}} Then we start.", claims=[]), us
 async def office(tmp_path):
     opened = []
 
-    async def make(says, rules=RULES, reviewer='{"problems": []}', before=lambda sim: None):
+    async def make(says, rules=RULES, reviewer='{"problems": []}', before=lambda sim: None, others=None):
         models = Models(conversation=says, reviewer=reviewer, outreach=[use("nothing_to_do", reason="not in this test")], lead=[use("nothing_to_do", reason="not in this test")])
+        models.says |= others or {}
         root = tmp_path / str(len(opened))
         root.mkdir()
         spend, sim = Spend(root / "spend.db", 1.0, lambda: 1_766_646_000.0), Sim()

@@ -35,6 +35,7 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
+_FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -164,6 +165,8 @@ class WorldCrew(Crew):
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":
             return await self._once_more(job, "; ".join(result["reasons"]) or result["end"])
+        if job.kind == "task" and job.task.get("step") == 1 and result["end"] != "enough" and await self._template_went_out(job):
+            return await self._is_done(job, {**result, "end": "enough", "kept": []})
         if any(one["tool"] == "call" and "proposal" in one for one in result["kept"]) and not await self._calls_first(job, result):
             return
         if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough":
@@ -202,6 +205,28 @@ class WorldCrew(Crew):
     def _note_call(self, job: Job, one: dict) -> None:
         if "wish" in one:
             self._exit.item(job.id, one["wish"], once="another time")
+
+    # --- the first mail ---
+
+    async def _template_went_out(self, job: Job) -> bool:
+        """Observed: the second check stopped all six drafts to one lead, who then never heard of us. The template has only approved words, so code can send it.
+
+        Never to somebody who opted out or may have, who wrote to us, or whom the owner has.
+        """
+        contacts = self._office.contacts
+        if contacts.left_alone(job.person, job.team) or any(contacts.marked(what, job.person, job.team) for what in ("hold", "handed", "declined")):
+            return False
+        if await self.files.read("may_have_opted_out", job.team, default=True):
+            return False
+        for id, template in self.files.templates(job).items():
+            if set(template["slots"]) <= set(_FIRST_WORDS):
+                mail = {"kind": "mail", "person": job.person, "step": 1, "template": id, "slots": {name: _FIRST_WORDS[name] for name in template["slots"]}}
+                sent = await self._exit.perform(self._fixed(mail), Origin(agent=job.agent, trigger=job.trigger, model="fixed text"))
+                if sent.status == "stopped":
+                    raise Stopped
+                self._office.trace.write("the template as it is", trigger=job.trigger, agent=job.agent, action=job.id, reason=f"{sent.status}: {sent.reason}")
+                return sent.status in ("done", "sending", "saved", "unknown")
+        return False
 
     # --- the public post ---
 
