@@ -70,7 +70,7 @@ class WorldDesk(Desk):
         return {**tool, "description": what + "It goes out at once at the price in force, and the owner does not have to approve it. Code writes under your answer that the order is in, so write no sentence that says so, and name no approval."}
 
     def _orders_wait(self) -> bool:
-        return any(rule.get("type") == "needs_approval" and "pilot" in rule["values"]["kinds"] for rule in self.files.live.all("rule").values())
+        return self.files.exit.too_small(self.job.team) or any(rule.get("type") == "needs_approval" and "pilot" in rule["values"]["kinds"] for rule in self.files.live.all("rule").values())
 
     async def take(self, calls: list[dict]) -> list[Outcome]:
         """A call and an order before the answer that speaks of them, whichever the model named first."""

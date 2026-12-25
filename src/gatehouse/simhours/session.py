@@ -295,6 +295,7 @@ class Session:
         for change in changes:
             self.run.hear(change)  # from here on every text has the new price
         size = payload.get("min_free_company_size")
+        size = size if isinstance(size, int) else brief.approval_below(str(payload.get("new_rule") or ""))
         if isinstance(size, int):
             self.ledger.set("min_free_company_size", size)
         if price := self.desk.pilot_price:

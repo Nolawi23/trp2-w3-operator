@@ -22,7 +22,7 @@ from gatehouse.core.clock import parse, stamp
 from gatehouse.core.optout import written_by_them
 from gatehouse.core.verdicts import HOUSE_RULES, Verdicts
 from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
-from gatehouse.simhours import calls, orders, pauses
+from gatehouse.simhours import brief, calls, orders, pauses
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
@@ -108,7 +108,14 @@ class WorldExit(Exit):
         return (
             proposal["kind"] == "pilot" and only_our_habit and not draft.finished.discount and not unapproved(self._office.live, "pilot", draft.finished)
             and not self._office.contacts.marked("hold", aim.person, aim.team) and not self.approvals.asked(aim.key)
+            and not self.too_small(aim.team)
         )
+
+    def too_small(self, team: str | None) -> bool:
+        """Whether a rule of the owner wants a yes for a company of this size. In doubt yes."""
+        below = max([0, *(brief.approval_below(rule["text"]) or 0 for rule in self._office.live.all("rule").values())])
+        size = (self._office.contacts.get("team", team) or {"fields": {}})["fields"].get("employees")
+        return below > 0 and (size is None or size < below)
 
     def _pilot_price(self) -> dict | None:
         live = self._office.live

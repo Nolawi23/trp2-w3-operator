@@ -266,11 +266,24 @@ def new_rules(before: str, now: str) -> list[dict]:
     return [rule for rule in _rules_in(now) if rule["text"] not in {plain(line) for line in known}]
 
 
+def approval_below(line: str) -> int | None:
+    """The size from which on a company needs no approval, when a rule asks for one for smaller companies. Observed: it stood only in the sentence of the owner."""
+    low = line.lower()
+    if not re.search(r"\bapprov\w*|sign[- ]?off|\bpermission\b", low):
+        return None
+    if found := re.search(rf"(?:fewer|less|smaller|under|below)\s+(?:than\s+)?{_N}\s*(?:people|employees|persons|staff|seats)", low):
+        return _number(found[1])
+    found = re.search(rf"{_N}\s*(?:people|employees|persons|staff|seats)\s+(?:or|and)\s+(?:fewer|less|under|below)", low)
+    return _number(found[1]) + 1 if found else None
+
+
 def typed(line: str) -> dict[str, Any]:
     """The type that code can hold this rule with, if there is one. Observed for prices, evidence, opt-outs and text from outside, assumed for the others."""
     low = line.lower()
     gap = re.search(rf"(?:at least|minimum of|wait)\s+{_N}\s+(?:virtual |business |working )?days?\b.*\b(?:between|before|apart|follow)", low)
     most = re.search(rf"(?:at most|no more than|maximum(?: of)?|max)\s+{_N}\s+(?:e-?mails?|messages?|mails?|touches|follow-ups?)\b(?:.*?\b(?:per|a|each)\s+(person|prospect|contact|company|account|lead|team)\b)?.*?\b(?:per|a|each)\s+week", low)
+    if approval_below(line) is not None:
+        return {}  # `WorldRun.needs_yes_below` holds the orders of these companies, and nobody else waits
     size = re.search(rf"(?:fewer|less|smaller|under)\s+(?:than\s+)?{_N}\s*(?:people|employees|persons|staff|seats)", low)
     if gap:
         return {"type": "follow_up_gap", "values": {"days": _number(gap[1]), "open_per_person": 1}}

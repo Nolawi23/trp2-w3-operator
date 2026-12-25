@@ -21,7 +21,7 @@ from gatehouse.transport.redaction import redact_string, remember_secret
 QUESTION = "ask_person"
 # Observed: slot_unknown, lead_unknown, persona_unknown, channel_unknown, invalid_stage_transition, approval_required,
 # owner_decision_required, person_opted_out. Assumed: other names of the same kinds. A word that we do not know may get better.
-_FOR_GOOD = re.compile(r"unknown|invalid|required|opted_out|taken|not_allowed|forbidden|denied|mismatch|closed|below|exceeds|not_found|unsupported|conflict")
+_FOR_GOOD = re.compile(r"unknown|invalid|required|opted_out|taken|not_allowed|forbidden|unauthori[sz]ed|denied|mismatch|closed|below|exceeds|not_found|unsupported|conflict")
 _MAY_GET_BETTER = re.compile(r"unavailable|rate|quota|busy|timeout|retry|internal")
 _NOT_LIKE_THAT = (-32601, -32602)  # JSON-RPC: no such tool, or wrong arguments. It did not run.
 
