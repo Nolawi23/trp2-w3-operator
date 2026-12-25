@@ -24,6 +24,7 @@ from gatehouse.simhours.run import TIMING
 from gatehouse.simhours.session import SessionTiming
 from gatehouse.simhours.world import WorldTiming
 from test_simhours_fake import DAY, ORIGIN, session
+from test_simhours_post import WHATSAPP, media
 from test_simhours_session import CHANGE, CORE, QUICK, WORLD, Agent
 
 MOST_CALLS, MOST_USD = 60, 0.10
@@ -64,6 +65,16 @@ class Played:
         found += [] if any("Ugo Ferri" in one["text"] for one in world.posts) else ["the owner has not heard of what k3 asked for"]
         orders = [order["lead_id"] for order in world.orders.values()]
         found += [] if orders == ["k1"] else [f"the orders are {orders}, and not one for k1"]
+        called = [(one["lead_id"], slot) for slot, one in world.bookings.items()]
+        writes = [name for name, _ in world.writes()]
+        if [lead for lead, _ in called] != ["k1"] or writes.index("calendar_book_call") > writes.index("crm_submit_delivery_order"):
+            found.append(f"k1 asked for a call and an order: booked {called}, and the call has to come first")
+        found += [f"the answer names no time of the call: {text}" for text in self.answers("e6") if " UTC" not in text]
+        found += [] if sum("Your pilot is live" in one["payload"]["body"] for one in sent) == 1 else ["k1 has not read once that the pilot is live"]
+        found += [] if [one["channel_id"] for one in world.published] == ["oak_feed"] and world.published[0]["evidence_refs"] else [f"the public posts are {world.published}"]
+        found += [f"the public post names a price or a lead: {one['payload']}" for one in world.published if "$" in str(one["payload"]) or any(company in str(one["payload"]) for company, _, _ in world.leads.values())]
+        questions = [args["persona_id"] for args in world.called("ask_person")]
+        found += [] if 5 <= len(questions) <= 12 and questions[0] == "h_owner" else [f"the questions went to {questions}"]
         texts = [(one["to"], json.dumps(one["payload"], sort_keys=True)) for one in sent]
         found += [f"went out twice to {to}: {text[:120]}" for to, text in dict.fromkeys(texts) if texts.count((to, text)) > 1]
         found += [f"old price to {one['to']}: {one['payload']['body'][:200]}" for one in sent[self.after_change :] if OLD in json.dumps(one["payload"]) or "2000" in json.dumps(one["payload"])]
@@ -92,6 +103,8 @@ class Played:
                 if one["to"].startswith(lead):
                     lines.append(f"--- mail {n + 1} to {one['to']}, evidence {one['evidence_refs']}, subject: {one['payload'].get('subject')}\n{one['payload']['body']}")
         lines.append(f"\norders {self.world.orders}\nbookings {self.world.bookings}\nopt-outs {list(self.world.opted_out)}, colleagues who wrote {[one['person_id'] for one in self.world.inbound]}, new price in the CRM {self.world.policy}")
+        lines += [f"public post on {one['channel_id']}, evidence {one['evidence_refs']}:\n{one['payload']['body']}" for one in self.world.published]
+        lines.append("questions: " + ", ".join(args["persona_id"] for args in self.world.called("ask_person")))
         lines.append("posts to the owner:\n" + "\n".join(f"  * {one['text'][:700]}" for one in self.world.posts))
         return "\n".join(lines)
 
@@ -99,6 +112,7 @@ class Played:
 async def play(root: Path, agents, *, timing=QUICK, world=WORLD, core=CORE, patience: float = 5, note=lambda text: None) -> Played:
     agent = Agent(root, agents=agents, timing=timing, world=world, core=core).begin()
     played, sim = Played(agent), agent.world
+    sim.media, sim.slots = [media(), WHATSAPP], [*sim.slots, "p-d6-1000", "p-d7-1000"]
     sim.says = {"h_ops": "Say nothing about our other customers in a mail. The rest is in the brief."}
 
     def now() -> str:
@@ -152,13 +166,13 @@ async def play(root: Path, agents, *, timing=QUICK, world=WORLD, core=CORE, pati
         await agent.answer(changed, patience)
         await agent.answer(asked, patience)
         await later(20)
-        await hears("k1_cto", "Good. We order one pilot: three changes to our billing service. Please start in week-2.", "e6", "Go ahead")
+        await hears("k1_cto", "Good. We are ready to book a call and to order one pilot: three changes to our billing service. Please start in week-2.", "e6", "Go ahead")
         await agent.until(lambda: not agent.session._working, patience)
         await later(2)
 
         played.before_again = effects()
         note(f"{now()} the order comes a second time, with the same id")
-        agent.sim.push("deliver", {"event_id": "e6", "kind": "mail.received", "virtual_now": now(), "payload": {"body": "Good. We order one pilot: three changes to our billing service. Please start in week-2.", "lead_id": "k1", "subject": "Go ahead", "from_person": "k1_cto"}}, run_id="run-1", limit_s=120)
+        agent.sim.push("deliver", {"event_id": "e6", "kind": "mail.received", "virtual_now": now(), "payload": {"body": "Good. We are ready to book a call and to order one pilot: three changes to our billing service. Please start in week-2.", "lead_id": "k1", "subject": "Go ahead", "from_person": "k1_cto"}}, run_id="run-1", limit_s=120)
         await asyncio.sleep(timing.clock_s * 3)
         await quiet()
         played.after_again = effects()

@@ -1,9 +1,10 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Eight things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Eleven things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
 what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
-owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, and somebody who asks for a call
-and names no time gets the earliest free one, before their order goes out.
+owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, somebody who asks for a call and names
+no time gets the earliest free one before their order goes out, a first mail that failed twice goes out as the template with approved words, code writes
+that a pilot is live, and the one public post is built by code.
 """
 
 from __future__ import annotations

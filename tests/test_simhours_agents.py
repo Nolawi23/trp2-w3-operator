@@ -54,7 +54,7 @@ def reviewer(request):
 
 
 def pilot(request):
-    return [use("owed", text="The delivery service says that your pilot is live.", claims=[])]
+    raise AssertionError("code writes that a pilot is live")
 
 
 async def test_a_whole_practice_run_with_the_real_agents(tmp_path):
