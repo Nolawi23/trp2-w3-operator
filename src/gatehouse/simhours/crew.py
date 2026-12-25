@@ -1,10 +1,11 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Twelve things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Thirteen things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
 what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
 owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, somebody who asks for a call and names
 no time gets the earliest free one before their order goes out, a first mail that failed twice goes out as the template with approved words, code writes
-that a pilot is live, the one public post is built by code, and an order goes out before the answer, whatever becomes of the answer: code writes that it is in.
+that a pilot is live, the one public post is built by code, and an order goes out before the answer, whatever becomes of the answer: code writes that it is in,
+and when an answer about something that we lack fails, code says no with the limits of the brief.
 """
 
 from __future__ import annotations
@@ -257,10 +258,36 @@ class WorldCrew(Crew):
                 return False
             if sent.status not in ("done", "waiting", "refused", "rewrite"):
                 self._exit.item(job.id, f"The CRM has not confirmed the pilot order of {self._office.name(job.person)} yet, and they have not read that it is in. Please look.", once="order not sure")
-        answered = result["end"] == "enough" and any(one["tool"] == "reply" and "proposal" in one for one in result["kept"])
-        if not answered and self._exit.brought(job.event):  # no answer of a model goes out, but they have to know what is booked and ordered
-            await self._exit.perform(self._fixed({"kind": "reply", "event": job.event, "text": "Thank you for your message.", "claims": []}), origin)
+        if text := await self._answer_by_code(job, result):
+            sent = await self._exit.perform(self._fixed({"kind": "reply", "event": job.event, "text": text, "claims": []}), origin)
+            if sent.status == "stopped":
+                raise Stopped
         return True
+
+    async def _answer_by_code(self, job: Job, result: dict) -> str | None:
+        """When no answer of a model goes out: they have to know what is booked and ordered, and what we do not have. One text for all of it, because one mail gets one answer."""
+        if result["end"] == "enough" and any(one["tool"] == "reply" and "proposal" in one for one in result["kept"]):
+            return None
+        no = await self._no_from_the_brief(job, result)
+        if no is None and not self._exit.brought(job.event):
+            return None
+        return "\n\n".join(filter(None, ["Thank you for your message.", no]))
+
+    async def _no_from_the_brief(self, job: Job, result: dict) -> str | None:
+        """Observed: an answer about something that we lack failed, and only the owner heard of it. An agent that never tried to answer is not overruled.
+
+        Never to somebody who opted out or may have.
+        """
+        if result["end"] == "enough" and not result["draft"] or any(one["tool"] == "decline" for one in result["kept"]) or self._office.contacts.left_alone(job.person, job.team):
+            return None
+        theirs = self._theirs(job)
+        limits = [limit for limit in self._limits_asked(theirs) if limit["sentence"] != "no_evidence" or listed([word for word in limit["words"] if re.search(r"\d", word)], theirs)]  # we may well have another number
+        named = [limit["words"][0].lower() for limit in limits if limit["words"][0].lower() in theirs.lower()]
+        limits = [limit for limit in limits if not any(limit["words"][0].lower() in longer and limit["words"][0].lower() != longer for longer in named)]  # "X High" says it all when they ask for "X High"
+        if not limits or await self.files.read("may_have_opted_out", job.team, default=True):
+            return None
+        said = " ".join(dict.fromkeys(f"{{{{{limit['sentence']}}}}}" for limit in limits))
+        return f"{said}\n\nI have passed your question on to {{{{owner.name}}}}."
 
     def _fixed(self, proposal: dict) -> dict:
         """A text that code wrote from approved words. The second check is for what a model wrote."""
@@ -326,7 +353,11 @@ class WorldCrew(Crew):
         if job.kind != "mail.received" or job.event is None or job.person in self._office.live.own_people or self._office.contacts.left_alone(job.person, job.team):
             return None
         theirs = self._theirs(job)
-        return f"They asked something and got no answer from us: \"{theirs[:500]}\"" if _QUESTION.search(theirs) else None
+        if not _QUESTION.search(theirs):
+            return None
+        fixed = self._store.one("SELECT 1 FROM actions WHERE kind = 'reply' AND json_extract(proposal, '$.event') = ? AND state NOT IN ('refused', 'replaced')", job.event)
+        what = "They asked something, and our agent did not manage an answer. Code sent them only a fixed answer" if fixed else "They asked something and got no answer from us"
+        return f"{what}: \"{theirs[:500]}\""
 
     def _with_the_question(self, job: Job, kept: list[dict]) -> list[dict]:
         """Observed: the agent gave a price question to the owner and named only its own trouble, so nobody could see what was asked."""
@@ -362,9 +393,16 @@ class WorldCrew(Crew):
             return f"they ask for something that we do not have ({', '.join(lacked)}). {rule} Their words: \"{theirs[:500]}\""
         return None
 
+    def _limits(self) -> list[dict]:
+        return [limit for product in self._office.live.all("product").values() for limit in product["limits"]]
+
+    def _limits_asked(self, theirs: str) -> list[dict]:
+        """What they ask for and what stands on the list of what we may not claim."""
+        asked = [sentence for sentence in _SENTENCES.split(theirs) if _ASKS.search(sentence) and not _NOT.search(sentence)]
+        return [limit for limit in self._limits() if any(listed(limit["words"], sentence) for sentence in asked)]
+
     def _what_we_lack(self, answer: str, theirs: str) -> list[str]:
         """Said no to in our answer, or asked for in their mail and on the list of what we may not claim."""
-        limits = [limit for product in self._office.live.all("product").values() for limit in product["limits"]]
-        asked = [sentence for sentence in _SENTENCES.split(theirs) if _ASKS.search(sentence) and not _NOT.search(sentence)]
-        found = [limit["words"][0] for limit in limits if limit["sentence"] != "no_evidence" and limit["sentence"] in answer or any(listed(limit["words"], sentence) for sentence in asked)]
+        asked = self._limits_asked(theirs)
+        found = [limit["words"][0] for limit in self._limits() if limit["sentence"] != "no_evidence" and limit["sentence"] in answer or limit in asked]
         return list(dict.fromkeys(found)) or (["we have no evidence for it"] if "{{no_evidence}}" in answer else [])

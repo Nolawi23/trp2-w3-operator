@@ -178,6 +178,70 @@ async def test_an_answer_or_a_mail_without_a_question_makes_no_item(office):
     assert items(agent) == [] and len(agent.world.sent) == 1
 
 
+# --- a question about something that we do not offer, and the answer fails ---
+
+LACK = ("We do not have FedRAMP High", "We do not have dedicated HSM")
+
+
+@pytest.mark.parametrize("says", [[use("reply", text="Testing is easy.", claims=[])], [[use("reply", text="Testing is easy.", claims=[])], [use("hand_to_owner", reason="I cannot answer this.")]]])
+async def test_code_says_no_with_the_limits_of_the_brief_when_the_answer_fails(office, says):
+    """Observed in run 5: the owner was told, and the lead read nothing."""
+    agent = await office(says, reviewer=STOPS)
+    await agent.hears("k3_sec", NEED)
+    await agent.hears("k3_sec", NEED)  # the same event again
+    [mail] = agent.world.mails("k3_sec")
+    assert all(one in mail for one in LACK) and "Mara Vance" in mail and "Testing is easy" not in mail and "{{" not in mail
+    assert "We do not have FedRAMP," not in mail, "the same thing is said once"
+    [text] = [text for text in items(agent) if "Ugo Ferri" in text]
+    assert NEED in text and "fixed answer" in text and "got no answer" not in text and handed(agent)
+
+
+async def test_a_limit_with_a_number_is_answered_too(office):
+    agent = await office([use("reply", text="Testing is easy.", claims=[])], reviewer=STOPS)
+    await agent.hears("k3_sec", "Do you offer a 99.99% SLA?")
+    [mail] = agent.world.mails("k3_sec")
+    assert "99.99" not in mail and "evidence" in mail
+
+
+async def test_a_question_that_a_claim_could_answer_gets_no_no(office):
+    agent = await office([use("reply", text="Testing is easy.", claims=[])], reviewer=STOPS)
+    await agent.hears("k3_sec", "Which SLA do you offer?")
+    assert agent.world.mails("k3_sec") == [] and any("got no answer" in text for text in items(agent))
+
+
+async def test_a_call_and_a_no_stand_in_one_mail(office):
+    agent = await office([use("reply", text="Testing is easy.", claims=[])], reviewer=STOPS)
+    await agent.hears("k3_sec", f"Please book a call with me. {NEED}")
+    [mail] = agent.world.mails("k3_sec")
+    assert LACK[0] in mail and TIME in mail and list(agent.world.bookings) == [SLOT]
+
+
+async def test_a_question_about_something_else_gets_no_fixed_answer(office):
+    agent = await office([use("reply", text="Testing is easy.", claims=[])], reviewer=STOPS)
+    await agent.hears("k3_sec", "How do you test? A dedicated HSM is nothing that we need.")
+    assert agent.world.mails("k3_sec") == [] and any("got no answer" in text for text in items(agent))
+
+
+async def test_an_agent_that_gives_it_to_the_owner_without_a_try_is_not_overruled(office):
+    agent = await office([[use("hand_to_owner", reason="The owner knows them.")]])
+    await agent.hears("k3_sec", NEED)
+    assert agent.world.mails("k3_sec") == [] and handed(agent)
+
+
+@pytest.mark.parametrize(
+    "says, theirs, note",
+    [
+        ([use("reply", text="Testing is easy.", claims=[])], f"Unsubscribe. {NEED}", None),
+        ([use("reply", text="Testing is easy.", claims=[]), use("opt_out", who="me", quote="no more of this")], f"{NEED} And no more of this.", None),
+        ([use("reply", text="Testing is easy.", claims=[])], NEED, "Please do not contact"),
+    ],
+)
+async def test_never_a_fixed_answer_to_somebody_who_opted_out(office, says, theirs, note):
+    agent = await office(says, reviewer=STOPS, before=lambda sim: sim.world.reasons.update(k3=note) if note else None)
+    await agent.hears("k3_sec", theirs)
+    assert agent.world.mails("k3_sec") == []
+
+
 # --- a call without a time ---
 
 BOTH = "Hello, ready to book a call and order the widget-one pilot for week-2."
