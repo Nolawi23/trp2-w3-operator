@@ -73,13 +73,13 @@ class WorldExit(Exit):
 
     def brought(self, event: str) -> list[str]:
         """What code tells them about the call and the order of this mail, once the service has taken it."""
-        return [*filter(None, [self._just_booked(event), self._just_ordered(event)])]
+        return [*filter(None, [self.just_booked(event), self._just_ordered(event)])]
 
     def _just_ordered(self, event: str) -> str | None:
         row = self._store.one("SELECT proposal FROM actions WHERE kind = 'pilot' AND json_extract(origin, '$.trigger') = ? AND state = 'done' ORDER BY id DESC LIMIT 1", event)
         return orders.told(start_week(self._store, json.loads(row["proposal"]))) if row else None
 
-    def _just_booked(self, event: str) -> str | None:
+    def just_booked(self, event: str) -> str | None:
         """The call that this mail brought, once the calendar has it. The agent never writes the time, so it cannot be a wrong one."""
         row = self._store.one("SELECT proposal FROM actions WHERE kind = 'call' AND json_extract(origin, '$.trigger') = ? AND state = 'done' AND finished_at IS NULL ORDER BY id DESC LIMIT 1", event)
         if row is None:

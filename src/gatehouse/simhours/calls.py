@@ -26,6 +26,9 @@ _ASKS_FOR_A_TIME = re.compile(
     r"|\b(?:propose|suggest|name|pick|choose|send)\s+(?:me\s+|us\s+)?(?:a|some|one|any|two|your)\s+(?:\w+\s+)?(?:day|date|time|slot)s?\b",
     re.IGNORECASE,
 )
+_FULL = re.compile(
+    r"\b(?:no|not\s+any|n['’]t\s+any)\s+(?:\w+\s+){0,2}?(?:slots?|times?|dates?|appointments?|availability)\b|\bnothing\s+(?:is\s+)?(?:free|open|available)\b|\b(?:fully\s+booked|booked\s+out|calendar\s+is\s+(?:full|empty))\b", re.IGNORECASE
+)
 _SENTENCES = re.compile(r"(?<=[.!?;])\s+|\n+")
 
 
@@ -41,6 +44,10 @@ def names_a_time(text: str) -> bool:
 def leaves_the_time_open(text: str) -> bool:
     """An answer of ours that asks for a time or names one, although code books the call."""
     return names_a_time(text) or _ASKS_FOR_A_TIME.search(text) is not None
+
+
+def says_nothing_is_free(text: str) -> bool:
+    return _FULL.search(text) is not None
 
 
 def told(at: datetime, slot: str | None = None) -> str:

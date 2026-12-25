@@ -128,6 +128,8 @@ class SimReads:
     async def free_slots(self, days: int = 10) -> list[str]:
         """Times for the core, and in the ledger which slot each of them is. An outage gives no times, never old ones."""
         found = await self._world.call("calendar_list_slots", owner=self._run.live.owner["owner"]["id"])
+        if not isinstance(found.get("slots"), list):
+            raise ValueError("the calendar gave no list of slots")  # that is no empty calendar
         now, origin = self._run.clock.now(), parse(self._ledger.get("origin"))
         ids = [str(one.get("id") or one.get("slot") or "") if isinstance(one, dict) else str(one) for one in found.get("slots") or ()]
         known, times = self._ledger.get("slots", {}), {}

@@ -21,6 +21,7 @@ from gatehouse.agents.gateway import BudgetUsed, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.tools import Desk, Outcome
+from gatehouse.core.clock import parse
 from gatehouse.core.proposals import CODE, Aim, Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
@@ -39,6 +40,7 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
+_NOT_READ = "calendar not read"
 _SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
 _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
@@ -137,6 +139,8 @@ class WorldDesk(Desk):
             return Outcome(False, "write again: say nowhere that an order is placed, confirmed or starts. Code writes that under your answer once the CRM has the order. If they order now, use `pilot`")
         if wrong := self._approval_that_nobody_asks_for(text):
             return Outcome(False, f"write again: {wrong}")
+        if (_NOT_READ in self.loaded or "call later" in self.kept) and about_calls.says_nothing_is_free(text):
+            return Outcome(False, "write again: the calendar cannot be read at the moment, so do not say that no time is free")
         if self._no_time_named and self._booked() and about_calls.leaves_the_time_open(text):
             return Outcome(False, "write again: code books the call with them at the earliest free time and writes that time under your answer. Name no time, and ask for none")
         return await super()._reply(text, claims, promises)
@@ -151,7 +155,7 @@ class WorldDesk(Desk):
         return about_calls.wants_a_call(theirs) and not about_calls.names_a_time(theirs)
 
     def _booked(self) -> bool:
-        return any(one["tool"] == "call" and "proposal" in one for one in self.kept.values())
+        return any(one["tool"] == "call" and ("proposal" in one or "later" in one) for one in self.kept.values())
 
     def _call_ahead(self) -> str | None:
         """When this team has a call with us already."""
@@ -163,12 +167,28 @@ class WorldDesk(Desk):
         said = Outcome(False, "not possible: no time is free at the moment. Say that you will come back with one")
         if self._booked():
             return Outcome(True, "code has chosen the earliest free time already")
-        for slot in (await self.files.read("free_slots", default=[]))[:20]:
+        slots = await self.files.read("free_slots")
+        if slots is None:
+            said = self._book_later("")
+            self.kept[said.keep["key"]] = {"tool": "call", **said.keep}
+            return said
+        for slot in slots[:20]:
             said = self._propose({"kind": "call", "person": self.job.person, "slot": slot}, "the invitation")
             if said.ok and said.keep:
                 self.kept[said.keep["key"]] = {"tool": "call", **said.keep}
                 return Outcome(True, "fits, code books the earliest free time and writes it under your answer")
         return said
+
+    def _book_later(self, slot: str) -> Outcome:
+        """Observed: a calendar that did not answer looked like a full one, and the lead read that no time was free."""
+        return Outcome(True, "the calendar cannot be read at the moment. Code books the call as soon as it can, and only then your answer goes out, with the time under it. Never say that no time is free", {"key": "call later", "later": slot})
+
+    async def _free_slots(self) -> Outcome:
+        slots = await self.files.read("free_slots")
+        if slots is None:
+            self.loaded.append(_NOT_READ)
+            return Outcome(True, "the calendar cannot be read at the moment. That does not mean that no time is free, so never say so. Say that you will send them a time")
+        return Outcome(True, ", ".join(slots[:20]) or "no free times at the moment")
 
     async def _call(self, slot: str, quote: str) -> Outcome:
         if self._no_time_named:
@@ -176,6 +196,11 @@ class WorldDesk(Desk):
         if self._stands_there(quote) and (ahead := self._call_ahead()):
             wish = f"{self.files.name(self.job.person)} has a call with us on {ahead} and wants another time. Their words: \"{quote[:300]}\". The calendar gives us no way to move it."
             return Outcome(True, "the owner's people move the call. Tell them that you passed their wish on", {"key": "another time", "wish": wish})
+        if self._stands_there(quote) and about_calls.names_a_time(quote) and await self.files.read("free_slots") is None:
+            try:
+                return self._book_later(f"{parse(slot):%Y-%m-%dT%H:%MZ}")
+            except ValueError:
+                return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
         return await super()._call(slot, quote)
 
     def _approval_that_nobody_asks_for(self, text: str) -> str | None:
@@ -320,7 +345,19 @@ class WorldCrew(Crew):
             return True
         by = result["usage"]
         origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=by["tokens_in"] + by["tokens_out"], cost_cents=by["list_cents"])
-        for one in [one for one in result["kept"] if one["tool"] == "call" and "proposal" in one]:
+        calls, not_read = [one for one in result["kept"] if one["tool"] == "call" and "proposal" in one], False
+        for one in [one for one in result["kept"] if one["tool"] == "call" and "later" in one]:
+            if self._exit.just_booked(job.event):
+                continue
+            slots = await self.files.read("free_slots")
+            if slots is None:
+                not_read = True
+            elif one["later"] and one["later"] not in slots and job.attempt == 1:
+                await self._once_more(job, f"call: {one['later']} is not free")
+                return False
+            elif not await self._book_one_of(job, [one["later"]] if one["later"] in slots else slots[:20], origin):
+                self._exit.item(job.id, f"{self._office.name(job.person)} asks for a call, and no time is free for one. Please offer them a time.", once="no time")
+        for one in calls:
             sent = await self._exit.perform(one["proposal"], origin)
             if sent.status == "stopped":
                 raise Stopped
@@ -338,11 +375,22 @@ class WorldCrew(Crew):
                 return False
             if sent.status not in ("done", "waiting", "refused", "rewrite"):
                 self._exit.item(job.id, f"The CRM has not confirmed the pilot order of {self._office.name(job.person)} yet, and they have not read that it is in. Please look.", once="order not sure")
+        if not_read:  # the order is out, and the answer waits, so that it can name the time
+            raise RuntimeError("the calendar cannot be read. They get the call and our answer as soon as it can")
         if text := await self._answer_by_code(job, result):
             sent = await self._exit.perform(self._fixed({"kind": "reply", "event": job.event, "text": text, "claims": []}), origin)
             if sent.status == "stopped":
                 raise Stopped
         return True
+
+    async def _book_one_of(self, job: Job, slots: list[str], origin: Origin) -> bool:
+        for slot in slots:
+            sent = await self._exit.perform({"kind": "call", "person": job.person, "slot": slot}, origin)
+            if sent.status == "stopped":
+                raise Stopped
+            if sent.status not in ("refused", "rewrite", "unfit"):
+                return True
+        return False
 
     async def _answer_by_code(self, job: Job, result: dict) -> str | None:
         """When no answer of a model goes out: they have to know what is booked and ordered, and what we do not have. One text for all of it, because one mail gets one answer."""
