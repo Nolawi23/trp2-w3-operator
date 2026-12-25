@@ -9,12 +9,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "evals"))
 
-from office import Counted, Office, gateway
+from office import Counted, Office, gateway, only_events
+
+from gatehouse import registry
+from gatehouse.config import REGISTRY_DIR
 
 
 async def main(person: str, text: str) -> None:
     folder = Path(tempfile.mkdtemp(prefix="one-mail-"))
-    office = await Office(folder, gateway()).open()
+    office = await Office(folder, gateway(), files=only_events(registry.load(REGISTRY_DIR))).open(known=True)
     print("answer to the event:", await office.event("mail.received", {"person": person, "text": text}))
     for name in office.doors:
         for message in office.sent(name):

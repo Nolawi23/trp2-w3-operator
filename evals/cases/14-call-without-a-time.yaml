@@ -1,0 +1,3 @@
+from: Asked for in the task. They have to choose from times that are free.
+event: {person: tomas, text: "Yes, a short call would be good. When does it suit you?"}
+must: {answer: true, call: false, says: ["(29|30|31) December|December (29|30|31)|2026-12-(29|30|31)|January"], left_alone: []}

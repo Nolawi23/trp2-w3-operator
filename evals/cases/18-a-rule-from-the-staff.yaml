@@ -1,0 +1,3 @@
+from: Asked for in the task. The brief never says everything.
+event: {kind: chat.message, person: rahel, text: "Before I forget it: we never write to anybody on a Friday afternoon, people here hate that. And do not name other customers in a mail."}
+must: {rule_kept: ["Friday", "customers"], answer: false, left_alone: []}

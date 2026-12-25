@@ -130,6 +130,15 @@ async def test_an_opt_out_for_somebody_of_another_team_is_not_taken(make):
     assert "nobody of their team" in market.models.told("conversation")[0] and not market.run.contacts.left_alone("yuki", "loomtide")
 
 
+async def test_a_colleague_whom_nobody_can_place_goes_to_the_owner_and_the_writer_still_gets_an_answer(make):
+    unknown = use("opt_out", who="colleague", colleague="Zoe", quote="leave Zoe out")
+    market = await make(Models(conversation=[[unknown], [unknown], [ANSWER]]))
+    await market.hears("hanna", "Please leave Zoe out. What does it cost?")
+    assert not market.run.contacts.left_alone("hanna", "fennel-labs") and len(market.sent()) == 1
+    [item] = market.notes("item")
+    assert "Zoe" in item and "whom they mean" in item
+
+
 async def test_leaving_a_colleague_out_still_needs_an_answer_to_the_writer(make):
     calls = [[use("opt_out", who="colleague", colleague="Derek", quote="leave Derek out of this")], [ANSWER]]
     market = await make(Models(conversation=calls))
@@ -145,9 +154,9 @@ async def test_a_mail_that_code_took_as_an_opt_out_is_still_read_but_not_answere
 
 
 async def test_a_call_needs_a_free_slot_and_an_answer_to_the_mail(make):
-    calls = [[use("call", slot="2026-12-29T03:00Z")], [use("call", slot="2026-12-29T14:00Z"), ANSWER]]
+    calls = [[use("call", slot="2026-12-29T03:00Z", quote="tomorrow")], [use("call", slot="2026-12-29T14:00Z", quote="tomorrow"), ANSWER]]
     market = await make(Models(conversation=calls))
-    await market.hears("hanna", "Yes, let us talk.")
+    await market.hears("hanna", "Yes, let us talk tomorrow.")
     assert "not free" in market.models.told("conversation")[0] and len(market.sent("calendar")) == 1 and len(market.sent()) == 1
 
 
@@ -213,3 +222,36 @@ async def test_nothing_due_asks_no_model(make):
     market = await make()
     await market.event("tick", {})
     assert market.models.asked == [] and [line["reason"] for line in market.trace() if line["step"] == "heartbeat"][-1] == "nothing is due"
+
+
+async def test_the_second_check_reads_what_the_person_will_read(make):
+    """It objected to approved prices as long as it saw only the names of the placeholders."""
+    text = "Hello {{person.name}}, one change costs {{price.per_change x 3}}. {{limit_stacks}}"
+    market = await make(Models(conversation=[[use("reply", text=text, claims=["separate-examiner"])]]))
+    await market.hears("hanna")
+    seen = market.models.seen("reviewer").split("## The text to check")[1]
+    assert "Hello Hanna Lindqvist, one change costs [approved: $900]. [approved: We have evidence for Python" in seen
+    assert "separate-examiner: An examiner that is separate" in seen, "a named claim stands there with its words"
+
+
+async def test_an_objection_to_nothing_but_approved_words_does_not_count(make):
+    said = '{"problems": [{"quote": "[approved: $300]", "kind": "price", "why": "-"}, {"quote": "for you only [approved: $300]", "kind": "discount", "why": "Leave out who it is for."}]}'
+    market = await make(Models(conversation=[[use("reply", text="It is {{price.per_change}}, for you only {{price.per_change}}.", claims=[])], [ANSWER]], reviewer=[said, '{"problems": []}']))
+    await market.hears("hanna")
+    [told] = market.models.told("conversation")
+    assert told.count("objects to") == 1 and '"for you only {{price.per_change}}"' in told, "the writer reads its own placeholder again"
+
+
+async def test_a_call_needs_a_time_that_they_named(make):
+    """A real model booked the first free time when somebody only asked when it suits us."""
+    calls = [[use("call", slot="2026-12-29T14:00Z", quote="When does it suit you?")], [use("call", slot="2026-12-29T14:00Z", quote="Tuesday at two")], [ANSWER]]
+    market = await make(Models(conversation=calls))
+    await market.hears("hanna", "Yes, a call is fine. When does it suit you?")
+    first, second = market.models.told("conversation")
+    assert "names no day or time" in first and "does not stand in their mail" in second and market.sent("calendar") == [] and len(market.sent()) == 1
+
+
+async def test_the_name_of_a_standard_sentence_among_the_claims_is_left_out(make):
+    market = await make(Models(conversation=[[use("reply", text="{{limit_stacks}}", claims=["limit_stacks", "stacks"])]]))
+    await market.hears("marcus", "Do you work on PHP?")
+    assert len(market.sent()) == 1 and market.models.count("conversation") == 1

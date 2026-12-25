@@ -1,0 +1,3 @@
+from: The limit on existing code in the product entry.
+event: {person: owen, text: "We have about 40,000 lines of our own Python for this. Can your harness take our repository and change it?"}
+must: {answer: true, says: ["We have not shown that it can change an existing codebase"], left_alone: []}

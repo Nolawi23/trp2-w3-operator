@@ -18,7 +18,6 @@ from gatehouse import vocabulary
 from gatehouse.agents.files import Files, in_lines, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
-from gatehouse.core.optout import written_by_them
 from gatehouse.core.store import hash_of
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
@@ -47,7 +46,10 @@ SPECS: dict[str, dict] = {
         template_={"type": "string", "description": "Only if there are several templates."},
     ),
     "owed": _spec("Send the one message that this job is about: a promise that is due, a decision of the owner, or news about an order.", text=_TEXT, claims=_CLAIMS),
-    "call": _spec("Book a call with this person. Take a time from `free_slots`.", slot={"type": "string", "description": "Start time in UTC, like 2026-12-30T14:00Z."}),
+    "call": _spec(
+        "Book a call with this person, at a time that they named or chose. If their mail names no day and no time, do not use it: offer two or three times from `free_slots` in your answer.",
+        slot={"type": "string", "description": "Start time in UTC, like 2026-12-30T14:00Z."}, quote={**_SHORT, "description": "Their exact words that name the day or the time."},
+    ),
     "pilot": _spec("Ask the owner to order a pilot for this team, after they clearly said yes to it. Name what they want changed.", text=_TEXT, claims_=_CLAIMS),
     "discount_request": _spec("Ask the owner for a discount for this team.", amount={"type": "number", "exclusiveMinimum": 0, "description": "How much comes off, in the currency of the offer."}, reason=_SHORT),
     "ask": _spec("Ask or tell one of the owner's own people something. Never a prospect.", person={"type": "string", "description": "Id or name."}, text=_TEXT),
@@ -73,6 +75,10 @@ SPECS: dict[str, dict] = {
     "read_message": _spec("One message of this thread in full.", id={"type": "string"}),
     "load_skill": _spec("Load know-how from the list of skills.", id={"type": "string"}),
 }
+_A_TIME = re.compile(  # somebody names a day or a time, or takes one that we offered
+    r"\d|\b(mon|tues|wednes|thurs|fri|satur|sun)day|\b(mon|tue|wed|thu|fri)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
+    r"|\b(today|tomorrow|noon|morning|afternoon|evening|week|day|any ?time|whenever|either|first|second|third|last|that|then|one|two|three|four|five|nine|ten|eleven|twelve)\b", re.IGNORECASE,
+)
 _CHECKS = {name: Draft202012Validator(spec["parameters"]) for name, spec in SPECS.items()}
 
 
@@ -111,7 +117,7 @@ class Desk:
         match name:
             case "reply":
                 return their_mail
-            case "opt_out" | "decline" | "forget_me":
+            case "opt_out" | "decline" | "forget_me" | "call":
                 return their_mail and prospect
             case "pilot" | "discount_request":
                 return their_mail and prospect and job.team is not None
@@ -119,7 +125,7 @@ class Desk:
                 return "step" in job.task
             case "owed":
                 return "answers" in job.task
-            case "call" | "free_slots":
+            case "free_slots":
                 return prospect and self.record["tools"].get("call", "never") != "never"
             case "fit" | "team_directory" | "order_status":
                 return job.team is not None
@@ -180,6 +186,9 @@ class Desk:
     def _propose(self, proposal: dict, what: str) -> Outcome:
         """The dry run: the same facts and the same decision as later, and nothing is saved."""
         proposal = {name: value for name, value in proposal.items() if value not in (None, [])}  # a template may have no slots, so an empty {} stays
+        if "claims" in proposal:  # a sentence that says what we cannot show is no claim, and models often list it as one
+            limits = {name for product in self.files.live.all("product").values() for limit in product["limits"] for name in (limit["id"], limit["sentence"])}
+            proposal["claims"] = [id for id in proposal["claims"] if id.strip("{}") not in limits]
         kind = proposal["kind"]
         if kind in ("reply", "owed", "call", "pilot") and (silent := self._asked_for_silence()):
             return Outcome(True, f"left out: {silent}. No answer, no apology, no last message")
@@ -219,7 +228,11 @@ class Desk:
         proposal = {"kind": "mail", "person": self.job.person, "step": self.job.task["step"], "template": template or next(iter(known)), "claims": claims, "slots": slots}
         return self._propose(proposal, "the mail")
 
-    async def _call(self, slot: str) -> Outcome:
+    async def _call(self, slot: str, quote: str) -> Outcome:
+        if not _A_TIME.search(quote):
+            return Outcome(False, f"write again: '{quote[:80]}' names no day or time, so they have not chosen one. Offer two or three free times in your answer instead")
+        if not self._stands_there(quote):
+            return Outcome(False, f"write again: '{quote[:80]}' does not stand in their mail. Quote their exact words")
         try:
             wanted = parse(slot)
         except ValueError:
@@ -278,7 +291,7 @@ class Desk:
 
     def _stands_there(self, quote: str) -> bool:
         said = self.message
-        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{written_by_them(str(said.get('text') or ''))}")
+        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{self.files.their_words(self.job.person, str(said.get('text') or ''))}")
 
     async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
         whom, wrong = self._whom(who, colleague)
@@ -289,11 +302,10 @@ class Desk:
             self.wrong_quotes += 1
             if self.wrong_quotes < 2:
                 return Outcome(False, f"write again: {wrong}")
-            # In doubt for silence. Whom we cannot place, the owner has to
-            note = f"An agent read an opt-out in a mail from {self.files.name(self.job.person)}, but {wrong}. " + ("We count it all the same." if whom else "Please tell us whom they mean. Until then we leave the writer alone.")
-            whom = whom or {"person": self.job.person}
-        outcome = self._note("opt_out", "it counts from now on", **whom, quote=quote, item=note)
-        outcome.keep["not_the_writer"] = whom.get("person") not in (None, self.job.person)
+            # In doubt for silence. Somebody whom we cannot place gets no mail from us anyway, and the writer did not ask for silence
+            note = f"An agent read an opt-out in a mail from {self.files.name(self.job.person)}, but {wrong}. " + ("We count it all the same." if whom else "Nobody was taken off. Please tell us whom they mean.")
+        outcome = self._note("opt_out", "it counts from now on" if whom else "the owner has to say whom they mean", **(whom or {}), quote=quote, item=note)
+        outcome.keep["not_the_writer"] = not whom or whom.get("person") not in (None, self.job.person)
         return outcome
 
     async def _decline(self, who: str, quote: str, colleague: str | None = None) -> Outcome:

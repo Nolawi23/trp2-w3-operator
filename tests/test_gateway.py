@@ -279,3 +279,34 @@ async def test_a_key_never_stands_in_a_fault():
 async def test_an_empty_answer_is_a_fault():
     with pytest.raises(Fault, match="empty"):
         await service([(200, {"candidates": [{"finishReason": "MAX_TOKENS"}]})], [])["gemini"].answer({"model": "g"}, TALK)
+
+
+@pytest.mark.parametrize("name, body", [
+    ("gemini", {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": '{"problems": [{"quo'}]}}]}),
+    ("openrouter", {"choices": [{"finish_reason": "length", "message": {"content": '{"problems": [{"quo'}}]}),
+])
+async def test_an_answer_that_was_cut_off_is_a_fault_so_that_the_next_model_has_its_turn(name, body):
+    """In the first round of cases the second check thought for too long three times, and three people got no answer."""
+    with pytest.raises(Fault, match="cut off"):
+        await service([(200, body)], [])[name].answer({"model": "m"}, TALK)
+
+
+async def test_a_call_that_the_service_itself_refuses_is_still_an_answer():
+    """Groq checks a call before we see it. Our own checks say what is wrong, so the job need not start again with another model."""
+    refused = {"error": {"code": "tool_use_failed", "message": "Tool call validation failed", "failed_generation": '{"name": "reply", "arguments": {"text": "a", "promises": null}}'}}
+    spoken = {"error": {"code": "tool_use_failed", "message": "Tool choice is required, but model did not call a tool", "failed_generation": "One change costs {{price.per_change}}."}}
+    groq = service([(400, refused), (400, spoken), (400, {"error": {"code": "other", "message": "bad"}})], [])["groq"]
+    first, second = await groq.answer({"model": "o"}, TALK), await groq.answer({"model": "o"}, TALK)
+    assert [(call["name"], call["args"]) for call in first.calls] == [("reply", {"text": "a"})] and first.raw["tool_calls"][0]["id"] == first.calls[0]["id"]
+    assert second.calls == [] and second.text.startswith("One change")
+    with pytest.raises(Fault, match="400"):
+        await groq.answer({"model": "o"}, TALK)
+
+
+async def test_the_model_that_began_a_job_gets_a_second_try_when_it_is_busy(desk):
+    """Another model would have to begin the job again, and that costs more than a short wait."""
+    busy = Fault("HTTP 503: overloaded", status=503)
+    gateway = desk(Fake(gemini_3_5_flash_lite=[busy, "fine"]), timing=replace(QUICK, busy_wait_s=0.01))
+    assert (await gateway.ask("writer", ASKED, by=f"gemini/{FIRST}")).by == f"gemini/{FIRST}"
+    fresh = desk(Fake(gemini_3_5_flash_lite=[busy, "fine"]))
+    assert (await fresh.ask("writer", ASKED)).by == f"groq/{SECOND}", "a job that has not begun just takes the next model"

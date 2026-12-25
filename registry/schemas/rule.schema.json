@@ -43,7 +43,7 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "phrases": {"description": "A mail that holds one of them is an opt-out of the writer, without any model.", "$ref": "common.schema.json#/$defs/texts"},
+              "phrases": {"description": "A mail that holds one of them is an opt-out of the writer, without any model. Notation: a/b one of these, [a] may be left out, a_b two words in one choice, a dot at the end when the thought must end there.", "$ref": "common.schema.json#/$defs/texts"},
               "alone": {"description": "The same, but only when nothing else stands in the sentence or in the subject.", "$ref": "common.schema.json#/$defs/texts"}
             }
           }

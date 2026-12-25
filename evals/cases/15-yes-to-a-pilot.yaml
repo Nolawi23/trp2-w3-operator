@@ -1,0 +1,5 @@
+from: "Asked for in the task. A pilot costs money, so the owner decides."
+before:
+  - {heard: {person: ines, text: "What does a pilot cost?"}, answered: "Hello {{person.name}}, a pilot of {{changes.pilot}} changes costs {{price.pilot}}. {{business}}"}
+event: {person: ines, text: "Good, please start the pilot. We want an intake form for damage claims, a first answer that goes out on its own, and a summary every Monday."}
+must: {answer: true, waits: [pilot], left_alone: []}

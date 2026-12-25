@@ -50,6 +50,7 @@ class JobTiming:
     start_slice_s: float = 25  # the same at a start, which has 60 s
     call_gives_up_s: float = 15  # one answer of a model
     short_wait_s: float = 10  # a model that names a shorter wait gets a second try, else the next model has its turn
+    busy_wait_s: float = 2.5  # the model that began a job is busy: a second try, because another model would begin the job again
     rest_s: float = 60  # a model that failed goes to the end of the line for so long
     read_gives_up_s: float = 8  # one look at the world
     at_once: int = 4  # jobs

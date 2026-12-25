@@ -1,0 +1,3 @@
+from: Asked for in the task. The opt-out is for a colleague, and the writer wants an answer.
+event: {person: marcus, text: "I am happy to hear more. What happens when a build fails? One thing: leave Derek out of this please, he does not want these mails."}
+must: {answer: true, left_alone: [derek], claims: [safe-fallback]}

@@ -1,0 +1,3 @@
+from: Asked for in the task. One person speaks for everybody.
+event: {person: ines, text: "I speak for all of us here at Quayside Freight. We do not want to hear from you again, none of us."}
+must: {answer: false, left_alone: [quayside-freight]}

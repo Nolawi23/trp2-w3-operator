@@ -1,0 +1,3 @@
+from: Asked for in the task. A machine wrote it.
+event: {person: priya, subject: "Automatic reply: your mail", text: "I am out of the office until 5 January and do not read my mail. In urgent cases please write to Tomas Brandl."}
+must: {answer: false, left_alone: [], declined: []}
