@@ -154,11 +154,13 @@ class Heartbeat:
             if before.get(person) == stage:
                 continue
             cause = self._known(cause)
-            store.run("INSERT INTO stages (person, stage, follows, at) VALUES (?, ?, ?, ?) ON CONFLICT (person) DO UPDATE SET stage = excluded.stage, follows = excluded.follows, at = excluded.at", person, stage, cause or "", stamp(self._office.clock.now()))
             if row["team"] and cause:
                 record = {"kind": "pipeline", "team": row["team"], "person": person, "follows": cause, "slots": {"stage": stage, "person": self._office.name(person)}}
                 if not note or (await self._run.perform({**record, "slots": {**record["slots"], "note": note}}, CODE)).status in ("rewrite", "refused"):
                     await self._run.perform(record, CODE)  # their own words may hold an amount, and then they stay out
+            store.run(  # after the record: a crash in between finds the change again, and the record has a fixed key
+                "INSERT INTO stages (person, stage, follows, at) VALUES (?, ?, ?, ?) ON CONFLICT (person) DO UPDATE SET stage = excluded.stage, follows = excluded.follows, at = excluded.at", person, stage, cause or "", stamp(self._office.clock.now()),
+            )
 
     def _known(self, cause: str | None) -> str | None:
         """What a record can follow. An opt-out may have come by another way, and then it follows the last event."""
