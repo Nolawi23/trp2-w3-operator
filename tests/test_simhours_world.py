@@ -133,3 +133,19 @@ async def test_the_token_is_in_no_error(sim):
     with pytest.raises(NoAnswer) as none:
         await sim.client.call("view")
     assert TOKEN not in str(none.value)
+
+
+async def test_a_repeat_says_that_it_is_one(sim):
+    first = await sim.client.call("crm_upsert_lead", lead_id="k1", stage="contacted", reason="x", idempotency_key="k")
+    again = await sim.client.call("crm_upsert_lead", lead_id="k1", stage="contacted", reason="x", idempotency_key="k")
+    assert not first.replayed and again.replayed and dict(first) == dict(again)
+
+
+async def test_when_the_run_has_ended_nothing_more_is_tried(sim):
+    sim.world.ended = True
+    with pytest.raises(NotTaken, match="ended"):
+        await sim.client.call("crm_get_lead", lead_id="k1")
+    before = len(sim.world.calls)
+    with pytest.raises(NotTaken):
+        await sim.client.call("crm_get_lead", lead_id="k1")
+    assert sim.client.ended and len(sim.world.calls) == before

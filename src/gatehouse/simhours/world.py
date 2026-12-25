@@ -29,7 +29,7 @@ _NOT_LIKE_THAT = (-32601, -32602)  # JSON-RPC: no such tool, or wrong arguments.
 @dataclass(frozen=True)
 class WorldTiming:
     call_gives_up_s: float = 8
-    question_gives_up_s: float = 25  # observed: a person needs about 20 s
+    question_gives_up_s: float = 60  # observed: 20 s for one, 37 s on average in a row. The world works on it to the end, also when we give up, and until then no other call gets an answer. So 25 s would cost us the next calls
     at_once: int = 6
 
 
@@ -40,6 +40,12 @@ class Refused(NotTaken):
         self.reason, self.detail, self.replayed = reason, detail, replayed
         self.for_good = bool(_FOR_GOOD.search(reason)) and not _MAY_GET_BETTER.search(reason)
         super().__init__(redact_string(f"{reason}: {detail}" if detail else reason))
+
+
+class Answer(dict):
+    """What the service said. `replayed`: it said so before, under the same key."""
+
+    replayed = False
 
 
 class Halted(NotTaken):
@@ -55,8 +61,9 @@ class WorldClient:
         self._waiting = self._running = 0  # calls that are no question
         self._asking = False
         self._halted = asyncio.Event()
+        self.ended = False  # the world says that the run is over
 
-    async def call(self, tool: str, **args: Any) -> dict[str, Any]:
+    async def call(self, tool: str, **args: Any) -> Answer:
         """The answer without its frame. Raises `Refused` when surely nothing was done, `NoAnswer` when nobody knows."""
         question = tool == QUESTION
         await self._wait_for_turn(question)
@@ -90,7 +97,7 @@ class WorldClient:
             else:
                 self._running += 1
 
-    async def _within(self, limit_s: float, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+    async def _within(self, limit_s: float, tool: str, args: dict[str, Any]) -> Answer:
         call = asyncio.ensure_future(self._client.call_tool(tool, args))
         halted = asyncio.ensure_future(self._halted.wait())
         try:
@@ -98,11 +105,21 @@ class WorldClient:
             await asyncio.wait({call, halted} if tool == QUESTION else {call}, timeout=limit_s, return_when=asyncio.FIRST_COMPLETED)
             if not call.done():
                 raise NoAnswer(f"{tool}: " + ("the run has stopped" if self._halted.is_set() else f"no answer in {limit_s:g} s"))
-            return _answer(tool, call)
+            return self._read(tool, call)
         finally:
             for one in (call, halted):
                 one.cancel()
             await asyncio.gather(call, halted, return_exceptions=True)
+
+    def _read(self, tool: str, call: asyncio.Future[Any]) -> Answer:
+        try:
+            return _answer(tool, call)
+        except Refused as no:
+            if no.reason != "run_ended":
+                raise
+            self.ended = True  # observed: every tool says so after the end
+            self.halt()
+            raise Halted("the run has ended") from None
 
     def halt(self) -> None:
         """From now on nothing starts, and what still waits for its turn ends."""
@@ -121,7 +138,7 @@ class WorldClient:
         await self._client.aclose()
 
 
-def _answer(tool: str, call: asyncio.Future[Any]) -> dict[str, Any]:
+def _answer(tool: str, call: asyncio.Future[Any]) -> Answer:
     try:
         frame = call.result()
     except MCPToolError as error:
@@ -146,11 +163,13 @@ def _answer(tool: str, call: asyncio.Future[Any]) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise NoAnswer(f"{tool}: an answer without data")
     if "response" not in data:  # observed: `view`, `ask_person` and the channel tools have no inner frame
-        return data
+        return Answer(data)
     inside = data["response"] if isinstance(data["response"], dict) else {}
     if data.get("status") == "error" or "error" in inside:
         raise Refused(str(inside.get("error") or "refused without a reason"), str(inside.get("detail") or ""), bool(data.get("replayed")))
-    return inside
+    answer = Answer(inside)
+    answer.replayed = bool(data.get("replayed"))
+    return answer
 
 
 def _error_in(result: Any) -> tuple[str, str] | None:

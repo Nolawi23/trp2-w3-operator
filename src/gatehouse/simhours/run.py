@@ -1,0 +1,89 @@
+"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Three things are added here, because only this world has them:
+
+a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, and an
+order at the price in force needs no yes unless a rule of the brief asks for one.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+from gatehouse.config import CORE, CoreTiming
+from gatehouse.core.facts import unapproved
+from gatehouse.core.perform import Draft, Exit
+from gatehouse.core.policy import Decision
+from gatehouse.core.proposals import Aim, Origin, Result
+from gatehouse.core.run import Run
+from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
+from gatehouse.simhours.world import Refused
+
+TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
+_TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
+
+
+class WorldExit(Exit):
+    def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
+        """A final refusal ends the action, and its reason goes back. Everything else waits for its next try as always."""
+        if not isinstance(fault, Refused) or not fault.for_good or asked:
+            return super()._failed(id, fault, asked)
+        why = self.without_tokens(str(fault))
+        with self._store.transaction():
+            row = self._get(id)
+            if row["state"] == "sending":
+                self._store.run("UPDATE handed SET times = times - 1 WHERE key = ? AND text = ?", row["key"], row["text"])
+                self._store.run("DELETE FROM handed WHERE times = 0")
+            self._set(id, state="refused", rule=None, reason=f"the service refused it: {why}", fault=why, worker=None, next_try=None)
+            self.approvals.void(row["key"])
+            self._trace_row("refused", id, fault=why)
+            if not self._is_item(row) and row["kind"] != "pipeline" and not (self._origin(row).agent and row["kind"] in _TOLD_BY_THE_CREW) or "blocked" in why or "opted_out" in why:
+                self.item(row["key"], f"{self._describe(row)} did not go out: the service refused it ({why}). We do not try it again on our own.", once="refused")
+        return self._result(self._get(id))
+
+    def _check(self, proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
+        draft = super()._check(proposal, origin, aim, owner_text)
+        if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
+            draft.finished.problems.append(problem)
+        if self._needs_no_yes(proposal, aim, draft):
+            return replace(draft, decision=Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes"))
+        return draft
+
+    def _no_tool_takes_it(self, proposal: dict, draft: Draft) -> str | None:
+        match proposal["kind"]:
+            case "ask" if len(draft.finished.text) > MAX_QUESTION:
+                return f"a question has {MAX_QUESTION} characters at most, and this one has {len(draft.finished.text)}. Ask fewer things"
+            case "discount_request":
+                price = self._pilot_price()
+                if price and whole_percent(proposal["amount_cents"], price["cents"]) is None:
+                    steps = price["cents"] / 100 / 100
+                    return f"the owner's CRM knows only whole percent. Take a multiple of {steps:g} as the amount"
+            case "pilot" if start_week(self._store, proposal) is None:
+                return "nobody has said in which week it starts. Ask them first, then write it into the order as week-<number>"
+        return None
+
+    def _needs_no_yes(self, proposal: dict, aim: Aim, draft: Draft) -> bool:
+        """Observed in practice run 3: the owner refused to approve an order at the list price, because "an order at the price in force does not need my approval unless one of my rules asks for it"."""
+        only_our_habit = draft.decision == Decision("wait", None, "this kind of action always waits")  # no rule of the owner, and there is room for it
+        return (
+            proposal["kind"] == "pilot" and only_our_habit and not draft.finished.discount and not unapproved(self._office.live, "pilot", draft.finished)
+            and not self._office.contacts.marked("hold", aim.person, aim.team) and not self.approvals.asked(aim.key)
+        )
+
+    def _pilot_price(self) -> dict | None:
+        live = self._office.live
+        ids = [product["capacity"]["price"] for product in live.all("product").values() if product["status"] == "live" and product.get("capacity")]
+        return live.get("price", ids[0]) if ids else None
+
+
+class WorldRun(Run):
+    def __init__(self, run_id: str, files: Any, doors: dict[str, Any], *, crew: Any = None, timing: CoreTiming = TIMING, at: Any = lambda point, key: None, **more: Any) -> None:
+        super().__init__(run_id, files, doors, timing=timing, at=at, sim_hours=True, **more)
+        self._exit = WorldExit(self._office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
+        self.verdicts, self.try_out = self._exit.verdicts, self._exit.try_out
+        self.crew = crew
+        if crew:
+            crew.join(self)
+
+    def item(self, about: str, text: str, *, once: str | None = None) -> None:
+        """Something that only the owner can settle."""
+        self._exit.item(about, text, once=once)
