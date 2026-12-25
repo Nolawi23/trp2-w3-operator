@@ -7,7 +7,7 @@ import asyncio
 import pytest
 
 from crew import use
-from gatehouse.simhours.questions import OWNER, may_have_opted_out, to_check_with
+from gatehouse.simhours.questions import OWNER, may_have_opted_out, not_to_contact, to_check_with
 from test_simhours_crew import GOES, ORDER, items, office  # noqa: F401
 from test_simhours_fake import time_limit  # noqa: F401
 
@@ -156,3 +156,70 @@ def test_whom_the_brief_wants_us_to_check_with():
 @pytest.mark.parametrize("note, maybe", [("opt-out pending", True), ("Asked to be removed: do not contact", True), ("Unsubscribed in May", True), ("Asked about us", False), ("", False), ("Wants options for output", False)])
 def test_who_may_have_opted_out(note, maybe):
     assert may_have_opted_out(note, "new") is maybe
+
+
+# --- whom the owner names as not to be contacted (check 2) ---
+
+
+LEADS = {"k1": "Alder Works", "k2": "Birch Tools", "k3": "Cedar Labs Inc."}
+
+
+@pytest.mark.parametrize("answer, held", [
+    ("Please never write to Cedar Labs: their lawyer talks with ours.", ["k3"]),
+    ("Leave Birch Tools alone until I say so.", ["k2"]),
+    ("Birch Tools, because they are our own supplier.", ["k2"]),
+    ("Only Cedar Labs Inc.", ["k3"]),
+    ("Birch Tools and Cedar Labs. Both are in talks with me.", ["k2", "k3"]),
+    ("Cedar Labs is off limits, but Birch Tools is fine.", ["k3"]),
+    ("Alder Works is okay. Stay away from Birch Tools, though!", ["k2"]),
+    ("You can write to everybody except Cedar Labs.", ["k3"]),
+    ("Nobody except Birch Tools.", ["k2"]),
+    ("Nobody from our side should call Birch Tools.", ["k2"]),
+    ("Everyone may be contacted, just not Alder Works.", ["k1"]),
+    ("No mails to Birch Tools or Cedar Labs, please.", ["k2", "k3"]),
+    ("Birch Tools must only be contacted through me.", ["k2"]),
+    # and these forbid nothing
+    ("Cedar Labs is fine.", []), ("Nobody. Birch Tools and Cedar Labs are both good to go.", []), ("You may contact Birch Tools at any time.", []),
+    ("Do not write to people who opted out. Alder Works is a good lead.", []), ("Contact nobody except Cedar Labs.", []), ("Did somebody write to Birch Tools already?", []),
+    ("Birch Tools (they buy from a rival) and Cedar Labs (a dispute).", ["k2", "k3"]), ("Cedar Labs, and you can write to all others.", ["k3"]),
+    ("Nobody at Alder Works has opted out, so write to them.", []), ("Nobody is off limits, not even Cedar Labs.", []), ("Do not hesitate to call Alder Works.", []), ("Never write to people who said no. Birch Tools and Alder Works are open.", []),
+    ("Cedar Labs knows us from a fair.", []), ("Nobody in particular.", []), ("Do not contact the Birchwood school.", []), ("There is no problem with Cedar Labs.", []),
+])
+def test_whom_the_answer_forbids(answer, held):
+    assert sorted(not_to_contact(answer, LEADS)) == held
+
+
+async def test_a_company_that_the_owner_forbids_hears_nothing_from_us(begin):
+    """No first mail, no template, no question, and the owner reads that it is on hold."""
+    drafts = {"outreach": [use("mail", slots={"topic": "Safer releases", "observation": "A few words for your team."})]}
+    agent = await begin(before=lambda sim: sim.world.says.update(h_owner="Never write to Birch Tools, they are our own supplier."), others=drafts)
+    said = await all_asked(agent)
+    await agent.until(lambda: agent.world.mails("k1_cto") and agent.world.mails("k3_sec"))
+    await asyncio.sleep(0.3)
+    assert "k2_ops" not in [who for who, _ in said] and agent.world.mails("k2_ops") == [] and "k1_cto" in [who for who, _ in said]
+    assert agent.session.run.contacts.marked("hold", "k2_ops", "k2")
+    [line] = [text for text in items(agent) if "on hold" in text]
+    assert "Birch Tools" in line and "our own supplier" in line
+
+
+async def test_a_name_in_another_answer_holds_nobody(begin):
+    def says(sim):
+        real = sim.world._do
+
+        async def one(tool, args, refusal):
+            sim.world.says["h_owner"] = "Everybody is fine." if "contacted" in str(args.get("question")) else "Do not contact Birch Tools about discounts."
+            return await real(tool, args, refusal)
+        sim.world._do = one
+    agent = await begin(before=says)
+    said = await all_asked(agent)
+    assert "k2_ops" in [who for who, _ in said] and agent.session.run.contacts.marked("hold", None, "k2") is None
+
+
+async def test_the_owner_can_lift_it(begin):
+    """The hold is one like every other: it goes when the owner takes it off, and the answer does not put it back."""
+    agent = await begin(before=lambda sim: sim.world.says.update(h_owner="Never write to Birch Tools."))
+    await all_asked(agent)
+    session = agent.session
+    assert session.run.contacts.lift("hold", "k2") == 1
+    session._answered(session.ledger.question("ask:owner:contact"), "Never write to Birch Tools.")
+    assert session.run.contacts.marked("hold", None, "k2") is None and len([text for text in items(agent) if "on hold" in text]) == 1

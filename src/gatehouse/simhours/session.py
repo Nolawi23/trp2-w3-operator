@@ -555,7 +555,16 @@ class Session:
         elif key.startswith("ask:lead:"):
             self._lead_said(row["person"], reply, letter)
         elif reply.strip():
+            if key == f"ask:owner:{questions.FIRST}":
+                self._hold_whom_the_owner_forbids(reply, f"{key}:answer")
             self.run.memory.remember(*questions.ANSWERS, f"We asked {self._name(row['person'])}: {row['text']}", f"The answer: \"{short(' '.join(reply.split()), 600)}\"", source=f"{key}:answer")
+
+    def _hold_whom_the_owner_forbids(self, reply: str, source: str) -> None:
+        """We asked who must not be contacted. A hold and no opt-out: the owner can lift it, and whoever writes to us gets an answer."""
+        leads = self.ledger.get("leads", {})
+        for team, words in questions.not_to_contact(reply, {id: str(lead["company"]) for id, lead in leads.items()}).items():
+            self.run.contacts.mark("hold", team=team, because=f"the owner, asked who must not be contacted: {short(words, 300)}", source=source)
+            self.run.item(source, f"{leads[team]['company']} is on hold: we write nothing there on our own, because you said \"{short(words, 300)}\". Tell us if we may write to them again.", once=f"hold {team}")
 
     async def _settle_the_questions(self) -> None:
         """A question that was under way when the program ended. A question has no key, so we look at what the world shows of it, and in doubt nobody is asked twice."""
@@ -614,13 +623,13 @@ class Session:
         return row is None or not row["done"]
 
     async def _for_a_lead(self) -> Any:
-        """The next lead that we have not asked yet. Never one with somebody who opted out or may have."""
+        """The next lead that we have not asked yet. Never one on hold, or with somebody who opted out or may have."""
         if self.run.crew is None or self.ledger.asked() >= questions.MOST_QUESTIONS:
             return None
         for team in self.ledger.get("leads", {}):
             if team in self._never_ask or self.ledger.question_about(f"ask:lead:{team}:"):
                 continue
-            if await self.reads.may_have_opted_out(team):
+            if self.run.contacts.marked("hold", None, team) or await self.reads.may_have_opted_out(team):
                 self._never_ask.add(team)
                 continue
             if (person := next(iter(self.run.crew.files.people_of(team)), None)) and not self.run.quiet_until(person):
@@ -632,8 +641,8 @@ class Session:
     def _still_to_ask(self, person: str) -> None:
         """A question waits until nothing else is under way, and in that time they may write."""
         team = (self.run.contacts.get("person", person) or {}).get("team")
-        if self.run.contacts.left_alone(person, team) or self.run.quiet_until(person):
-            raise NotTaken("they asked for silence while this question waited")
+        if self.run.contacts.left_alone(person, team) or self.run.contacts.marked("hold", person, team) or self.run.quiet_until(person):
+            raise NotTaken("they asked for silence while this question waited, or the owner did")
 
     def _lead_said(self, person: str, reply: str, letter: dict) -> None:
         """A fact for their file. Only an opt-out in it counts like one in a mail."""
