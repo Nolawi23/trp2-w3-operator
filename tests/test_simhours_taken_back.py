@@ -115,3 +115,31 @@ async def test_no_order_while_a_mail_waits_for_an_answer_of_our_own_people(offic
     await some_time(agent)
     await some_time(agent)
     assert agent.world.orders == {}
+
+
+# --- whether it is an order at all: code asks, and the agent decides ---
+
+
+NOT_YET = "Our CFO has agreed to order the pilot. What I still miss is a word from our works council."
+
+
+async def test_code_asks_whether_it_is_an_order_and_does_not_say_that_it_is_one(office):  # noqa: F811
+    """The agent read it well. The question names no answer, and the second answer of the agent counts."""
+    agent = await office([[FINE], [FINE]])
+    await agent.hears("k1_cto", NOT_YET)
+    asked = [text for text in agent.models.told("conversation") if "Is this an order now?" in text]
+    assert len(asked) == 1 and "they order" not in asked[0] and "we are sure" not in asked[0].lower()
+    assert "If yes" in asked[0] and "If not" in asked[0]
+    assert agent.world.orders == {} and agent.world.mails("k1_cto") == ["Understood, thank you for telling us."]
+
+
+async def test_the_agent_that_missed_an_order_can_still_make_it(office):  # noqa: F811
+    agent = await office([[FINE], [ORDER, FINE]])
+    await agent.hears("k1_cto", WE_TAKE_IT)
+    assert len(agent.world.orders) == 1 and len(agent.world.mails("k1_cto")) == 1
+
+
+async def test_code_asks_only_once(office):  # noqa: F811
+    agent = await office([[use("nothing_to_do", reason="they only tell us")], [FINE]])
+    await agent.hears("k1_cto", NOT_YET)
+    assert agent.models.count("conversation") == 2 and agent.world.orders == {} and len(agent.world.mails("k1_cto")) == 1

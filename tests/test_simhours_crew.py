@@ -412,7 +412,7 @@ async def test_an_order_that_the_model_did_not_see_goes_back_once(office, first)
     agent = await office([[first], [READY_ORDER, GOES]])
     await agent.hears("k1_cto", READY)
     assert list(agent.world.orders) == ["k1-pilot-1"] and CONFIRMED in agent.world.mails("k1_cto")[0] and len(agent.world.mails("k1_cto")) == 1
-    assert "Nadia is ready to place our pilot order" in agent.models.told("conversation")[-1] and "`pilot`" in agent.models.told("conversation")[-1]
+    assert any("Is this an order now?" in text and "`pilot`" in text for text in agent.models.told("conversation"))
 
 
 async def test_it_goes_back_only_once(office):

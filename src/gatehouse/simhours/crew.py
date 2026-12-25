@@ -84,9 +84,9 @@ class WorldDesk(Desk):
 
     async def _one(self, name: str, args: dict | None) -> Outcome:
         """An order needs their yes in their own words. The core does not know the quote, so it ends here."""
-        if name in ("reply", "hand_to_owner", "nothing_to_do") and (words := self._an_order_not_seen()):
+        if name in ("reply", "hand_to_owner", "nothing_to_do") and self._may_be_an_order_not_seen():
             self.loaded.append(_SENT_BACK)
-            return Outcome(False, f"write again: they order in this mail: \"{words[:300]}\" Call `pilot` with these words as the quote, and the tool that you just called once more. If you are sure that it is no order, only call that tool again")
+            return Outcome(False, "not done yet: read their whole mail once more. Is this an order now? If yes, use `pilot`. If not, answer them: make the call that you just made once more, and it counts")
         if name != "pilot" or args is None or not self._applies(name):
             return await super()._one(name, args)
         if orders.other_terms(self._their_words(), self._our_prices()):
@@ -109,12 +109,12 @@ class WorldDesk(Desk):
     def _our_prices(self) -> set[float]:
         return {price["cents"] / 100 for price in self.files.live.all("price").values()}
 
-    def _an_order_not_seen(self) -> str | None:
-        """Observed: a colleague wrote that the one who decides is ready to order, and only an answer went out. Once in a job, because the model may know better."""
+    def _may_be_an_order_not_seen(self) -> bool:
+        """Observed: a colleague wrote that the one who decides is ready to order, and only an answer went out. Code knows only some words of the mail, so it asks and says nothing about the answer. Once in a job: what the model says then counts."""
         if _SENT_BACK in self.loaded or not self._applies("pilot") or self._now & {"pilot", "opt_out", "decline", "forget_me"} or any(one["tool"] in ("pilot", "opt_out", "decline") for one in self.kept.values()):
-            return None
-        words = orders.orders_now(self._their_words())
-        return words if words and not orders.other_terms(self._their_words(), self._our_prices()) and self.files.next_number("pilot", self.job.team)[1] is None else None
+            return False
+        theirs = self._their_words()
+        return orders.orders_now(theirs) is not None and not orders.other_terms(theirs, self._our_prices()) and self.files.next_number("pilot", self.job.team)[1] is None
 
     def _their_words(self) -> str:
         return self.files.their_words(self.job.person, str(self.message.get("text") or ""))
