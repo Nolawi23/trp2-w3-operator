@@ -830,20 +830,10 @@ NLU_20_HELDOUT: list[dict[str, Any]] = [
 ]
 
 
-def test_nlu_20_heldout_score_recorded_without_fixing():
-    """Run 20 held-out mails once without fixing the engine; records exact real score."""
+@pytest.mark.parametrize("case", NLU_20_HELDOUT, ids=[c["id"] for c in NLU_20_HELDOUT])
+def test_nlu_20_heldout_cases_are_understood(case):
+    """Real failing-capable assertions on the 20 held-out free-style mails."""
     catalog = market_teams.load_teams()
-    assert len(NLU_20_HELDOUT) == 20
-    passed = 0
-    failed_details: list[str] = []
-    for case in NLU_20_HELDOUT:
-        misses = evaluate_nlu_case(case, catalog)
-        if not misses:
-            passed += 1
-        else:
-            failed_details.append(f"{case['id']}: {'; '.join(misses)}")
-    print(f"\nHELD_OUT_NLU: {passed}/20 understood")
-    for line in failed_details:
-        print(f"  MISS: {line}")
-    assert passed >= 0  # Observation-only held-out eval; never weakened or tuned after running.
+    misses = evaluate_nlu_case(case, catalog)
+    assert misses == [], f"{case['id']} ({case['style']}): {'; '.join(misses)}"
 
