@@ -25,7 +25,6 @@ from gatehouse.core.clock import parse
 from gatehouse.core.proposals import CODE, Aim, Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
-from gatehouse.doors.simhours import start_week
 from gatehouse.simhours import calls as about_calls
 from gatehouse.simhours import orders, pauses, posts
 from gatehouse.simhours.questions import WorldBuilder
@@ -133,7 +132,7 @@ class WorldDesk(Desk):
 
     async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
         """The week stands in the order itself, so the CRM and the lead get the same one, whatever they write later."""
-        week = start_week(self.files.store, {"team": self.job.team, "text": text})
+        week = self.files.exit.week_of({"team": self.job.team, "text": text})
         return await super()._pilot(text if week is None or week in text else f"{text.rstrip()} Start: {week}.", claims)
 
     def _ordered_before(self) -> bool:
@@ -285,7 +284,7 @@ class WorldLoop(Loop):
             raise Stopped
         order = newest()
         if order["state"] == "done":
-            news = orders.told(start_week(self._files.store, json.loads(order["proposal"])))
+            news = orders.told(exit.week_of(json.loads(order["proposal"])))
             told = self._files.store.one("SELECT 1 FROM actions WHERE kind = 'reply' AND team = ? AND state = 'done' AND instr(text, ?)", job.team, news)  # their mail was answered after the yes
             return None if told else _DECIDED.format(news=news)
         if order["state"] in ("refused", "replaced", "waiting"):  # the owner has an item about an order that they wanted and that could not go out

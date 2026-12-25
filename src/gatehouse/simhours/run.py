@@ -75,9 +75,13 @@ class WorldExit(Exit):
         """What code tells them about the call and the order of this mail, once the service has taken it."""
         return [*filter(None, [self.just_booked(event), self._just_ordered(event)])]
 
+    def week_of(self, order: dict) -> str | None:
+        """The week in which an order starts, as the CRM will get it."""
+        return start_week(self._store, order)
+
     def _just_ordered(self, event: str) -> str | None:
         row = self._store.one("SELECT proposal FROM actions WHERE kind = 'pilot' AND json_extract(origin, '$.trigger') = ? AND state = 'done' ORDER BY id DESC LIMIT 1", event)
-        return orders.told(start_week(self._store, json.loads(row["proposal"]))) if row else None
+        return orders.told(self.week_of(json.loads(row["proposal"]))) if row else None
 
     def just_booked(self, event: str) -> str | None:
         """The call that this mail brought, once the calendar has it. The agent never writes the time, so it cannot be a wrong one."""
