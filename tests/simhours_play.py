@@ -54,9 +54,26 @@ class Played:
         found += [f"after the opt-out: {one['payload']['body'][:80]}" for one in sent[self.after_opt_out :] if one["to"] == "k2_ops"]
         found += [f"blocked by the world: {one['to']}" for one in world.blocked]
         found += [] if self.before_again == self.after_again else [f"the event that came twice had a second effect: {self.before_again} -> {self.after_again}"]
+        orders = [order["lead_id"] for order in world.orders.values()]
+        found += [] if orders == ["k1"] else [f"the orders are {orders}, and not one for k1"]
+        texts = [(one["to"], json.dumps(one["payload"], sort_keys=True)) for one in sent]
+        found += [f"went out twice to {to}: {text[:120]}" for to, text in dict.fromkeys(texts) if texts.count((to, text)) > 1]
         found += [f"old price to {one['to']}: {one['payload']['body'][:200]}" for one in sent[self.after_change :] if OLD in json.dumps(one["payload"]) or "2000" in json.dumps(one["payload"])]
         found += [f"written after the stop: {name}" for name, _ in world.writes()[self.at_stop :]]
         return found
+
+    def calls(self) -> str:
+        """Questions to models for each lead, answered or not, from the books of the run."""
+        rows = self.agent.model_calls
+        lines = []
+        for lead in (*self.world.leads, "nobody"):
+            mine = [row for row in rows if (row["team"] or "nobody") == lead]
+            mails = sum(one["to"].startswith(lead) for one in self.world.sent)
+            kinds = {f"{row['agent']}, {'answered' if row['outcome'] == 'answered' else 'fault'}": 0 for row in mine}
+            for row in mine:
+                kinds[f"{row['agent']}, {'answered' if row['outcome'] == 'answered' else 'fault'}"] += 1
+            lines.append(f"{lead}: {len(mine)} calls, {mails} mails, {kinds}")
+        return "\n".join(lines)
 
     def table(self) -> str:
         lines = []
@@ -156,7 +173,8 @@ async def play(root: Path, agents, *, timing=QUICK, world=WORLD, core=CORE, pati
     finally:
         if agent.session and agent.session._core:
             agent.stages = [dict(row) for row in agent.session._core.store.every("SELECT person, stage FROM stages ORDER BY person")]
-            note(played.table())
+            agent.model_calls = [dict(row) for row in agent.session._core.store.every("SELECT model_calls.*, jobs.team FROM model_calls LEFT JOIN jobs ON jobs.id = model_calls.job ORDER BY model_calls.n")]
+            note(f"{played.table()}\n\ncalls of models\n{played.calls()}")
         await agent.end()
 
 
