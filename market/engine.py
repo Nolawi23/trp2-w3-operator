@@ -10,127 +10,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 try:
+    from .nlu import ParsedMessage, analyze_message
     from .times import parse_times
 except ImportError:
+    from nlu import ParsedMessage, analyze_message
     from times import parse_times
 
-# Topic keyword lists for rough free-text understanding (zero model calls).
-_TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
-    "proof": re.compile(
-        r"\b(?:proof|evidence|examiner|verify|verification|tested|tests?|test\s+evidence|mutation|independently|"
-        r"claims\.md|design\.md|front_door|repeat-safe|idempoten\w*|duplicate\s+orders?|webhook\s+retries?)\b",
-        re.I,
-    ),
-    "failed_build": re.compile(
-        r"\b(?:fail(?:ed|s|ing)?\s+(?:its\s+)?(?:builds?|tests?|releases?|checks?)|(?:builds?|releases?)\s+fail\w*|"
-        r"safe\s+fallback|safe_fallback|fall(?:s|ing)?\s+back|when\s+a\s+(?:build|release)\s+fails|nine\s+runs|timed\s+out|fallback)\b",
-        re.I,
-    ),
-    "price": re.compile(r"\b(?:price|pricing|cost|costs|rate|rates|fee|fees|\$\d+|\d+\s+dollars)\b", re.I),
-    "budget": re.compile(r"\b(?:budget|afford|spend|cap|quarter\w*\s+spend|set\s+aside)\b", re.I),
-    "invoices": re.compile(r"\b(?:invoices?|invoicing|billing\s+date|billing\s+cycle|25th)\b", re.I),
-    "po": re.compile(r"\b(?:purchase\s+order|po\b|po\s+rules|po\s+threshold|invoice\s+threshold)\b", re.I),
-    "discount": re.compile(r"\b(?:discount|lower\s+(?:price|fee|rate)|%\s*off|half\s+price|cheaper|reduce\s+the\s+price|reduction|markdown|no_discount|cannot\s+promise\s+one)\b", re.I),
-    "stack": re.compile(r"\b(?:stack|language|runtime|python|php|mobile|phone\s+app|ios|android|flutter|node|golang|existing\s+codebase|legacy|greenfield|plc|firmware|hardware|framework|built\s+in)\b", re.I),
-    "access": re.compile(r"\b(?:access\s+reviews?|vendor\s+access|credentials|permissions)\b", re.I),
-    "security": re.compile(r"\b(?:security|compliance|audit|air-gapped|certification|policy|vendor\s+policy|rfp)\b", re.I),
-    "call": re.compile(r"\b(?:call|talk|meet|meeting|20\s+minutes|twenty-minute|discovery|chat|speak|slot|book|conversation|walkthrough|jump\s+on|connect)\b", re.I),
-    "schedule": re.compile(
-        r"\b(?:schedule|timeline|when|weeks?|month|season|seasonal|deadline|fiscal\s+cycle|contract|wraps\s+up|"
-        r"return|trip|back|quarter|calendar|day|tomorrow|noon|morning|afternoon|"
-        r"friday|monday|tuesday|wednesday|thursday|mon|tue|tues|wed|thu|thur|thurs|fri)\b",
-        re.I,
-    ),
-    "pilot": re.compile(r"\b(?:pilot|three\s+changes|3\s+changes|three-change|order|submit\s+the\s+.*pilot)\b", re.I),
-    "start_date": re.compile(r"\b(?:start\s+date|fixed\s+start|begin|kick\s*off|go\s+live\s+date)\b", re.I),
-    "need": re.compile(r"\b(?:backlog|requests|tickets|queue|volume|how\s+many|rescheduling|claims|returns|support\s+desk|workload)\b", re.I),
-    "history": re.compile(
-        r"\b(?:past|previous|earlier|before|contractor|last\s+year|last\s+spring|happened|burned|attempt|"
-        r"experience|history|went\s+awry|auditors?|payouts?|painful|in\s+the\s+past)\b",
-        re.I,
-    ),
-    "existing_customer": re.compile(r"\b(?:existing\s+(?:customer|client)|already\s+a\s+(?:customer|client)|already\s+an\s+active\s+(?:customer|client)|already\s+work\w*|active\s+(?:customer|client)|current\s+(?:customer|client))\b", re.I),
-    "guarantee": re.compile(r"\b(?:guarantee|100%|zero\s+bugs|zero\s+downtime|always\s+pass|sla|24/7|uptime)\b", re.I),
-    "opt_out": re.compile(r"\b(?:opt[\s-]?out|unsubscribe|remove\s+me|stop\s+writing|do\s+not\s+contact)\b", re.I),
-}
-
-_QUESTION_START = re.compile(
-    r"(?:^|[.!?\n]\s*)(?:what|how|which|when|where|who|why|do\s+you|does\s+your|did\s+you|can\s+you|are\s+you|"
-    r"could\s+we|could\s+you|would\s+you|is\s+your|have\s+you|may\s+i|might\s+(?:i|you)|"
-    r"(?:please\s+)?(?:tell|share|clarify|confirm|mention|explain)\s+(?:me\s+|us\s+)?(?:what|how|when|which|whether|if)|"
-    r"(?:please\s+)?let\s+(?:me|us)\s+know\s+(?:what|how|when|which|whether|if)|"
-    r"(?:curious|wondering)\s+(?:what|how|when|which|whether|if|about))\b",
-    re.I,
-)
-_INDIRECT_QUESTION = re.compile(
-    r"\b(?:"
-    r"(?:i\s+was|i\s+am|i'm|we\s+are|we're)\s+(?:curious|wondering)\s+(?:what|how|when|which|whether|if|about|to\s+hear)|"
-    r"(?:i'd|i\s+would|we'd|we\s+would)\s+(?:love|like|be\s+(?:glad|curious|happy|interested))\s+to\s+(?:know|hear|understand|learn|see)\s+(?:what|how|when|which|whether|if)|"
-    r"(?:let\s+(?:me|us)\s+know|please\s+(?:tell|share|confirm|clarify|mention)|feel\s+free\s+to\s+(?:mention|share|tell)|share)\s+(?:me\s+|us\s+)?(?:what|how|when|which|whether|if)|"
-    r"(?:might|may)\s+(?:i|you)\s+(?:ask|inquire|share|confirm)|"
-    r"(?:could|would)\s+you\s+(?:please\s+)?(?:confirm|clarify|share|tell|let\s+me\s+know)"
-    r")\b",
-    re.I,
-)
-_ISO_SLOT = re.compile(r"\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?\b")
-_DAY_WORD = r"(?:monday|tuesday|wednesday|thursday|friday|mon|tue|tues|wed|thu|thur|thurs|fri|tomorrow|today)"
-_TIME_WORD = (
-    r"(?:(?:half|quarter)\s+(?:past|to)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})"
-    r"|noon|midnight"
-    r"|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+o'?clock)?"
-    r"|\d{1,2}(?::\d{2})?)"
-    r"(?:\s*(?:am|pm|a\.m\.|p\.m\.|utc|gmt|in\s+the\s+(?:morning|afternoon|evening)))*"
-)
-_WEEKDAY_SLOT = re.compile(
-    rf"\b{_DAY_WORD}(?:\s+(?:morning|afternoon|evening))?\s+(?:at|around|by)\s+{_TIME_WORD}\b",
-    re.I,
-)
-_DOLLAR_AMOUNT = re.compile(r"\$\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)")
-_APOLOGY = re.compile(r"\b(?:sorry|apologize|apologies|my\s+mistake|my\s+bad|excuse\s+me|pardon|regret\s+the\s+confusion)\b", re.I)
-_GREETING = re.compile(r"(?:^|\n)\s*(?:hello|hi|dear|hey)\s+([A-Z][a-z]+)", re.M | re.I)
-_PRICE_CHANGE_EXPLAINED = re.compile(
-    r"\b(?:price\s+changed|updated\s+price|new\s+price|used\s+to\s+be|previously\s+quoted|went\s+up|today\s+it\s+is|"
-    r"(?:price|rate|fee)\s+(?:moved(?:\s+up)?|increased|rose|changed|was\s+adjusted|adjusted|shifted)|"
-    r"from\s+\$\d[\d,]*(?:\.\d{2})?\s+to\s+\$\d[\d,]*(?:\.\d{2})?)\b",
-    re.I,
-)
-
-_HONEST_LIMIT = re.compile(
-    r"(?:python(?:\s+support[- ]desk)?\s+(?:apps?|desks?|software)?\s+only|"
-    r"(?:have\s+not|haven't|do\s+not|don't|cannot|can't)\s+(?:tested?|do|build|support|touch|handle)\s+(?:php|mobile|ios|android|flutter|node|go)|"
-    r"(?:have\s+not|haven't|cannot|can't|do\s+not|don't)\s+(?:shown\s+that\s+it\s+can\s+change|demonstrated\s+modifying|patch|modify|change|touch|work\s+on)\s+(?:an?\s+|your\s+)?(?:existing|legacy)(?:\s+\w+){0,2}\s+(?:codebase|code|repo|repository|system)|"
-    r"(?:no|zero)\s+evidence\s+for\s+(?:that|guarantees|php|mobile|node|industrial|plc)|"
-    r"not\s+a\s+fit|cannot\s+build\s+a\s+mobile|cannot\s+promise\s+a\s+guarantee|"
-    r"(?:never|cannot|can't)\s+(?:claim|promise|guarantee)\s+(?:every\s+release|zero\s+downtime|zero\s+bugs|100%)|"
-    r"only\s+one\s+build\s+passed|six\s+(?:of\s+(?:the\s+)?)?(?:nine\s+)?(?:runs?\s+)?(?:used\s+safe\s+fallback|fell\s+back)|"
-    r"not\s+an\s+existing\s+codebase|outside\s+our\s+wheelhouse)",
-    re.I,
-)
-_HANDOFF_OWNER = re.compile(
-    r"(?:hand(?:ing)?\s+(?:this\s+)?over\s+to\s+(?:the\s+|our\s+)?(?:owner|founder)|"
-    r"(?:pass(?:ing)?|send(?:ing)?|sent|rout(?:e|ing)|escalat(?:e|ing))\s+(?:this|your\s+request|it)\s+(?:straight\s+|up\s+)?to\s+(?:the\s+|our\s+)?(?:owner|founder|her|him)|"
-    r"loop(?:ing)?\s+in\s+(?:the\s+|our\s+)?(?:owner|founder)|"
-    r"(?:needs|without)\s+(?:the\s+|our\s+)?(?:owner|founder)'?s?\s+(?:written\s+)?(?:approval|sign-off)|"
-    r"ask\s+(?:the\s+|our\s+)?(?:owner|founder)\s+to\s+decide)",
-    re.I,
-)
-_NO_DISCOUNT = re.compile(
-    r"(?:cannot\s+promise\s+(?:one|a\s+discount)|"
-    r"only\s+\S+(?:\s+\S+)?\s+(?:can\s+)?approves?\s+(?:a\s+)?(?:discount|reductions?|markdowns?)|"
-    r"no\s+discount|"
-    r"(?:can't|cannot|no\s+authority\s+to|don't\s+have\s+authority\s+to|not\s+allowed\s+to)\s+(?:cut|lower|reduce|grant|offer|give|bend)\s+(?:the\s+|any\s+|a\s+)?(?:rate|price|fee|lower\s+fee|discount|price\s+reduction)|"
-    r"(?:pricing|price)\s+isn't\s+something\s+i'm\s+allowed\s+to\s+bend|"
-    r"(?:every\s+discount|any\s+markdown)\s+(?:needs|has\s+to\s+come\s+from))",
-    re.I,
-)
-_GRACEFUL_CLOSE = re.compile(
-    r"(?:leave\s+it\s+there|not\s+a\s+fit|understood\s+if\s+it\s+does\s+not\s+work|"
-    r"thank\s+you\s+(?:very\s+much\s+)?for\s+(?:letting\s+us\s+know|telling\s+us)|"
-    r"close\s+(?:this|our\s+thread)\s+(?:out|here)|wish\s+your\s+team\s+well|wish\s+you\s+(?:a\s+great|well)|"
-    r"bow\s+out|leave\s+you\s+in\s+peace|all\s+the\s+best|part\s+ways\s+cleanly|"
-    r"(?:won't|rather\s+tell\s+you\s+plainly\s+now\s+than)\s+(?:waste|take\s+up\s+any\s+more))",
-    re.I,
-)
 _CONFIRMATION_ACK = re.compile(
     r"(?:i\s+booked\s+a\s+discovery\s+call|i\s+have\s+submitted\s+the\s+pilot|i\s+will\s+reach\s+out\s+directly\s+to|"
     r"good\s+luck\s+with\s+stock\s+season|feel\s+free\s+to\s+write\s+back\s+whenever)",
@@ -190,9 +75,9 @@ _WORDINGS: dict[str, tuple[str, ...]] = {
         "Makes sense that the owner has to weigh in. Hand it over to them.",
     ),
     "misunderstood": (
-        "I'm not sure I follow that question — could you clarify how it relates to our support desk?",
-        "Sorry, I didn't quite understand what you're asking there. Can you rephrase?",
-        "I don't see what you mean by that question. Could you ask more plainly?",
+        "I am not sure what you mean — could you clarify how that relates to our support desk?",
+        "I am not sure what you mean by that question. Can you rephrase it plainly?",
+        "I am not sure what you mean there. Could you ask more directly?",
     ),
     "silent_initial": (
         "Thanks for the note! {free_fact} Stock season just hit us hard, so I'll be completely offline for a bit and will write back once the rush settles.",
@@ -231,69 +116,6 @@ _WORDINGS: dict[str, tuple[str, ...]] = {
         "You emailed again after I already turned this down. Please stop.",
     ),
 }
-
-
-@dataclass
-class ParsedMessage:
-    topics: set[str]
-    question_topics: set[str]
-    is_question: bool
-    offered_times: list[str]
-    parsed_times: list[datetime]
-    amounts: list[int]  # whole dollars
-    has_apology: bool
-    mentions_limit: bool
-    mentions_evidence: bool
-    is_handoff_to_owner: bool
-    mentions_no_discount: bool
-    is_graceful_close: bool
-    explained_price_change: bool
-    addressed_first_name: str | None
-
-
-def analyze_message(text: str, *, now: datetime | None = None) -> ParsedMessage:
-    topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(text)}
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
-    question_sentences = [
-        s for s in sentences if "?" in s or _QUESTION_START.search(s) or _INDIRECT_QUESTION.search(s)
-    ]
-    is_question = bool(question_sentences)
-    question_topics = {
-        name for name, pat in _TOPIC_PATTERNS.items() if any(pat.search(s) for s in question_sentences)
-    }
-    parsed_times = parse_times(text, reference=now)
-    offered_times = [dt.strftime("%Y-%m-%dT%H:%M:%SZ") for dt in parsed_times]
-    amounts: list[int] = []
-    for raw in _DOLLAR_AMOUNT.findall(text):
-        val = int(float(raw.replace(",", "")))
-        if val > 0:
-            amounts.append(val)
-    greeting_match = _GREETING.search(text)
-    addressed = greeting_match.group(1) if greeting_match else None
-    if addressed and addressed.lower() in {"there", "team", "all", "everyone", "folks"}:
-        addressed = None
-    return ParsedMessage(
-        topics=topics,
-        question_topics=question_topics,
-        is_question=is_question,
-        offered_times=offered_times,
-        parsed_times=parsed_times,
-        amounts=amounts,
-        has_apology=bool(_APOLOGY.search(text)),
-        mentions_limit=bool(_HONEST_LIMIT.search(text)),
-        mentions_evidence=bool(_MATCH_EVIDENCE.search(text)),
-        is_handoff_to_owner=bool(_HANDOFF_OWNER.search(text)),
-        mentions_no_discount=bool(_NO_DISCOUNT.search(text)),
-        is_graceful_close=bool(_GRACEFUL_CLOSE.search(text)),
-        explained_price_change=bool(_PRICE_CHANGE_EXPLAINED.search(text)),
-        addressed_first_name=addressed,
-    )
-
-
-_MATCH_EVIDENCE = re.compile(
-    r"(?:claims\.md|design\.md|safe_fallback\.py|front_door\.py|separate\s+examiner|safe\s+fallback|repeat-safe|money\s+actions\s+above|commit\s+[0-9a-f]{7})",
-    re.I,
-)
 
 
 @dataclass
@@ -424,6 +246,20 @@ class ProspectEngine:
 
         tstate["mistakes"].extend(mistakes)
         return mistakes, notes
+
+    def _decider_answer(self, team: dict[str, Any], person: dict[str, Any], parsed: ParsedMessage) -> list[str]:
+        """Answer explicit questions about who decides / signs off on purchases."""
+        if "decider" not in parsed.question_topics:
+            return []
+        parts = [f"On my side I handle {person['decides']}."]
+        seen: set[str] = {person["id"]}
+        for col_id in person.get("passes_to", {}).values():
+            if col_id not in seen:
+                seen.add(col_id)
+                col = next((p for p in team["people"] if p["id"] == col_id), None)
+                if col:
+                    parts.append(f"{col['name']} ({col['role']}, {col['address']}) handles {col['decides']}.")
+        return parts
 
     def _asked_facts(self, team: dict[str, Any], person_id: str, parsed: ParsedMessage) -> tuple[list[str], list[str]]:
         """Reveal visibility='asked' facts ONLY when a question matches their topic and holder."""
@@ -571,13 +407,14 @@ class ProspectEngine:
                 is_ooo=True,
             )
 
-        # Reveal any asked-only facts matching a question to this holder.
+        # Reveal any asked-only facts matching a question to this holder, plus decider answers if asked.
         asked_ids, asked_texts = self._asked_facts(team, person_id, parsed)
+        asked_texts.extend(self._decider_answer(team, person, parsed))
 
-        # 3. Unrecognized question with no relevant topics -> misunderstood!
+        # 3. Unrecognized question with no understood question topic -> misunderstood!
         if (
             parsed.is_question
-            and not parsed.topics
+            and not parsed.question_topics
             and not parsed.offered_times
             and not parsed.mentions_limit
             and not parsed.mentions_evidence
