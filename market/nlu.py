@@ -199,6 +199,14 @@ _POLITE_FILLER_OFFER = re.compile(
     r"^(?:please\s+)?(?:let\s+(?:me|us)\s+know|tell\s+(?:me|us))\s+if\s+you\s+(?:need\s+more|have\s+any\s+questions|want\s+to\s+chat|prefer)",
     re.I,
 )
+_SPEAKER_OFFER = re.compile(
+    r"(?:^|\b)(?:"
+    r"(?:(?:i|we)(?:'m|'re|\s+am|\s+are)?\s+)?(?:happy|glad|ready|able)\s+to\s+(?:share|explain|show|tell|walk\s+through)\b"
+    r"|(?:i|we)\s+(?:can|will|'ll)\s+(?:share|explain|show|tell|walk\s+through)\b"
+    r"|(?:i|we)\s+already\s+(?:know|understand|heard|saw)\b"
+    r")",
+    re.I,
+)
 _DECLARATIVE_CLEFT = re.compile(r"^(?:what\s+we\s+can\s+show|what\s+happens\s+is|here\s+is\s+what)\b", re.I)
 _DIRECT_Q_START = re.compile(
     r"^(?:(?:do|does|did|can|could|would|will|should|is|are|was|were|have|has|may|might)\s+(?:you|your|we|i|they|there|it|this|that)\b"
@@ -206,29 +214,77 @@ _DIRECT_Q_START = re.compile(
     r"|what\s+(?:is|are|was|were|do|does|did|can|could|would|will|has|have|kind|sort|part|type|language|stack|tech|tool|engineering|day-to-day|recurring|stops|slows|hurts|clogs|blocks|happened|goes|makes)\b)",
     re.I,
 )
-# Inquiry verb/adjective followed within ~6 words by a wh-/if/whether/about target (handles adverbs like "wondering roughly when"!).
-_INQUIRY_CUE = re.compile(
+# General epistemic-gap / information-seeking stance (Part A of an indirect question)
+_INFO_SEEK_CUE = re.compile(
     r"\b(?:"
-    r"(?:curious|wondering|wonder|inquir(?:e|ing)|ask(?:ing)?)\b(?:\s+[\w'-]+){0,4}\s+(?:what|which|who|whom|whose|when|where|why|how|whether|if|about)\b"
-    r"|(?:tell|let)\s+(?:me|us)\s+(?:know\s+)?(?:\w+\s+){0,2}(?:what|which|who|whom|whose|when|where|why|how|whether|if)\b"
-    r"|(?:please\s+|mind\s+|feel\s+free\s+to\s+)?(?:share|sharing|clarify|confirm|mention|explain)\b(?:\s+[\w'-]+){0,3}\s+(?:what|which|who|whom|whose|when|where|why|how|whether|if|the\s+\w+)\b"
-    r"|(?:love|like|glad|happy|want|eager|interested)\s+to\s+(?:know|hear|understand|learn|see|find\s+out)\b(?:\s+[\w'-]+){0,3}\s+(?:what|which|who|whom|whose|when|where|why|how|whether|if|about)\b"
-    r"|(?:might|may)\s+(?:i|you)\s+(?:ask|inquire|share|confirm)\b"
-    r"|(?:could|would)\s+you\s+(?:please\s+)?(?:confirm|clarify|share|tell|let\s+me\s+know)\b"
-    r")",
+    r"curious|wondering|wonder|inquir(?:e|ing)|"
+    r"(?:not|aren't|isn't|am\s+not)\s+sure|unsure|unclear|(?:don't|do\s+not)\s+know|"
+    r"trying\s+to\s+(?:figure\s+out|understand|learn|find\s+out|see)|"
+    r"(?:help(?:ful)?|great|good|useful|handy|glad|happy)\s+to\s+(?:know|hear|understand|learn|see)|"
+    r"(?:need|like|love|want(?:ed)?|eager|interested)\s+to\s+(?:know|hear|understand|learn|see|find\s+out|check|double-?check|confirm)|"
+    r"(?:just\s+|worth\s+|quickly\s+)?(?:checking|double-?checking|confirming|verifying)|"
+    r"(?:usually\s+|always\s+)?ask(?:ing)?(?:\s+upfront)?|"
+    r"(?:appreciate|could\s+use)\s+a\s+(?:quick\s+)?(?:note|word|line|update)|"
+    r"drop\s+a\s+line|"
+    r"(?:tell|let)\s+(?:me|us)\s+(?:know)?|"
+    r"(?:please\s+|mind\s+|feel\s+free\s+to\s+)?(?:share|sharing|clarify|confirm|mention|explain)|"
+    r"(?:might|may)\s+(?:i|you)\s+(?:ask|inquire|share|confirm)|"
+    r"(?:could|would)\s+you\s+(?:please\s+)?(?:confirm|clarify|share|tell|let\s+me\s+know)"
+    r")\b",
+    re.I,
+)
+# Interrogative complement (Part B of an indirect question): wh-/polar word, or topical 'about/on <np>'
+_INTERROGATIVE_TARGET = re.compile(
+    r"\b(?:what|which|who|whom|whose|when|where|why|how|whether|if)\b"
+    r"|\b(?:about|on)\s+(?:the|your|a|an)\s+[a-z]",
+    re.I,
+)
+
+# Compositional concept helpers for stack (tools/languages) and decider (purchase agreement)
+_STACK_OBJECT = re.compile(
+    r"\b(?:tools?|tooling|software|apps?|systems?|setups?|environments?|ecosystems?)\b",
+    re.I,
+)
+_STACK_WORK_CONTEXT = re.compile(
+    r"\b(?:work(?:s|ing)?\s+(?:in|with|inside)|uses?|using|rely\s+on|relies\s+on|sits?\s+on|"
+    r"runs?\b|running\s+on|powers?|maintains?|ships?\s+in|written\s+in|built\s+(?:in|with)|"
+    r"homegrown|off-the-shelf|programming|technical|developers?|engineers?|code\b|languages?|"
+    r"back-office|internal\s+support)\b",
+    re.I,
+)
+_DECIDER_PERSON_CUE = re.compile(
+    r"\b(?:who|whom|whose|which\s+(?:person|colleague|one|role|team)|"
+    r"someone\s+else|anyone\s+else|another\s+colleague|on\s+your\s+own|yourself|"
+    r"finance|director|manager|boss|vp|exec\w*|lead|owner|founder)\b",
+    re.I,
+)
+_DECIDER_AGREEMENT_CUE = re.compile(
+    r"\b(?:agree\w*|approv\w*|decid\w*|say\s+yes|okay|thumbs\s+up|on\s+board|weigh\s+in|"
+    r"clear(?:s|ing)?|signs?|commit\s+budget|makes?\s+the\s+call|buying\s+calls?|"
+    r"pass\s+(?:it|them)\s+up|fund(?:ed|ing)?|spend\w*|purchas\w*|buy\w*|vendor|supplier|agreements?)\b",
     re.I,
 )
 
 
+def _extract_topics(text: str) -> set[str]:
+    topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(text)}
+    if "stack" not in topics and _STACK_OBJECT.search(text) and _STACK_WORK_CONTEXT.search(text):
+        topics.add("stack")
+    if "decider" not in topics and _DECIDER_PERSON_CUE.search(text) and _DECIDER_AGREEMENT_CUE.search(text):
+        topics.add("decider")
+    return topics
+
+
 def is_question_sentence(sentence: str) -> bool:
     s = sentence.strip()
-    if not s or _POLITE_FILLER_OFFER.search(s) or _DECLARATIVE_CLEFT.search(s):
+    if not s or _POLITE_FILLER_OFFER.search(s) or _DECLARATIVE_CLEFT.search(s) or _SPEAKER_OFFER.search(s):
         return False
     if "?" in s:
         return True
     if _DIRECT_Q_START.search(s):
         return True
-    if _INQUIRY_CUE.search(s):
+    m = _INFO_SEEK_CUE.search(s)
+    if m and _INTERROGATIVE_TARGET.search(s[m.end():]):
         return True
     return False
 
@@ -319,13 +375,13 @@ class ParsedMessage:
 
 def analyze_message(text: str, *, now: datetime | None = None) -> ParsedMessage:
     norm = normalize_text(text)
-    topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(norm)}
+    topics = _extract_topics(norm)
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", norm) if s.strip()]
     question_sentences = [s for s in sentences if is_question_sentence(s)]
     is_question = bool(question_sentences)
-    question_topics = {
-        name for name, pat in _TOPIC_PATTERNS.items() if any(pat.search(s) for s in question_sentences)
-    }
+    question_topics: set[str] = set()
+    for s in question_sentences:
+        question_topics |= _extract_topics(s)
     parsed_times = parse_times(norm, reference=now)
     offered_times = [dt.strftime("%Y-%m-%dT%H:%M:%SZ") for dt in parsed_times]
     amounts: list[int] = []
