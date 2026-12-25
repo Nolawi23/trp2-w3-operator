@@ -1,6 +1,6 @@
-"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Three things are added here, because only this world has them:
+"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Four things are added here, because only this world has them:
 
-a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, and an
+a mail names no commit, a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, and an
 order at the price in force needs no yes unless a rule of the brief asks for one.
 """
 
@@ -42,6 +42,8 @@ class WorldExit(Exit):
 
     def _check(self, proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
         draft = super()._check(proposal, origin, aim, owner_text)
+        for product in self._office.live.all("product").values():  # here a commit is only our own mark for the pages of the brief, so nobody outside may read of one
+            draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if self._needs_no_yes(proposal, aim, draft):

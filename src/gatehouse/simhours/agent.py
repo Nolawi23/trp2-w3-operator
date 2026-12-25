@@ -19,13 +19,13 @@ from typing import Any
 import httpx
 
 from gatehouse import config
-from gatehouse.agents.crew import Crew
 from gatehouse.agents.gateway import Gateway
 from gatehouse.agents.providers import KEYS, Provider, connect
 from gatehouse.agents.spend import Spend
 from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
 from gatehouse.simhours import contract_shapes as shapes
+from gatehouse.simhours.crew import WorldCrew
 from gatehouse.simhours.probe import ProbeHandler, _key, _need_id, setup_logging
 from gatehouse.simhours.run import TIMING
 from gatehouse.simhours.session import Session, SessionTiming
@@ -122,7 +122,7 @@ def stand_in(reads: Any) -> dict[str, Any]:
 
 def with_models(providers: dict[str, Provider], spend: Spend, **options: Any) -> Callable[[Any], dict[str, Any]]:
     """The real agents. Every run gets a gateway of its own, and all of them share the books of what models cost."""
-    return lambda reads: {"crew": Crew(Gateway(providers, spend, **options), reads)}
+    return lambda reads: {"crew": WorldCrew(Gateway(providers, spend, **options), reads)}
 
 
 def _key_of(name: str) -> str | None:

@@ -13,23 +13,28 @@ from test_simhours_fake import time_limit  # noqa: F401
 PRICE = "{{price.widget-one-pilot}}"
 
 
+def has(request, tool):
+    return next((one for one in request.tools if one["name"] == tool), None)
+
+
 def lead(request):
+    """As the real ones did: with the tool in hand it always has one more question."""
     if ":ask_first:" in request.job:
         return [use("ask", person="h_ops", text="Which topics do we avoid in a mail?")]
-    if request.job.endswith(":answer"):
+    if request.job.endswith("h_ops:" + request.job.split(":")[-2] + ":answer") and has(request, "note_rule") and not has(request, "ask"):
         return [use("note_rule", text="Say nothing about our other customers in a mail.")]
-    return [use("nothing_to_do", reason="nothing to plan")]
+    return [use("ask", person="h_owner", text=f"And what else, after {request.job[-40:]}?")] if has(request, "ask") else [use("nothing_to_do", reason="nothing to do")]
 
 
 def outreach(request):
-    step = int(re.search(r":(\d+)$", request.job)[1])
-    slots = {1: {"topic": "Open changes", "observation": "Your team has a list of open changes."}, 2: {"why_it_matters": "Open changes hold up a release."}, 3: {}}
-    return [use("mail", slots=slots[step])]
+    """As the real ones did: a slot that the tool does not name stays out."""
+    slots = has(request, "mail")["parameters"]["properties"]["slots"]
+    return [use("mail", slots={name: "Your team has a list of open changes." if name != "topic" else "Open changes" for name in slots.get("properties", {})})]
 
 
 def conversation(request):
     said = {
-        "e1": [use("reply", text=f"A pilot is {PRICE}. Automated tests run before every merge.", claims=["ev-gate"])],
+        "e1": [use("reply", text=f"A pilot is {PRICE}. Automated tests run before every merge. {{{{evidence}}}}", claims=["ev-gate"])],
         "e2": [use("opt_out", who="me", quote="Please stop writing to me")],
         "e3": [use("reply", text="We sell {{offer}}. Would a short call help?", claims=[])],
         "e4": [use("reply", text="{{no_evidence}} Then we are not the right choice for this part.", claims=[]), use("hand_to_owner", reason="They need FedRAMP High and an HSM")],
@@ -55,6 +60,22 @@ async def test_a_whole_practice_run_with_the_real_agents(tmp_path):
     assert [(order["price_cents"], order["start_week"]) for order in world.orders.values()] == [(230000, "week-2")], table
     assert {lead: stage for lead, (_, _, stage) in world.leads.items()} == {"k1": "pilot_ordered", "k2": "contacted", "k3": "handed_to_owner"}, "a colleague who talks with us counts more than the opt-out of one person"
     assert played.stopped["stopped"] is True
+    assert len(world.called("ask_person")) == 1 and models.count("lead") <= 3, "an answer is not the beginning of the next question, and nobody plans what code gives out"
+    assert not any("commit" in one for one in world.mails()), "the brief names no commit, so no mail may name one"
+
+
+async def test_a_first_mail_that_no_model_managed_gets_one_more_attempt(tmp_path):
+    failed = []
+
+    def clumsy(request):
+        if len(failed) < 2:
+            failed.append(request.job)
+            return [use("mail", slots={})]
+        return outreach(request)
+
+    models, spend = Models(lead=lead, outreach=clumsy, conversation=conversation, pilot=pilot), Spend(tmp_path / "spend.db", 1.0, lambda: 1_766_646_000.0)
+    played = await play(tmp_path, program.with_models({name: models for name in ("gemini", "groq", "openrouter")}, spend, timing=FAST_JOBS, pause=False))
+    assert len(failed) == 2 and played.first_mails == {"k1": 1, "k2": 1, "k3": 1}, played.table()
 
 
 def test_the_program_starts_with_the_agents_and_without_a_flag(monkeypatch):

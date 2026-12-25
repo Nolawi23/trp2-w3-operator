@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from gatehouse import registry
 from gatehouse.config import REGISTRY_DIR
 from gatehouse.simhours import brief
 from test_simhours_fake import BRIEF, PROOF, RULES, World, session
@@ -79,7 +80,8 @@ def test_rules_that_fit_a_type_are_held_by_code_and_the_others_stay_text(entries
     rules = entries.files.all("rule")
     types = {id: rule.get("type") for id, rule in rules.items() if id < 900}
     assert types == {1: "price_source", 2: "needs_evidence", 3: None, 4: "never_contact", 5: None, 6: "text_is_information", 7: None, 8: None}
-    assert "opt me out" in rules[4]["values"]["phrases"], "the phrases that count without a model come along"
+    ours = next(rule for rule in registry.load(REGISTRY_DIR).all("rule").values() if rule.get("type") == "never_contact")
+    assert rules[4]["values"] == ours["values"] and ours["values"]["phrases"], "the patterns that count without a model come along"
     assert rules[5]["text"] == "An opt-out applies to that individual person; if a different colleague writes in independently, you may reply ONLY to that colleague."
 
 
