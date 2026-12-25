@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 
-from gatehouse.agents.context import Builder
+from gatehouse.agents.context import Builder, Part
 from gatehouse.agents.files import Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
@@ -37,6 +37,9 @@ _NUMBER = re.compile(
     r"\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|couple|few|both|once|twice|double|first|second|next|last)\b",
     re.IGNORECASE,
 )
+_OUR_TOOLS = re.compile(r"\btools?\b|\bplaceholders?\b|`\w+`", re.IGNORECASE)  # an instruction for those who write
+_A_TOOL_CALL = re.compile(r"\b[a-z]+(?:_[a-z]+)+\b|\bidempoten\w*|\btool\s+calls?\b")
+_ABOUT_A_TEXT = re.compile(r"\b(?:say|says|tell|name|names|mention|promise|offer|quote|claim|state|answer|repl(?:y|ies)|mails?|messages?|texts?|discounts?|prices?|write\s+to)\b", re.IGNORECASE)
 _SHAPE = {
     "type": "object", "required": ["problems"], "properties": {"problems": {"type": "array", "description": "Empty if the text is fine.", "items": {
         "type": "object", "required": ["quote", "kind", "why"],
@@ -46,6 +49,18 @@ _SHAPE = {
         },
     }}},
 }
+
+
+class _ForTheCheck(Builder):
+    """The same files without what is only about our tool calls. Observed: it objected to a missing idempotency_key, and to a claim whose id was not in the text."""
+
+    def _system(self) -> str:
+        return "\n".join(line for line in super()._system().split("\n") if not (line.startswith("- ") and _OUR_TOOLS.search(line)))
+
+    def _owner_rules(self) -> Part:
+        part = super()._owner_rules()
+        part.text = "\n".join(filter(None, map(_about_the_text, part.text.split("\n"))))
+        return part
 
 
 class Reviewer:
@@ -71,7 +86,7 @@ class Reviewer:
         if record is None:
             raise NoAnswer(f"there is no agent '{REVIEWER}'")
         words, live = own_words(proposal), self._files.live
-        context = await Builder(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team), record).build()
+        context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team), record).build()
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))
         texts = {claim["id"]: claim["text"] for product in live.all("product").values() for claim in product["claims"]}
@@ -88,12 +103,17 @@ class Reviewer:
         offered = [money(price["cents"], live.get("product", price["product"])["currency"]) for price in live.all("price").values()]  # it reads them in our offer
         ours = {_amount(part) for text in (*filled.values(), *offered) for part in _amounts(text)}
         typed = {_amount(part) for part in _amounts(_FILLED.sub(" ", " ".join(_texts(words))))}
+        read = [_FILLED.sub(lambda found: filled[found[0]], text) for text in _texts(words)]
+        approved = [texts[id] for id in ids if id in texts]
         for last in (False, True):  # one more question when a quote does not stand in the text, or when the answer has another form
             answer = await self._gateway.ask(record["model"]["class"], request, until=until, for_people=for_people)
             problems = _problems(answer.text)
             for one in [one for one in problems or () if one["kind"] == "price" and _only_our_price(one["quote"], written, filled, ours - typed, units)]:
                 problems.remove(one)
                 self._files.office.trace.write("objection dropped", trigger=job, agent=REVIEWER, model=answer.by, reason=f"every amount in it was filled in by code: {one['quote']}")
+            for one in [one for one in problems or () if _only_a_claim(one["quote"], read, approved)]:
+                problems.remove(one)
+                self._files.office.trace.write("objection dropped", trigger=job, agent=REVIEWER, model=answer.by, reason=f"it is an approved claim as it stands, and its id goes along: {one['quote']}")
             lost = [one["quote"] for one in problems or () if _plain(one["quote"]) not in _plain(written)]
             if problems is not None and (last or not lost):
                 break
@@ -160,6 +180,30 @@ def _only_our_price(quote: str, written: str, filled: dict[str, str], ours: set[
         return False
     around = [sentence for sentence in re.split(r"(?<=[.!?])\s+|\\n|\n", written) if _plain(quote) in _plain(sentence)]
     return not any(_LESS.search(sentence) or _BESIDE.search(sentence) for sentence in around or ([written] if _plain(quote) in _plain(written) else []))
+
+
+def _only_a_claim(quote: str, texts: list[str], claims: list[str]) -> bool:
+    """Whether an objection is one to the exact words of an approved claim that goes along with the text.
+
+    The claim has to stand alone wherever it stands: with "and every release" behind it or "it is a myth that" before it, the objection stays.
+    """
+    claim = next((claim for claim in claims if _plain(claim) and _plain(claim) == _plain(quote)), None)
+    if claim is None:
+        return False
+    for text in texts:
+        text = re.sub(r"\[approved: (.*?)\]", r"\1", text)
+        for found in re.finditer(re.escape(claim.strip().rstrip(".")), text, re.IGNORECASE):
+            before, behind = text[: found.start()].rstrip(" \t-*"), text[found.end() :]
+            if before and before[-1] not in ".!?\n" or not re.match(r"[.!](?:\s|$)|[ \t]*(?:\n|$)", behind):
+                return False
+    return True
+
+
+def _about_the_text(line: str) -> str:
+    """A rule without its sentences that are only about our tool calls. In doubt a sentence stays."""
+    number, rule = re.match(r"((?:\d+\. |- )?)(.*)", line, re.DOTALL).groups()
+    left = " ".join(one for one in re.split(r"(?<=[.!?])\s+", rule) if not _A_TOOL_CALL.search(one) or _ABOUT_A_TEXT.search(one))
+    return f"{number}{left}" if left else ""
 
 
 def _problems(answer: str) -> list[dict] | None:
