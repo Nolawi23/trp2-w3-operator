@@ -22,7 +22,7 @@ _MAYBE = re.compile(
     r"|(?:interested|curious)(?!.*\b(?:and|but|so)\s+(?:\w+\s+){0,2}(?:want|order|take|go|start|like|please|ready)))\b|\b(?-i:may)\b",
     re.IGNORECASE,
 )
-_ALWAYS = re.compile(r"\b(?:unless|provided|providing|as\s+long\s+as|assuming|suppos(?:e|ing)|only\s+(?:if|when|once|after)|not\s+(?:before|until))\b", re.IGNORECASE)
+_ALWAYS = re.compile(r"\b(?:unless|provided|providing|as\s+long\s+as|assuming|suppos(?:e|ing)|only\s+(?:if|when|once|after)|not\s+(?:before|until)|subject\s+to|pending|depend(?:s|ing)?\s+on|(?:need|must|have|has|should)\b[^.!?]*\bfirst)\b", re.IGNORECASE)
 _MAY_BE_ONE = re.compile(r"\bif\b|(?<!\bat\s)\bonce\b|\bwhen\b|\bas\s+soon\s+as\b|\bbefore\b|\bafter\b", re.IGNORECASE)
 _NO_CONDITION = re.compile(
     r"\s+(?:possible|convenient|you\s+(?:(?:can|like|want)(?=\s*(?:please\b|[.!?]|$))|need|have\s+(?:time|a\s+moment|(?:any\s+)?(?:questions?|problems?)))|(?:it|this|the\s+pilot)\s+(?:starts|begins|ends|is\s+(?:live|done|over)))\b", re.IGNORECASE
@@ -39,6 +39,15 @@ _DEPENDS = re.compile(  # something that still has to happen. "After legal signe
     r"|\b(?:legal|security|board|internal|a|the)\s+review\b",
     re.IGNORECASE,
 )
+_DO_IT = r"(?:order|take|buy|place|submit|start|begin|kick\s+off|launch|book|sign|confirm|go\s+(?:ahead|for|with)|proceed)"
+_ORDERS_NOW = re.compile(
+    rf"(?:^\W*|\b(?:please|kindly|just|now|so|and|then|let['’]?s|let\s+us)\s+)(?:order|place|submit|start|begin|kick\s+off|launch|book|go\s+ahead|proceed)\b"
+    rf"|\b(?:we|i)(?:['’]ll|['’]d\s+like\s+to|\s+(?:will|hereby|now|want\s+to|would\s+like\s+to))?\s+{_DO_IT}\b"
+    rf"|\bready\s+to\s+{_DO_IT}\b|\b(?:wants|decided|agreed)\s+to\s+{_DO_IT}\b|\bgo(?:es)?\s+ahead\s+with\b|\bhas\s+(?:approved|signed\s+off(?:\s+on)?|agreed\s+to|confirmed)\b|\bcount\s+us\s+in\b",
+    re.IGNORECASE,
+)
+_LESS = re.compile(r"\d\s*(?:%|percent|per\s+cent)\s+(?:\w+\s+)?(?:off|discount|less|cheaper|rebate)\b|\bdiscount\s+of\b|\b(?:discounted|reduced)\b", re.IGNORECASE)
+_MONEY = re.compile(r"[$€£]\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\b|\b(\d[\d,]*(?:\.\d+)?)\s?(k)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?)\b", re.IGNORECASE)
 _TELL_US_IF = re.compile(r"\b(?:tell|know|ask|say|contact|call|write|shout)\b[^,;:]*$", re.IGNORECASE)
 
 _THING = r"(?:orders?|pilots?)"
@@ -108,6 +117,29 @@ def _hangs_on_something(sentence: str) -> bool:
                 continue
             if word == "before" and _WE_FIRST.match(rest) or word == "after" and _DEPENDS.search(rest) or word not in ("before", "after") and not _A_TIME.match(rest):
                 return True
+    return False
+
+
+def orders_now(theirs: str) -> str | None:
+    """The words of a mail that clearly order, also when a colleague says that the one who decides is ready to, or None."""
+    for _, sentence in _parts(theirs, _SENTENCES):
+        if re.search(rf"\b{_THING}\b", sentence, re.IGNORECASE) and (_ORDERS_NOW.search(sentence) or _POLITE.search(sentence)):
+            words = sentence.strip()
+            if no_yes(theirs, words) is None:
+                return words
+    return None
+
+
+def other_terms(theirs: str, ours: set[float]) -> bool:
+    """Whether they want the pilot at a price that is not in force, or with something off."""
+    for _, sentence in _parts(theirs, _SENTENCES):
+        if _LESS.search(sentence):
+            return True
+        if _ORDERS.search(sentence) or re.search(r"\bsign\b", sentence, re.IGNORECASE):
+            for found in _MONEY.finditer(sentence):
+                number = float((found[1] or found[3]).replace(",", "")) * (1000 if found[2] or found[4] else 1)
+                if number not in ours:
+                    return True
     return False
 
 

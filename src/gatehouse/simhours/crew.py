@@ -39,6 +39,7 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
+_SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
 _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
@@ -81,8 +82,13 @@ class WorldDesk(Desk):
 
     async def _one(self, name: str, args: dict | None) -> Outcome:
         """An order needs their yes in their own words. The core does not know the quote, so it ends here."""
+        if name in ("reply", "hand_to_owner", "nothing_to_do") and (words := self._an_order_not_seen()):
+            self.loaded.append(_SENT_BACK)
+            return Outcome(False, f"write again: they order in this mail: \"{words[:300]}\" Call `pilot` with these words as the quote, and the tool that you just called once more. If you are sure that it is no order, only call that tool again")
         if name != "pilot" or args is None or not self._applies(name):
             return await super()._one(name, args)
+        if orders.other_terms(self._their_words(), self._our_prices()):
+            return Outcome(False, "not possible: they want it at a price or with terms that are not in force. Name the price in force in your answer, and order when they say yes to it")
         quote = args.get("quote")
         if not isinstance(quote, str) or not quote.strip():
             return Outcome(False, "write again: quote: their exact words that say yes to the order are missing")
@@ -92,6 +98,16 @@ class WorldDesk(Desk):
         if why := orders.no_yes(theirs, quote.strip()):
             return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. If they say yes in other words, quote only those. Else answer them, and say that you order as soon as they say yes")
         return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
+
+    def _our_prices(self) -> set[float]:
+        return {price["cents"] / 100 for price in self.files.live.all("price").values()}
+
+    def _an_order_not_seen(self) -> str | None:
+        """Observed: a colleague wrote that the one who decides is ready to order, and only an answer went out. Once in a job, because the model may know better."""
+        if _SENT_BACK in self.loaded or not self._applies("pilot") or self._now & {"pilot", "opt_out", "decline", "forget_me"} or any(one["tool"] in ("pilot", "opt_out", "decline") for one in self.kept.values()):
+            return None
+        words = orders.orders_now(self._their_words())
+        return words if words and not orders.other_terms(self._their_words(), self._our_prices()) and self.files.next_number("pilot", self.job.team)[1] is None else None
 
     def _their_words(self) -> str:
         return self.files.their_words(self.job.person, str(self.message.get("text") or ""))

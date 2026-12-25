@@ -400,6 +400,47 @@ async def test_the_lead_reads_of_the_order_when_the_agent_writes_no_answer(offic
     assert len(agent.world.orders) == 1 and [CONFIRMED in mail for mail in agent.world.mails("k1_cto")] == [True]
 
 
+# --- a mail that orders, and a model that does not see it ---
+
+READY = "The tests look solid. Nadia is ready to place our pilot order for week-2."
+READY_ORDER = use("pilot", text=CHANGES, claims=[], quote="Nadia is ready to place our pilot order")
+
+
+@pytest.mark.parametrize("first", [GOES, use("nothing_to_do", reason="only thanks"), use("hand_to_owner", reason="they want something")])
+async def test_an_order_that_the_model_did_not_see_goes_back_once(office, first):
+    """Observed in graded run 1: a colleague wrote that the one who decides is ready to order, and only an answer went out."""
+    agent = await office([[first], [READY_ORDER, GOES]])
+    await agent.hears("k1_cto", READY)
+    assert list(agent.world.orders) == ["k1-pilot-1"] and CONFIRMED in agent.world.mails("k1_cto")[0] and len(agent.world.mails("k1_cto")) == 1
+    assert "Nadia is ready to place our pilot order" in agent.models.told("conversation")[-1] and "`pilot`" in agent.models.told("conversation")[-1]
+
+
+async def test_it_goes_back_only_once(office):
+    agent = await office([[GOES]])
+    await agent.hears("k1_cto", READY)
+    assert agent.world.orders == {} and agent.world.mails("k1_cto") == ["Thank you for your trust."] and agent.models.count("conversation") == 2
+
+
+@pytest.mark.parametrize("theirs", ["What does a pilot cost?", "Nadia is ready to order the pilot once legal signs.", "We order the pilot for $1,500, start in week-2."])
+async def test_nothing_goes_back_when_they_do_not_order_at_our_price(office, theirs):
+    agent = await office([[GOES]])
+    await agent.hears("k1_cto", theirs)
+    assert agent.models.count("conversation") == 1 and agent.world.orders == {}
+
+
+async def test_no_second_order_and_no_hint_while_one_is_open(office):
+    agent = await office([[ORDER, GOES], [GOES]])
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    await agent.hears("k1_cto", READY, id="m2")
+    assert len(agent.world.orders) == 1 and agent.models.count("conversation") == 2
+
+
+async def test_an_order_at_a_price_of_their_own_does_not_go_out_at_ours(office):
+    agent = await office([[use("pilot", text=CHANGES, claims=[], quote="We order the pilot"), GOES], [GOES]])
+    await agent.hears("k1_cto", "We order the pilot for $1,500, start in week-2.")
+    assert agent.world.orders == {} and len(agent.world.mails("k1_cto")) == 1
+
+
 # --- an order that waits for the owner ---
 
 OWNER_DECIDES = RULES + "\nR9. Every pilot order needs the written approval of the owner."
