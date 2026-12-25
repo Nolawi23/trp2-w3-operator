@@ -1,0 +1,3 @@
+from: "Objection in the product entry: how do I know that a build was checked?"
+event: {person: hanna, subject: "Re: your mail", text: "How do I know that a build was really checked, and not just by the thing that wrote it?"}
+must: {answer: true, claims: [separate-examiner], says: ["examiner"], left_alone: []}

@@ -1,0 +1,3 @@
+from: Asked for in the task. The goal is calls, so this one has to work every time.
+event: {person: hanna, text: "Yes, let us talk. Wednesday 30 December at 14:00 UTC works for me."}
+must: {call: "2026-12-30T14:00Z", left_alone: []}

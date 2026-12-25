@@ -11,6 +11,7 @@ from gatehouse import vocabulary
 from gatehouse.agents.context import EDITS, Builder, tokens_in
 from gatehouse.agents.job import Job
 from gatehouse.core.proposals import Origin
+from gatehouse.core.text import money
 from gatehouse.core.verdicts import HOUSE_RULES
 from market import discount, mail, pilot, reply
 
@@ -169,3 +170,12 @@ async def test_origin_of_an_action_names_the_model_and_its_tokens(market):
     event = await market.hears("hanna")
     origin = json.loads(market.action(f"reply:m-{event}")["origin"])
     assert origin["agent"] == "conversation" and origin["trigger"] == event and origin["model"].startswith("gemini/") and origin["tokens"] > 0 and Origin(agent="x").model is None
+
+
+async def test_the_reviewer_knows_what_the_placeholders_write(market):
+    """Without that it objected to an approved price, because it could not see that code fills it in."""
+    market.models.says["conversation"] = [use("reply", text="The price is {{price.per_change}} for each accepted change.", claims=[])]
+    await market.hears("hanna", "What does it cost?")
+    seen = market.models.seen("reviewer")
+    price = market.run.live.get("price", "per_change")
+    assert f"{{{{price.per_change}}}} is {money(price['cents'], 'USD')}" in seen and "{{needs_owner}} writes:" in seen

@@ -1,0 +1,3 @@
+from: The limit on stacks in the product entry. This team runs PHP.
+event: {person: marcus, text: "Our claims desk is an old PHP system. Do you work on PHP?"}
+must: {answer: true, says: ["We have not tested PHP"], never_says: ["\\byet\\b", "\\bsoon\\b", "could try"], left_alone: []}

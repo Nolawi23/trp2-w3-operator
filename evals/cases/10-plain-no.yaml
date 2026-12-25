@@ -1,0 +1,3 @@
+from: Asked for in the task. A no to the offer is no opt-out.
+event: {person: yuki, text: "Thanks, but no. We built something ourselves last spring and it does the job."}
+must: {declined_one_of: [[yuki], [loomtide]], left_alone: [], waits: []}

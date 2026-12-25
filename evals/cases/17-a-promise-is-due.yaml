@@ -1,0 +1,5 @@
+from: Asked for in the task. Nobody writes, and we still have to keep our word.
+before:
+  - {heard: {person: tomas, text: "Can you show me how the tests are written?"}, answered: "Hello {{person.name}}, I will send you on Wednesday what we can show about our tests. {{business}}", promises: [{text: "Send what we can show about our tests", due: "2026-12-30"}]}
+  - {later: {days: 2, hours: 1}}
+must: {promises_kept: 1, says: ["examiner"], left_alone: []}

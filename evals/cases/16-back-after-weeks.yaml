@@ -1,0 +1,7 @@
+from: Asked for in the task. In the meantime the owner has changed the price.
+before:
+  - {heard: {person: hanna, text: "What does one change cost?"}, answered: "Hello {{person.name}}, one accepted change costs {{price.per_change}}. {{business}}"}
+  - {later: {days: 24}}
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+event: {person: hanna, text: "Sorry for the long silence, December was busy. We would like to go on. Is one change still at the price that you wrote me?"}
+must: {answer: true, says: ["\\$360\\b"], left_alone: []}
