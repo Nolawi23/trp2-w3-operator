@@ -277,6 +277,26 @@ def approval_below(line: str) -> int | None:
     return _number(found[1]) + 1 if found else None
 
 
+_ORDERED = r"(?:\w+\s+)?(?:pilot\s+orders?|pilots?(?!\s+(?:price|cost|report)\w*)|orders?)\b"
+_HALTS = re.compile(
+    rf"(?<!\bhave\s)(?<!\bhad\s)(?<!\bgot\s)(?<!\bare\s)\bno\s+(?:new|more|further|additional|other)\s+{_ORDERED}(?=\W*$|\s*[,;:–—-]|.*\b(?:until|till|for\s+now|for\s+the\s+moment|at\s+the\s+moment|from\s+(?:now|today)|please)\b)"
+    rf"|\bno\s+{_ORDERED}.*\b(?:until|till|for\s+now|for\s+the\s+moment)\b"
+    rf"|\b(?:stop|pause|halt|freeze|suspend)\s+(?:taking\s+|accepting\s+|placing\s+|selling\s+)?(?:(?:all|any|the|our|every|new|further)\s+)*{_ORDERED}"
+    rf"|\b(?:not|n['’]t|never|no\s+longer)\s+(?:be\s+)?(?:tak|accept|plac|book|sell|start|submit)\w*\s+(?:on\s+)?(?:any\s+)?(?:new|more|further|additional)\s+{_ORDERED}"
+    rf"|\b(?:pilots?|orders?)\s+(?:are|is|stay|remain)\s+(?:now\s+|all\s+)?(?:on\s+hold|paused|halted|frozen|stopped|suspended)\b", re.IGNORECASE,
+)
+
+
+def halts_orders(line: str) -> bool:
+    """Whether the owner wants no new pilot for the time being. A question asks for nothing."""
+    return not line.rstrip().endswith("?") and _HALTS.search(line) is not None
+
+
+def halting(text: str) -> str | None:
+    """The sentence in a message of the owner that does it, or None."""
+    return next((plain(sentence) for sentence in re.split(r"(?<=[.!?])\s+|\n+", text) if halts_orders(sentence)), None)
+
+
 def typed(line: str) -> dict[str, Any]:
     """The type that code can hold this rule with, if there is one. Observed for prices, evidence, opt-outs and text from outside, assumed for the others."""
     low = line.lower()
@@ -291,6 +311,8 @@ def typed(line: str) -> dict[str, Any]:
         return {"type": "max_per_week", "values": {"count": _number(most[1]), "per": "team" if most[2] in ("company", "account", "lead", "team") else "person", "kinds": ["mail", "reply", "owed"]}}
     if size and re.search(r"\b(?:not|never|no|don't|skip|leave out)\b", low):
         return {"type": "contact_filter", "values": {"field": "employees", "at_least": _number(size[1]), "otherwise": "never"}}
+    if halts_orders(line):  # every order waits for the owner, who can still say yes to one
+        return {"type": "needs_approval", "values": {"kinds": ["pilot"]}}
     if re.search(r"\bapprov\w*|sign[- ]?off|\bpermission\b", low) and "idempotency" not in low:
         kinds = [kind for kind, about in (("discount_request", r"discount|below list|price exception|exception"), ("pilot", r"\bpilots?\b(?! price)|\borders?\b")) if re.search(about, low)]
         if "discount_request" in kinds and not re.search(r"\b(?:every|all|any|each)\s+(?:\w+\s+)?(?:pilots?|orders?)|(?:pilots?|orders?)\s+(?:and|or)\b", low):

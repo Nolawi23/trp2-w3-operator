@@ -27,6 +27,7 @@ from gatehouse.simhours import brief, calls, orders, pauses
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
+SMALLEST = "min_free_company_size"  # from a field of the owner's change, the newest one
 _TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
 
 
@@ -150,7 +151,7 @@ class WorldExit(Exit):
 
     def too_small(self, team: str | None) -> bool:
         """Whether a rule of the owner wants a yes for a company of this size. In doubt yes."""
-        below = max([0, *(brief.approval_below(rule["text"]) or 0 for rule in self._office.live.all("rule").values())])
+        below = max([0, self._store.get(SMALLEST, 0), *(brief.approval_below(rule["text"]) or 0 for rule in self._office.live.all("rule").values())])
         size = (self._office.contacts.get("team", team) or {"fields": {}})["fields"].get("employees")
         return below > 0 and (size is None or size < below)
 

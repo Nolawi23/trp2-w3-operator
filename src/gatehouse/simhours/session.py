@@ -30,7 +30,7 @@ from gatehouse.doors.simhours import LETTERS, MAX_TEXT, Desk, short, world_doors
 from gatehouse.simhours import brief, kept, pauses, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
-from gatehouse.simhours.run import TIMING, WorldRun
+from gatehouse.simhours.run import SMALLEST, TIMING, WorldRun
 from gatehouse.simhours.world import Halted, Refused, WorldClient, WorldTiming
 
 logger = logging.getLogger(__name__)
@@ -275,6 +275,7 @@ class Session:
         return answer["status"]
 
     async def _before_it_is_read(self, id: str, letter: dict) -> None:
+        self._halt_by_the_owner(id, letter)
         await self._tell_the_crm(id, letter)
         await self._check_before_we_commit(letter)
 
@@ -365,9 +366,19 @@ class Session:
         size = size if isinstance(size, int) else brief.approval_below(str(payload.get("new_rule") or ""))
         if isinstance(size, int):
             self.ledger.set("min_free_company_size", size)
+        if isinstance(payload.get("min_free_company_size"), int):  # the field holds orders, too. The sentence beside it may say it in words that code cannot read
+            self.run.store.set(SMALLEST, payload["min_free_company_size"])
         if sentence := self._sentence(event):
-            self._save_rules(id, [{"id": max([900, *self.run.live.all("rule")]) + 1, "scope": "run", "text": brief.plain(sentence), **brief.typed(sentence)}])
+            self._save_rules(id, [self._as_a_rule(sentence)])
         return changes
+
+    def _as_a_rule(self, sentence: str) -> dict:
+        return {"id": max([900, *self.run.live.all("rule")]) + 1, "scope": "run", "text": brief.plain(sentence), **brief.typed(sentence)}
+
+    def _halt_by_the_owner(self, id: str, letter: dict) -> None:
+        """The owner may write it in the chat or in a mail. No other word of theirs there becomes a rule by code, and nobody else can do it."""
+        if letter.get("person") == self.run.live.owner["owner"]["id"] and (sentence := brief.halting(str(letter.get("text") or ""))):
+            self._save_rules(id, [self._as_a_rule(sentence)])
 
     @staticmethod
     def _sentence(event: dict) -> str:
