@@ -11,7 +11,8 @@ from gatehouse.core.text import money
 HOW = {
     "never_contact": (
         "Checked before every mail, reply and call, and again just before sending. No approval unlocks it. "
-        "While a newer mail from them is still unread, nothing leaves to them or their team, because it may ask us to stop."
+        "While a newer mail from them is still unread, nothing leaves to them or their team, because it may ask us to stop. "
+        "A clear phrase in the subject or the text counts at once, without a model. The conversation agent finds what is said in other words."
     ),
     "follow_up_gap": (
         "Checked before every mail of a sequence, and again just before sending. The gap counts from our last mail to this person, "

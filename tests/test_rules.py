@@ -199,7 +199,7 @@ async def test_the_agent_record_can_only_make_it_stricter(market):
 
 
 async def test_nobody_writes_to_a_person_who_asked_to_be_left_alone(market):
-    await market.hears("derek", "Stop writing to me.", id="in-derek")
+    await market.hears("derek", "I would rather not hear from you any more.", id="in-derek")
     market.run.leave_alone(person="derek", because="in-derek")
     for proposal in (mail("derek"), reply("in-derek", "Sorry, we will stop."), call("derek")):
         result = await market.write(proposal)

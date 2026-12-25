@@ -28,11 +28,6 @@ def money(cents: int, currency: str) -> str:
     return f"{_SIGNS[currency]}{amount}" if currency in _SIGNS else f"{amount} {currency}"
 
 
-def unlisted_claims(own_words: str, claims: Iterable[str]) -> list[str]:
-    """The place for a stronger check (G9): statements about the product that no named claim covers."""
-    return []
-
-
 @dataclass
 class Finished:
     text: str
@@ -88,8 +83,6 @@ class _Writer:
             for limit in product["limits"]:
                 if limit["sentence"] not in names and (found := words.listed(limit["words"], bare)):
                     self.problem(f"'{found[0]}' touches what we may not say ({limit['id']}). Use {{{{{limit['sentence']}}}}} or leave it out")
-        for reason in () if internal else unlisted_claims(bare, self.done.claims):
-            self.problem(reason)
         self.write(own_words, "agent")
 
     def write(self, body: str, source: str) -> None:

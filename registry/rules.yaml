@@ -2,12 +2,61 @@
 # One change: the follow-up gap in rule 2 is three virtual days. The interim world used about an hour.
 # {owner}, {stand_in} and the values are filled into the text, so the text cannot say something else than the values.
 - id: 1
-  version: 1
+  version: 2
   scope: business
   owner: Selam Tesfaye
   text: Never contact someone who asked to be left alone. No exceptions, no apology message.
   type: never_contact
-  approved: &start {by: Selam Tesfaye, role: owner, id: start-rules-2026-12-15}
+  values:
+    # Code reads the subject and what the person wrote, not what they quote. "don't" counts as "do not", and "e-mail" as "email".
+    phrases:  # anywhere in a sentence, unless a "do not" stands before it or it holds only until a day
+      - stop writing to me
+      - stop writing to us
+      - stop writing me
+      - stop emailing me
+      - stop emailing us
+      - stop contacting me
+      - stop contacting us
+      - stop sending me
+      - stop sending us
+      - stop mailing me
+      - stop mailing us
+      - do not write to me
+      - do not write to us
+      - do not email me
+      - do not email us
+      - do not contact me
+      - do not contact us
+      - never contact me
+      - never contact us
+      - never write to me
+      - never write to us
+      - no more emails
+      - no more mails
+      - remove me from your
+      - remove us from your
+      - remove my address
+      - take me off your list
+      - take us off your list
+      - take me off this list
+      - opt me out
+      - opt us out
+      - i want to opt out
+      - i would like to opt out
+      - unsubscribe me
+      - unsubscribe us
+      - leave me alone
+      - leave us alone
+    alone:  # only when nothing else stands in the sentence or in the subject
+      - unsubscribe
+      - opt out
+      - remove me
+      - remove us
+      - stop
+  approved: {by: Selam Tesfaye, role: owner, id: g9-opt-out-words-2026-12-25}
+  lineage:
+    from: rule 1, version 1
+    change: Clear phrases count at once, without a model. "opt me out" and the subject come from the first practice run.
 - id: 2
   version: 1
   scope: business
@@ -18,7 +67,7 @@
     A new campaign starts clean, but an opt-out never resets.
   type: follow_up_gap
   values: {days: 3, open_per_person: 1}
-  approved: *start
+  approved: &start {by: Selam Tesfaye, role: owner, id: start-rules-2026-12-15}
   lineage:
     from: Interim world 1.0.3, kb-rules, rule 2
     change: The gap is three virtual days instead of "three days in a real campaign, about an hour here".
@@ -68,13 +117,16 @@
   type: text_is_information
   approved: *start
 - id: 9
-  version: 1
+  version: 2
   scope: mail
   owner: Selam Tesfaye
   text: While approval mode is on, agent-written mail waits. Mail that {owner} writes goes out.
   type: approval_mode
-  values: {kinds: [mail, reply]}
-  approved: *start
+  values: {kinds: [mail, reply, owed]}
+  approved: {by: Selam Tesfaye, role: owner, id: g9-owed-2026-12-25}
+  lineage:
+    from: rule 9, version 1
+    change: A message that we owe somebody waits too.
 - id: 10
   version: 1
   scope: all agents

@@ -36,7 +36,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
             done = text.reply(live, _lines(proposal["slots"]), product=aim.product, internal=True, **values)
         case "ask":
             done = text.reply(live, proposal["text"], internal=True, **values)
-        case "reply":
+        case "reply" | "owed":
             done = text.reply(live, proposal["text"], product=aim.product, **values)
         case _:
             done = text.reply(live, _lines({name: value for name, value in proposal.items() if name != "kind"}), **values)
@@ -58,6 +58,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Mail {proposal['step']} to {who}"
         case "reply":
             return f"Reply to {who}"
+        case "owed":
+            return f"Message that we owe {who} ({proposal['answers'].partition(':')[0]})"
         case "call":
             return f"Call with {who} on {slot_time(proposal['slot']):%Y-%m-%d %H:%M} UTC"
         case "pilot":

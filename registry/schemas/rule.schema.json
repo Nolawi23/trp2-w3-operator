@@ -37,7 +37,18 @@
   "allOf": [
     {
       "if": {"properties": {"type": {"const": "never_contact"}}, "required": ["type"]},
-      "then": {"properties": {"values": {"type": "object", "maxProperties": 0}}}
+      "then": {
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "phrases": {"description": "A mail that holds one of them is an opt-out of the writer, without any model.", "$ref": "common.schema.json#/$defs/texts"},
+              "alone": {"description": "The same, but only when nothing else stands in the sentence or in the subject.", "$ref": "common.schema.json#/$defs/texts"}
+            }
+          }
+        }
+      }
     },
     {
       "if": {"properties": {"type": {"const": "follow_up_gap"}}, "required": ["type"]},

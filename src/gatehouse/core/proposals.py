@@ -53,7 +53,7 @@ _ID = {"type": "string", "pattern": r"^[^\s\x00-\x1f]([^\x00-\x1f]*[^\s\x00-\x1f
 _TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
 _NUMBER = {"type": "integer", "minimum": 1}
 _FIELDS: dict[str, dict] = {
-    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "follows": _ID, "approval": _ID,
+    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID,
     "text": _TEXT, "reason": _TEXT, "slot": _ID,
     "slots": {"type": "object", "additionalProperties": {"type": "string"}},
     "claims": {"type": "array", "items": _ID},
@@ -87,6 +87,7 @@ class Kind:
 KINDS = {
     "mail": Kind("act_and_tell", "mail", ("person", "step", "template", "slots"), ("claims", "promises"), contact=True),
     "reply": Kind("act_and_tell", "mail", ("event", "text"), ("claims", "promises"), contact=True),
+    "owed": Kind("act_and_tell", "mail", ("answers", "text"), ("claims",), contact=True),
     "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
     "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims",)),
     "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
@@ -150,6 +151,12 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 return Aim(key, event["person"], event["person"])
             person = _known(contacts, "person", event["person"])
             return Aim(key, person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
+        case "owed":
+            person = owed_to(store, proposal["answers"])
+            if person is None:
+                raise Unfit(f"we owe nobody a message about '{proposal['answers']}'")
+            person = _known(contacts, "person", person)
+            return Aim(f"owed:{_part(proposal['answers'])}", person["id"], person["id"], person["team"], product=product_of(store, live, person["team"]))
         case "call":
             person = _known(contacts, "person", proposal["person"])
             return Aim(f"call:{_part(person['team'] or person['id'])}:{slot_time(proposal['slot']):%Y-%m-%dT%H:%MZ}", person["id"], person["id"], person["team"])
@@ -180,6 +187,34 @@ def aim_at(proposal: dict, office: Office) -> Aim:
                 if what in proposal:
                     _known(contacts, what, proposal[what])
             return Aim(f"{_part(kind)}:{hash_of(proposal)[:16]}", "", proposal.get("person"), proposal.get("team"))
+
+
+def owed_to(store: Store, answers: str) -> str | None:
+    """Who waits for a message: `promise:<n>:<action key>`, `decision:<approval id>` or `delivery:<event id>`."""
+    what, _, id = answers.partition(":")
+    if what == "promise":
+        n, _, key = id.partition(":")
+        made = store.one("SELECT person FROM commitments WHERE action_key = ? AND n = ?", key, n)
+        return made["person"] if made else None
+    if what == "decision":
+        about = store.one("SELECT actions.* FROM approvals JOIN actions ON actions.key = approvals.action_key WHERE approvals.id = ? ORDER BY actions.id DESC LIMIT 1", id)
+    elif what == "delivery":
+        about = store.one(
+            "SELECT actions.* FROM events JOIN actions ON actions.kind = 'pilot' AND actions.team = json_extract(events.payload, '$.team') "
+            "AND json_extract(actions.proposal, '$.number') = json_extract(events.payload, '$.number') WHERE events.id = ? AND events.kind = 'delivery.updated' ORDER BY actions.id DESC LIMIT 1", id,
+        )
+    else:
+        about = None
+    return behind(store, about) if about else None
+
+
+def behind(store: Store, action: sqlite3.Row) -> str | None:
+    """The person of an action or, for one that belongs to a team, who asked for it, else who of the team wrote last."""
+    if action["person"]:
+        return action["person"]
+    asked = store.one("SELECT person FROM events WHERE id = json_extract(?, '$.trigger') AND team = ?", action["origin"], action["team"])
+    last = asked or store.one("SELECT person FROM events WHERE kind = 'mail.received' AND team = ? ORDER BY n DESC LIMIT 1", action["team"])
+    return last["person"] if last else None
 
 
 def for_the_rules(proposal: dict, aim: Aim, live) -> dict:

@@ -10,7 +10,7 @@ from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
 from market import Market, call, mail, reply
 
-STOP = "Please stop writing to me."
+STOP = "I would rather not hear from you any more."  # no phrase of rule 1: only an agent finds it
 DOOR = {"reply": "mail", "call": "calendar"}
 
 

@@ -50,6 +50,24 @@ CREATE TABLE IF NOT EXISTS commitments (
     action_key TEXT NOT NULL, n INTEGER NOT NULL, person TEXT, team TEXT, text TEXT NOT NULL, due TEXT, made_at TEXT NOT NULL, kept_at TEXT,
     PRIMARY KEY (action_key, n)
 );
+CREATE TABLE IF NOT EXISTS marks (  -- why we do not write to somebody on our own: on hold, said no, or with the owner
+    n INTEGER PRIMARY KEY, what TEXT NOT NULL CHECK (what IN ('hold', 'declined', 'handed')), kind TEXT NOT NULL CHECK (kind IN ('person', 'team')),
+    id TEXT NOT NULL, because TEXT NOT NULL, source TEXT NOT NULL, at TEXT NOT NULL, lifted_at TEXT
+);
+CREATE TABLE IF NOT EXISTS verdicts (id TEXT PRIMARY KEY, problems TEXT NOT NULL, model TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS jobs (
+    n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, kind TEXT NOT NULL, event TEXT, person TEXT, team TEXT, task TEXT NOT NULL DEFAULT '{}',
+    rank INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'result', 'done')), attempt INTEGER NOT NULL DEFAULT 1, moves INTEGER NOT NULL DEFAULT 0,
+    result TEXT, outcome TEXT, tries INTEGER NOT NULL DEFAULT 0, next_try TEXT, saved_at TEXT NOT NULL, done_at TEXT
+);
+CREATE TABLE IF NOT EXISTS model_calls (
+    n INTEGER PRIMARY KEY, job TEXT, agent TEXT NOT NULL, agent_version INTEGER, class TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0, paid_cents REAL NOT NULL DEFAULT 0, list_cents REAL NOT NULL DEFAULT 0, day TEXT NOT NULL, at TEXT NOT NULL, seconds REAL, outcome TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS summaries (person TEXT NOT NULL, covers TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (person, covers));
+CREATE TABLE IF NOT EXISTS stages (person TEXT PRIMARY KEY, stage TEXT NOT NULL, follows TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orders (team TEXT NOT NULL, number INTEGER NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (team, number));
+CREATE TABLE IF NOT EXISTS forecasts (id TEXT PRIMARY KEY, what TEXT NOT NULL, number REAL NOT NULL, until TEXT NOT NULL, campaign TEXT, job TEXT, at TEXT NOT NULL, came_true REAL, scored_at TEXT);
 CREATE TABLE IF NOT EXISTS owner_notes (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('told', 'item')), about TEXT, text TEXT NOT NULL, at TEXT NOT NULL
 );

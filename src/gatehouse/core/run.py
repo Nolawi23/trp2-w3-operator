@@ -22,13 +22,14 @@ from gatehouse.core.contacts import Contacts
 from gatehouse.core.locks import hold
 from gatehouse.core.memory import Memory
 from gatehouse.core.office import Office
+from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.perform import Exit
 from gatehouse.core.proposals import FIRST_CAMPAIGN, Origin, Result, slot_time
 from gatehouse.core.store import Store, as_json, hash_of, run_file
 from gatehouse.core.trace import Trace
 
 _INNER_ID = {"mail.received": "mail_id", "approval.decided": "approval_id", "owner.changed": "change_id", "delivery.updated": "delivery_id", "call.updated": "call_id"}
-_OWNER_FACTS = {"away": bool, "approval_mode": bool, "campaign": str}
+_OWNER_FACTS = {"away": bool, "approval_mode": bool, "campaign": str, "lift_hold": str}
 
 
 class AlreadyRunning(RuntimeError):
@@ -66,6 +67,7 @@ class Run:
         self._events: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
         self._office = Office(run_id, self.store, self.clock, self.live, self.contacts, self.trace)
         self._exit = Exit(self._office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
+        self.verdicts, self.try_out = self._exit.verdicts, self._exit.try_out
 
     async def start(self, now: str | datetime | None = None) -> None:
         """Take the lock of this run, then finish what an earlier start left open."""
@@ -107,6 +109,10 @@ class Run:
 
     async def perform(self, proposal: dict, origin: Origin) -> Result:
         return await self._exit.perform(proposal, origin)
+
+    def second_check(self, ask: Callable[..., Awaitable[bool]]) -> None:
+        """From now on no agent's own words leave without a verdict. `ask` gets one, or gives False when nobody can read them now."""
+        self._exit.second_check = ask
 
     async def work_due(self) -> None:
         """What is due now: first the events that we could not work on, then the actions that wait."""
@@ -178,6 +184,8 @@ class Run:
         """What code can take from an event without any agent. Gives a line for the owner if something is wrong with it."""
         if kind == "mail.received" and payload and not person:
             return f"A mail came in ('{id}'), and we cannot tell who wrote it."
+        if kind == "mail.received" and person and not repeated and person not in self.live.own_people:
+            self._opted_out(payload, id, person)
         if kind == "approval.decided":
             problem = self._exit.approvals.decide(payload, id, repeated=repeated)
             self.trace.write("decision", trigger=id, approval=payload.get("approval_id"), decision=payload.get("decision"), by=payload.get("by"), reason=problem)
@@ -195,6 +203,15 @@ class Run:
         if kind == "call.updated" and payload.get("state") == "cancelled" and not repeated:
             return self._call_cancelled(payload, id)
         return None
+
+    def _opted_out(self, payload: dict, event: str, person: str) -> None:
+        """A clear phrase counts at once, also when no model answers. An agent still reads the mail: it may be about the whole team."""
+        subject, text = (value if isinstance(value := payload.get(name), str) else "" for name in ("subject", "text"))
+        for _, rule in sorted(self.live.all("rule").items()):
+            if rule.get("type") == "never_contact" and (sentence := asks_to_stop(subject, text, rule.get("values", {}))):
+                self.leave_alone(person=person, because=event)
+                self._exit.item(event, f"{self._office.name(person)} asked us to stop: \"{sentence}\" We do not write to them any more.")
+                return
 
     def _call_cancelled(self, payload: dict, event: str) -> str | None:
         """Its time and its team are free again. Gives a line for the owner if we do not find the call."""
@@ -231,6 +248,8 @@ class Run:
             wanted, value = _OWNER_FACTS.get(fact), payload.get("value")
             if wanted is None or not isinstance(value, wanted) or value == "":
                 return f"The change of {what} was not saved: " + (f"'{value}' is no value for it." if wanted else "there is no such fact.")
+            if fact == "lift_hold":
+                return None if self.contacts.lift("hold", value) else f"'{value}' is not on hold, so nothing changed."
             self.store.set(fact, value)
             return None
         entry, id, changes = payload.get("entry"), payload.get("id"), payload.get("set")
@@ -288,7 +307,8 @@ class Run:
     async def _think(self, row: sqlite3.Row) -> None:
         """Give the event to the agents and carry out what they return: opt-outs first, then memory, then proposals."""
         id, payload = row["id"], json.loads(row["payload"])
-        if because := self.contacts.left_alone(row["person"], row["team"]):
+        asked_here = (self.contacts.get("person", row["person"]) or {}).get("left_alone_because") == id
+        if (because := self.contacts.left_alone(row["person"], row["team"])) and not asked_here:
             words = " ".join(str(payload.get("text", "")).split())[:200]
             self._exit.item(id, f"{self.contacts.name('person', row['person'])} wrote again: \"{words}\" But {because}, so we stay silent. An answer has to come from you.")
             return
