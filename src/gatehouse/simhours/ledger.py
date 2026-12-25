@@ -74,7 +74,7 @@ class Ledger:
         return f"{kind}-{self._db.execute('SELECT n FROM outbox WHERE key = ?', (key,)).fetchone()['n']}"
 
     def next_question(self) -> sqlite3.Row | None:
-        return self._db.execute("SELECT * FROM outbox WHERE kind = 'question' AND NOT done ORDER BY tries, n LIMIT 1").fetchone()
+        return self._db.execute("SELECT * FROM outbox WHERE kind = 'question' AND NOT done AND tries = 0 ORDER BY n LIMIT 1").fetchone()
 
     def next_posts(self, room: int) -> list[sqlite3.Row]:
         """The lines of one post, as many as there is room for. Once put together they stay together, so that the key of the post stands for one text."""
@@ -94,6 +94,14 @@ class Ledger:
 
     def tried(self, *numbers: int) -> None:
         self._db.executemany("UPDATE outbox SET tries = tries + 1 WHERE n = ?", [(n,) for n in numbers])
+
+    def not_tried(self, number: int) -> None:
+        """It surely did not leave."""
+        self._db.execute("UPDATE outbox SET tries = 0 WHERE n = ?", (number,))
+
+    def asked(self) -> int:
+        """How many questions left so far."""
+        return self._db.execute("SELECT count(*) AS n FROM outbox WHERE kind = 'question' AND tries > 0").fetchone()["n"]
 
     def gone_out(self, *numbers: int) -> None:
         self._db.executemany("UPDATE outbox SET done = 1 WHERE n = ?", [(n,) for n in numbers])

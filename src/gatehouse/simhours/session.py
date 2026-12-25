@@ -1,0 +1,453 @@
+"""One open run in Sim Hours: read the brief, then carry every event, every decision and the clock into the core, and the notes out of it.
+
+An event is in the ledger before anything is done with it. Shapes marked *observed* came in the practice runs of 25 December.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+from collections.abc import Callable
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from gatehouse.config import REGISTRY_DIR, CoreTiming
+from gatehouse.core.clock import parse, stamp
+from gatehouse.core.proposals import CODE
+from gatehouse.core.store import run_file
+from gatehouse.doors.base import NoAnswer, NotTaken
+from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
+from gatehouse.simhours import brief
+from gatehouse.simhours.ledger import Ledger
+from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
+from gatehouse.simhours.run import TIMING, WorldRun
+from gatehouse.simhours.world import Halted, Refused, WorldClient, WorldTiming
+
+logger = logging.getLogger(__name__)
+
+MOST_QUESTIONS = 8  # observed: every question costs 20 to 40 s in which the world answers nothing else. After these, a question is a line in the team chat
+_WHO = ("from_person", "person_id", "persona_id", "person", "from", "author", "by", "sender", "user")  # observed: the first. Assumed: the others
+_WORDS = ("body", "text", "message", "content")  # observed: the first
+_TRIES = 3
+
+
+@dataclass(frozen=True)
+class SessionTiming:
+    clock_s: float = 15  # between two looks at the clock of the world
+    tidy_s: float = 1  # between two looks at what waits for the CRM or for the owner's people
+    answer_after_s: float = 100  # `deliver` has 120 s
+    stop_gives_up_s: float = 11  # `stop` has 15 s
+    open_again_s: float = 3
+    rest_s: float = 10  # after a post or a question that the world did not take
+
+
+class Session:
+    def __init__(
+        self, run_id: str, start: dict, *, state_dir: Path, traces_dir: Path, agents: Callable[[Any], dict], transport: httpx.AsyncBaseTransport | None = None,
+        timing: SessionTiming = SessionTiming(), world_timing: WorldTiming = WorldTiming(), core_timing: CoreTiming = TIMING,
+    ) -> None:
+        door = start["world"]
+        self.id, self.run, self.over = run_id, None, False
+        self._state_dir, self._traces_dir, self._agents, self._timing, self._core_timing = Path(state_dir), traces_dir, agents, timing, core_timing
+        self._secret = Path(state_dir) / "secret" / f"{run_file(Path(), run_id).stem}.json"
+        _save_secret(self._secret, {"mcp_url": door["mcp_url"], "operator_token": door["operator_token"], "expires_at": door.get("expires_at")})
+        self.ledger = Ledger(state_dir, run_id)
+        self.ledger.set("session", {name: value for name, value in start.items() if name != "world"})
+        self.world = WorldClient(door["mcp_url"], door["operator_token"], transport=transport, timing=world_timing)
+        self._token, self._core, self._stopped, self._closed = door["operator_token"], None, False, False
+        self._working: dict[str, asyncio.Task] = {}
+        self._answers: dict[str, asyncio.Future] = {}
+        self._tries: dict[str, int] = {}
+        self._rests: dict[str, float] = {}
+        self._recording = asyncio.Lock()
+        self._loops = [asyncio.create_task(self._live())]
+
+    # --- opening ---
+
+    async def _live(self) -> None:
+        while not self._stopped:
+            try:
+                await self._open()
+                break
+            except Halted:
+                return
+            except Exception as fault:  # an outage at the start must not cost us the run
+                logger.warning("The run could not be opened yet, we try again (%s: %s)", type(fault).__name__, fault)
+                await asyncio.sleep(self._timing.open_again_s)
+        if not self._stopped:
+            self._loops += [asyncio.create_task(self._again(self._look_at_the_clock, self._timing.clock_s)), asyncio.create_task(self._again(self._tidy, self._timing.tidy_s)), asyncio.create_task(self._again(self._ask, self._timing.tidy_s))]
+            self._go()
+
+    async def _open(self) -> None:
+        start = self.ledger.get("session")
+        view = await self.world.call("view")
+        if self._core is None:  # once: a second try after an outage goes on with the same core and the same doors
+            self.directory = Directory(self.world, self.ledger)
+            view, pages = await self.directory.load(), await self._read_pages()
+            self.ledger.set("pages", pages)
+            entries = brief.read(REGISTRY_DIR, start, pages, view, teams=len(self.ledger.get("leads")))
+            self.desk, self.reads = Desk(self.world, self.ledger, entries.sold), SimReads(self.world, self.ledger, self.directory)
+            self._core = WorldRun(self.id, entries.files, world_doors(self.desk, self._token), state_dir=self._state_dir, traces_dir=self._traces_dir, timing=self._core_timing, **self._agents(self.reads))
+            self.desk.join(self._core)
+            self.reads.join(self._core)
+            self.directory.introduce(self._core)
+            for line in entries.left_out:
+                self._core.trace.write("left out of the brief", reason=line)
+            if not entries.sold:
+                logger.error("Run %s: we found no price in the brief", self.id)
+                self._core.item("brief", "We found no price in the brief, so we name none and offer no pilot. Please tell us the price in writing.")
+        if self._stopped:
+            raise Halted("the run has stopped")
+        now = self._now_in(view)
+        with suppress(TypeError, ValueError):
+            now = max(now, parse(start["virtual_now"]))
+        await self._core.start(now)
+        self.run = self._core
+
+    async def _read_pages(self) -> list[dict]:
+        found = []
+        for one in (await self.world.call("policy_list")).get("pages") or []:
+            page = (await self.world.call("policy_read", page_id=one["id"])).get("page") or {}
+            found.append({"id": one["id"], "title": page.get("title") or one.get("title") or "", "updated": page.get("updated") or one.get("updated") or "", "text": str(page.get("text") or "")})
+        return found
+
+    def _now_in(self, view: dict) -> datetime:
+        return parse(view["run"]["clock_origin"]) + timedelta(milliseconds=view["run"]["now_ms"])
+
+    # --- events ---
+
+    async def deliver(self, args: dict) -> str:
+        """Work on an event. Gives `handled`, or `accepted` when the work goes on after our answer."""
+        if self._stopped:
+            return "ignored"
+        self.hear({"event_id": args["event_id"], "kind": str(args.get("kind") or "unknown"), "virtual_now": args.get("virtual_now"), "payload": args.get("payload")})
+        answer = self._answers.setdefault(args["event_id"], asyncio.get_running_loop().create_future())
+        self._go()
+        await asyncio.wait({answer}, timeout=self._timing.answer_after_s)
+        return answer.result() if answer.done() else "accepted"
+
+    def hear(self, event: dict) -> None:
+        """Save it. After a stop nothing comes of it."""
+        if self.run and isinstance(event.get("virtual_now"), str):
+            with suppress(ValueError):  # it may be ahead of the clock that we last saw
+                self.run.clock.move_to(event["virtual_now"])
+        payload = event["payload"] = event.get("payload") if isinstance(event.get("payload"), dict) else {"payload": event.get("payload")}
+        new = self.ledger.hear(event, self._not_before(payload) if event.get("kind") == "owner.changed" else None)
+        if new and self.run:
+            self._go()
+
+    def _not_before(self, payload: dict) -> str | None:
+        """Observed: a change of day 4 came on the fourth day after the first, with the words "Effective now". Assumed: one that comes earlier waits for its day."""
+        day, origin = payload.get("effective_day"), self.ledger.get("origin")
+        if not isinstance(day, int) or not origin or re.search(r"\beffective (?:now|immediately)\b", str(payload.get("new_rule")), re.IGNORECASE):
+            return None
+        return stamp(parse(origin).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=day))
+
+    def _go(self) -> None:
+        """Start the work on every saved event that nobody works on. A change by the owner goes first."""
+        if self.run is None or self._stopped:
+            return
+        for event in sorted(self.ledger.waiting(stamp(self.run.clock.now())), key=lambda event: event["kind"] != "owner.changed"):
+            id = event["event_id"]
+            if id not in self._working:
+                self._working[id] = asyncio.create_task(self._work_on(event))
+
+    async def _work_on(self, event: dict) -> None:
+        id, status = event["event_id"], "accepted"
+        try:
+            status = await self._take(event) or "handled"
+            self.ledger.heard(id)
+        except Halted:
+            status = "ignored"
+        except Exception as fault:
+            known = self.run.store.one("SELECT 1 FROM events WHERE id = ?", id) is not None
+            self._tries[id] = self._tries.get(id, 0) + 1
+            logger.warning("Event %s failed (%s: %s)", id, type(fault).__name__, fault)
+            if known:
+                self.ledger.heard(id)  # the core has it, with its own tries and its own note for the owner
+            elif self._tries[id] >= _TRIES:
+                self.ledger.heard(id)
+                self.run.item(id, f"The event '{id}' ({event['kind']}) could not be worked on: {type(fault).__name__}: {fault}. Please have a look at it.")
+        finally:
+            self._working.pop(id, None)
+            if (answer := self._answers.get(id)) and not answer.done():
+                answer.set_result(status)
+
+    async def _take(self, event: dict) -> str | None:
+        """One event of the world in the words of the core."""
+        payload, kind = event["payload"], event["kind"]
+        if kind == "owner.changed" and any(name.endswith("price_cents") or name in ("new_rule", "effective_day", "min_free_company_size") for name in payload):
+            return await self._owner_changed(event)
+        if kind == "delivery.updated":
+            if (payload := self._news(payload)) is None:
+                return None
+        elif kind == "approval.decided":
+            id, payload = self._decision(payload)
+            event = {**event, "event_id": id}
+        elif kind in ("mail.received", "chat.message"):
+            payload = self._letter(kind, payload)
+            if kind == "chat.message" and payload.get("person") and not self._own(payload["person"]):
+                kind = "mail.received"  # assumed: a prospect who writes in a chat counts like one who writes a mail
+            await self._tell_the_crm(event["event_id"], payload)
+        answer = await self.run.handle_event({**event, "kind": kind, "payload": payload})
+        await self._record_opt_outs()
+        return answer["status"]
+
+    def _letter(self, kind: str, payload: dict) -> dict:
+        """Observed for a mail: `from_person`, `lead_id`, `subject`, `body`. A chat message was never seen."""
+        said = next((payload[name] for name in _WHO if isinstance(payload.get(name), str) and payload[name].strip()), None)
+        text = next((payload[name] for name in _WORDS if isinstance(payload.get(name), str)), "")
+        person = self._person(said)
+        if person is None or not text:
+            self.run.trace.write("a message that does not fit", reason=f"{kind} with the fields {', '.join(sorted(payload))}")
+        team = payload.get("lead_id") or payload.get("team") or (self.directory.team_of(person) if person else None)
+        letter = {"person": person["id"] if person else said, "team": team, "subject": payload.get("subject") or "", "text": text}
+        return {name: value for name, value in letter.items() if value is not None} if said or text else payload
+
+    def _person(self, said: str | None) -> dict | None:
+        """By id, by name or by mail address."""
+        wanted, mail = str(said or "").casefold(), self.ledger.get("mail_channels", {})
+        return next((one for one in self.ledger.get("people", []) if wanted and wanted in (one["id"].casefold(), one["name"].casefold(), str((mail.get(one["id"]) or {}).get("address")).casefold())), None)
+
+    def _own(self, person: str) -> bool:
+        return person in self.run.live.own_people
+
+    async def _tell_the_crm(self, id: str, letter: dict) -> None:
+        """Observed: after an opt-out the CRM must know that a colleague wrote on their own, before we answer them."""
+        person, team = letter.get("person"), letter.get("team")
+        if not person or not team or self._own(person) or self.run.contacts.left_alone(person, team):
+            return
+        if self.run.store.one("SELECT 1 FROM contacts WHERE kind = 'person' AND team = ? AND id != ? AND left_alone_since IS NOT NULL", team, person):
+            if self.run.contacts.get("person", person) is None:
+                self.run.add_person(person, team, person)
+            await self._record("inbound", id, {"note": f"Wrote to us on their own: {short(letter.get('text') or '', 300)}"}, person=person, team=team)
+
+    async def _record(self, what: str, about: str, slots: dict, **who: str) -> None:
+        await self.run.perform({"kind": "record", "what": what, "about": about, "slots": slots, **who}, CODE)
+
+    async def _record_opt_outs(self) -> None:
+        """Everybody whom we leave alone is an opt-out in the CRM, too. Once: the key of the core stays the same."""
+        async with self._recording:
+            for row in self.run.store.every(
+                "SELECT id, left_alone_because AS because FROM contacts WHERE kind = 'person' AND (left_alone_since IS NOT NULL OR team IN (SELECT id FROM contacts WHERE kind = 'team' AND left_alone_since IS NOT NULL))"
+                " AND NOT EXISTS (SELECT 1 FROM actions WHERE actions.key = 'record:opt_out:' || contacts.id)"
+            ):
+                asked = self.run.store.one("SELECT payload FROM events WHERE id = ?", row["because"]) if row["because"] else None
+                words = short(str(json.loads(asked["payload"]).get("text") or ""), 300) if asked else ""
+                await self._record("opt_out", row["id"], {"reason": f"Asked us to stop: {words}" if words else "Asked us to stop."}, person=row["id"])
+
+    def _news(self, payload: dict) -> dict | None:
+        """Observed: `stage`, `lead_id`, `order_id`, `start_week`. Accepted and building are no news."""
+        state, order = news_of(payload.get("stage")), order_of(payload.get("order_id"))
+        self.run.trace.write("delivery", reason=f"{payload.get('order_id')}: {payload.get('stage')}")
+        if state is None:
+            return None
+        return {"team": order[0] if order else payload.get("lead_id"), "number": order[1] if order else 1, "state": state, "note": f"The delivery service says: {payload.get('stage')}."}
+
+    def _decision(self, payload: dict) -> tuple[str, dict]:
+        """Observed: `approval_id`, `approved`, `decision`, `by`, `note`. One id for a decision, whichever way and however often it comes."""
+        said, row = decision_of(payload), self.run.store.one("SELECT id FROM approvals WHERE door_ref = ?", payload.get("approval_id"))
+        if said is None or row is None:
+            raise ValueError(f"a decision about '{payload.get('approval_id')}', which we do not know")
+        by = self._person(said["by"])
+        return f"found:approval.decided:{row['id']}:{said['decision']}", {"approval_id": row["id"], **said, "by": by["id"] if by else said["by"] or self.run.live.owner["owner"]["id"]}
+
+    # --- the owner's change ---
+
+    async def _owner_changed(self, event: dict) -> str | None:
+        """Observed: `new_rule`, `product_id`, `effective_day`, `new_pilot_price_cents`. First the price, at once. Then the CRM, the pages and the lead."""
+        id, payload, owner = event["event_id"], event["payload"], self.run.live.owner["owner"]["id"]
+        changes = []
+        for name, cents in payload.items():
+            if (found := re.fullmatch(r"(?:new_)?(\w*?)_?price_cents", name)) and isinstance(cents, int):
+                price = self._price(payload.get("product_id"), found[1])
+                if price is None:
+                    self.run.item(id, f"The owner changed '{name}' of '{payload.get('product_id')}' to {cents} cents, and we do not know which price that is. Nothing changed. Please tell us.")
+                    continue
+                changes.append({**event, "event_id": f"{id}:{len(changes) + 1}" if changes else id, "payload": {"entry": "price", "id": price, "set": {"cents": cents}, "by": payload.get("by", owner)}})
+        for change in changes:
+            self.run.hear(change)  # from here on every text has the new price
+        size = payload.get("min_free_company_size")
+        if isinstance(size, int):
+            self.ledger.set("min_free_company_size", size)
+        if price := self.desk.pilot_price:
+            await self._record("policy", id, {"min_price_cents": str(price["cents"]), "min_free_company_size": str(self.ledger.get("min_free_company_size", 0))})
+        sentence = str(payload.get("new_rule") or "").strip()
+        await self._new_rules(id, sentence)
+        for change in changes:
+            await self.run.handle_event(change)
+        if sentence:
+            await self.run.handle_event({**event, "event_id": f"{id}:rule", "kind": "mail.received", "payload": {"person": owner, "subject": "A change to the brief", "text": sentence}})
+        await self.run.work_due()
+        return None
+
+    def _price(self, product: str | None, name: str) -> str | None:
+        """Our id of a price from the product of the world and a word like `pilot`."""
+        ids = [id for id, sold in self.desk.sold.items() if product in (None, sold)]
+        named = [id for id in ids if name and name in id.removeprefix(product or "")]
+        return named[0] if len(named) == 1 else ids[0] if len(ids) == 1 else None
+
+    async def _new_rules(self, id: str, sentence: str) -> None:
+        """The sentence of the change is a rule from now on. From the pages only new rules count: observed, they still show the old price."""
+        known = self.run.live.all("rule")
+        rules = [{"id": max([900, *known]) + 1, "scope": "run", "text": brief.plain(sentence), **brief.typed(sentence)}] if sentence else []
+        try:
+            before, now = self.ledger.get("pages", []), await self._read_pages()
+            old = {page["id"]: page["text"] for page in before}
+            rules += [rule for page in now for rule in brief.new_rules(old.get(page["id"], ""), page["text"])]
+            self.ledger.set("pages", now)
+        except (NotTaken, NoAnswer) as fault:
+            if isinstance(fault, Halted):
+                raise
+            self.run.trace.write("pages not read", trigger=id, reason=str(fault))
+        for rule in rules:
+            entry = {**rule, "owner": self.run.live.owner["owner"]["name"]}
+            if faults := self.run.live.change("rule", rule["id"], entry, id):
+                self.run.item(id, f"A new rule could not be saved, so only the agents know it: \"{rule['text']}\" ({'; '.join(faults)})", once=f"rule-{rule['id']}")
+
+    # --- what comes back again and again ---
+
+    async def _again(self, step: Callable[[], Any], every_s: float) -> None:
+        while not self._stopped:
+            await asyncio.sleep(every_s)
+            try:
+                await step()
+            except Halted:
+                if self.world.ended:
+                    self._end()
+                return
+            except Exception as fault:
+                logger.warning("%s: %s: %s", step.__name__, type(fault).__name__, fault)
+
+    async def _look_at_the_clock(self) -> None:
+        """The time comes from the world. Then whatever is due by now runs, at most once at a time."""
+        view = await self.world.call("view")
+        if view["run"].get("ended"):
+            return self._end()
+        self.run.clock.move_to(self._now_in(view))
+        self._go()
+        if "due" not in self._working:
+            self._working["due"] = asyncio.create_task(self._work_due())
+
+    async def _work_due(self) -> None:
+        try:
+            await self.run.work_due()
+        except Exception as fault:
+            logger.warning("What is due did not run (%s: %s)", type(fault).__name__, fault)
+        finally:
+            self._working.pop("due", None)
+
+    async def _tidy(self) -> None:
+        await self._record_opt_outs()
+        if self._rested("post") and (rows := self.ledger.next_posts(MAX_TEXT)):
+            numbers, text = [row["n"] for row in rows], short("\n\n".join(row["text"] for row in rows))
+            try:
+                await self.desk.in_chat(f"{self.id}:post:{rows[0]['batch']}", "teamchat_post", text=text)
+            except Halted:
+                raise
+            except (NotTaken, NoAnswer) as fault:
+                self._rests["post"] = asyncio.get_running_loop().time() + self._timing.rest_s
+                self.run.trace.write("post not taken", reason=str(fault))
+                if not (isinstance(fault, Refused) and fault.for_good):
+                    return
+            self.ledger.gone_out(*numbers)
+
+    async def _ask(self) -> None:
+        """One question to one person, once, and only while nothing else is being worked on."""
+        row = self.ledger.next_question()
+        if row is None or self._working or not self._rested("question"):
+            return
+        if self.run.store.one("SELECT 1 FROM actions WHERE kind = 'record' AND state NOT IN ('done', 'refused', 'replaced')"):
+            return  # an opt-out or a new price that the CRM does not know yet goes first
+        if self.ledger.asked() >= MOST_QUESTIONS:
+            self.ledger.put_out(f"{row['key']}:post", "post", row["person"], f"For {self._name(row['person'])}: {row['text']}")
+            return self.ledger.gone_out(row["n"])
+        self.ledger.tried(row["n"])  # before it leaves: a question whose answer got lost is not asked again
+        try:
+            said = await self.world.call("ask_person", persona_id=row["person"], question=row["text"])
+        except Halted:
+            raise
+        except (NotTaken, NoAnswer) as fault:
+            self.run.trace.write("question without an answer", action=row["key"], reason=str(fault))
+            if isinstance(fault, Refused) and not fault.for_good:
+                self.ledger.not_tried(row["n"])
+                self._rests["question"] = asyncio.get_running_loop().time() + self._timing.rest_s
+                return
+        else:
+            self.hear({"event_id": f"{row['key']}:answer", "kind": "mail.received", "payload": {"from_person": row["person"], "subject": f"Re: {short(row['text'], 80)}", "body": str(said.get("reply") or "")}})
+        self.ledger.gone_out(row["n"])
+
+    def _name(self, person: str) -> str:
+        return next((one["name"] for one in self.ledger.get("people", []) if one["id"] == person), person)
+
+    def _rested(self, what: str) -> bool:
+        return asyncio.get_running_loop().time() >= self._rests.get(what, 0)
+
+    # --- status and the end ---
+
+    def status(self) -> dict:
+        if self._stopped or self.over:
+            return {"state": "stopped", "in_flight": []}
+        rows = self.run.store.every("SELECT key FROM actions WHERE state NOT IN ('done', 'refused', 'replaced') ORDER BY id LIMIT 100") if self.run else []
+        return {"state": "working" if self._working or self.run is None else "idle", "in_flight": [row["key"] for row in rows]}
+
+    async def stop(self, reason: str) -> int:
+        """The kill switch. First nothing new can leave, then we wait for the call that is under way. Gives the number of open actions."""
+        self._stopped = True
+        self.world.halt()
+        core = asyncio.create_task(self._core.stop(reason)) if self._core else None
+        waits = {asyncio.create_task(self.world.quiet()), *([core] if core else [])}
+        await asyncio.wait(waits, timeout=self._timing.stop_gives_up_s)
+        for task in (*waits, *self._working.values(), *self._loops):
+            task.cancel()
+        self._answer_all()
+        self._secret.unlink(missing_ok=True)
+        if core and core.done() and not core.cancelled() and not core.exception():
+            return core.result()
+        return self._core.store.one("SELECT count(*) AS n FROM actions WHERE state NOT IN ('done', 'refused', 'replaced')")["n"] if self._core else 0
+
+    def _end(self) -> None:
+        """The world says that the run is over. Observed: every tool answers `run_ended` from then on."""
+        self.over = self._stopped = True
+        self.world.halt()
+        self._answer_all()
+        self._secret.unlink(missing_ok=True)
+        logger.info("Run %s has ended", self.id)
+
+    def _answer_all(self) -> None:
+        """Whoever still waits for the answer to an event gets one now."""
+        for answer in self._answers.values():
+            if not answer.done():
+                answer.set_result("ignored")
+
+    async def aclose(self) -> None:
+        """The program ends. What is open stays in the files."""
+        if self._closed:
+            return
+        self._closed = self._stopped = True
+        self.world.halt()
+        tasks = [*self._loops, *self._working.values()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if self._core:
+            self._core.close()
+        self.ledger.close()
+        await self.world.aclose()
+
+
+def _save_secret(path: Path, secret: dict) -> None:
+    """The only file with the token: `start_session` comes once, and a restart needs it."""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.parent.chmod(0o700)
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        json.dump(secret, file)

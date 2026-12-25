@@ -84,6 +84,11 @@ class WorldRun(Run):
         if crew:
             crew.join(self)
 
+    def hear(self, event: dict) -> bool:
+        """Save an event with what code reads from it, for example a new price, and leave the work on it for later."""
+        with self.store.transaction():
+            return self._hear(event)
+
     def item(self, about: str, text: str, *, once: str | None = None) -> None:
         """Something that only the owner can settle."""
         self._exit.item(about, text, once=once)

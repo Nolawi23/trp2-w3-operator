@@ -233,17 +233,17 @@ def _limits(pages: list[dict], claims: list[dict]) -> tuple[list[dict], list[dic
 
 
 def _rules_in(text: str) -> list[dict]:
-    return [{"id": int(n), "version": 1, "scope": "run", "text": _plain(line), **typed(line)} for n, line in _RULE.findall(text)]
+    return [{"id": int(n), "version": 1, "scope": "run", "text": plain(line), **typed(line)} for n, line in _RULE.findall(text)]
 
 
-def _plain(line: str) -> str:
+def plain(line: str) -> str:
     return " ".join(line.replace("{", "(").replace("}", ")").split())
 
 
 def new_rules(before: str, now: str) -> list[dict]:
     """Rules of a page that were not there the last time. An old line, also one with an old price, never comes back this way."""
     known = {" ".join(line.split()) for _, line in _RULE.findall(before)}
-    return [rule for rule in _rules_in(now) if rule["text"] not in {_plain(line) for line in known}]
+    return [rule for rule in _rules_in(now) if rule["text"] not in {plain(line) for line in known}]
 
 
 def typed(line: str) -> dict[str, Any]:
