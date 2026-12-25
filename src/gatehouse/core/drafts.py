@@ -24,6 +24,8 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
     match kind:
         case "ask" | "approval_request" | "report" if by_code:
             return Finished(proposal["text"])
+        case "record":
+            return Finished(_lines(proposal["slots"]))
         case "mail":
             done = text.mail(live, live.get("template", proposal["template"]), slots=proposal["slots"], **values)
         case "pilot":
@@ -74,6 +76,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Request {proposal['approval']} to the owner"
         case "report":
             return f"Report to {who} ({proposal['about']})"
+        case "record":
+            return f"Record '{proposal['what']}'" + (f" of {who}" if who else "")
         case kind:
             return f"'{kind}'" + (f" for {who}" if who else "")
 
@@ -118,6 +122,8 @@ def for_the_service(office: Office, proposal: dict, aim: Aim, cents: int, item: 
             data |= {"product": aim.product, "number": proposal["number"], "cents": cents, "currency": currency(office, aim), "changes": price["changes"]}
         case "pipeline":
             data["fields"] = proposal["slots"]
+        case "record":
+            data |= {"what": proposal["what"], "about": proposal["about"], "fields": proposal["slots"]}
         case "approval_request":
             data |= {"approval": proposal["approval"], "item": item}
     return data
