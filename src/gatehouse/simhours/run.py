@@ -1,7 +1,8 @@
-"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Five things are added here, because only this world has them:
+"""The core for a run in Sim Hours. The rules, the keys and the exit are those of the core. Six things are added here, because only this world has them:
 
 a mail names no commit, a refusal that will not get better ends an action, a proposal that no tool of the world can take goes back to the agent, an
-order at the price in force needs no yes unless a rule of the brief asks for one, and an answer to somebody whose call was just booked names its time.
+order at the price in force needs no yes unless a rule of the brief asks for one, an answer to somebody whose call was just booked names its time
+and one to somebody whose order the CRM just took says so, and nobody's opinion on the words of an order holds it up.
 """
 
 from __future__ import annotations
@@ -17,16 +18,26 @@ from gatehouse.core.perform import Draft, Exit
 from gatehouse.core.policy import Decision
 from gatehouse.core.proposals import Aim, Origin, Result, slot_time
 from gatehouse.core.run import Run
-from gatehouse.core.verdicts import HOUSE_RULES
+from gatehouse.core.verdicts import HOUSE_RULES, Verdicts
 from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
-from gatehouse.simhours.calls import told
+from gatehouse.simhours import calls, orders
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
 _TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
 
 
+class WorldVerdicts(Verdicts):
+    def needed(self, proposal: dict, aim: Aim) -> bool:
+        """No prospect reads the words of an order, only the CRM does. Observed: an objection to a sentence about an order kept the order back."""
+        return proposal["kind"] != "pilot" and super().needed(proposal, aim)
+
+
 class WorldExit(Exit):
+    def __init__(self, office: Any, *rest: Any, **more: Any) -> None:
+        super().__init__(office, *rest, **more)
+        self.verdicts = WorldVerdicts(office)
+
     def _failed(self, id: int, fault: Exception, asked: bool = False) -> Result:
         """A final refusal ends the action, and its reason goes back. Everything else waits for its next try as always."""
         if not isinstance(fault, Refused) or not fault.for_good or asked:
@@ -48,13 +59,21 @@ class WorldExit(Exit):
         draft = super()._check(proposal, origin, aim, owner_text)
         for product in self._office.live.all("product").values():  # here a commit is only our own mark for the pages of the brief, so nobody outside may read of one
             draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
-        if proposal["kind"] == "reply" and owner_text is None and (call := self._just_booked(proposal["event"])):
-            draft.finished.text = f"{draft.finished.text.rstrip()}\n\n{call}"
+        if proposal["kind"] == "reply" and owner_text is None and (brought := self.brought(proposal["event"])):
+            draft.finished.text = "\n\n".join([draft.finished.text.rstrip(), *brought])
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if self._needs_no_yes(proposal, aim, draft):
             return replace(draft, decision=Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes"))
         return draft
+
+    def brought(self, event: str) -> list[str]:
+        """What code tells them about the call and the order of this mail, once the service has taken it."""
+        return [*filter(None, [self._just_booked(event), self._just_ordered(event)])]
+
+    def _just_ordered(self, event: str) -> str | None:
+        row = self._store.one("SELECT proposal FROM actions WHERE kind = 'pilot' AND json_extract(origin, '$.trigger') = ? AND state = 'done' ORDER BY id DESC LIMIT 1", event)
+        return orders.told(start_week(self._store, json.loads(row["proposal"]))) if row else None
 
     def _just_booked(self, event: str) -> str | None:
         """The call that this mail brought, once the calendar has it. The agent never writes the time, so it cannot be a wrong one."""
@@ -64,7 +83,7 @@ class WorldExit(Exit):
         at = slot_time(json.loads(row["proposal"])["slot"])
         stands_in = f"In our tools {at:%Y-%m-%dT%H:%MZ} stands for it"  # what `SimReads.free_slots` noted about a slot without a clock time
         named = next((line["key"].removeprefix("slot ") for line in Memory(self._store, self._office.clock).read(*HOUSE_RULES) if stands_in in line["value"]), None)
-        return told(at, named)
+        return calls.told(at, named)
 
     def _no_tool_takes_it(self, proposal: dict, draft: Draft) -> str | None:
         match proposal["kind"]:

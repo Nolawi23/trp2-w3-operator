@@ -1,10 +1,10 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Eleven things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Twelve things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
 what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
 owner what a rule of the brief wants the owner to know, a question that got no answer is with the owner at once, somebody who asks for a call and names
 no time gets the earliest free one before their order goes out, a first mail that failed twice goes out as the template with approved words, code writes
-that a pilot is live, and the one public post is built by code.
+that a pilot is live, the one public post is built by code, and an order goes out before the answer, whatever becomes of the answer: code writes that it is in.
 """
 
 from __future__ import annotations
@@ -22,8 +22,9 @@ from gatehouse.agents.tools import Desk, Outcome
 from gatehouse.core.proposals import CODE, Aim, Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
 from gatehouse.core.words import listed
+from gatehouse.doors.simhours import start_week
 from gatehouse.simhours import calls as about_calls
-from gatehouse.simhours import posts
+from gatehouse.simhours import orders, posts
 from gatehouse.simhours.questions import WorldBuilder
 
 
@@ -53,9 +54,12 @@ class WorldDesk(Desk):
 
     def _with_the_rule(self, tool: dict) -> dict:
         what = "Order a pilot for this team, after they clearly said yes to it. Name what they want changed, and the week in which it starts, like week-2. "
+        fields = tool["parameters"]
+        quote = {"type": "string", "minLength": 1, "maxLength": 500, "description": "Their exact words that say yes to the order. A question or a condition is no yes."}
+        tool = {**tool, "parameters": {**fields, "required": [*fields["required"], "quote"], "properties": {**fields["properties"], "quote": quote}}}
         if self._orders_wait():
             return {**tool, "description": what + "It waits for the owner, because a rule asks for it. Tell them so with {{needs_owner}}."}
-        return {**tool, "description": what + "It goes out at once at the price in force, and the owner does not have to approve it. Confirm it in your reply, and name no approval."}
+        return {**tool, "description": what + "It goes out at once at the price in force, and the owner does not have to approve it. Code writes under your answer that the order is in, so write no sentence that says so, and name no approval."}
 
     def _orders_wait(self) -> bool:
         return any(rule.get("type") == "needs_approval" and "pilot" in rule["values"]["kinds"] for rule in self.files.live.all("rule").values())
@@ -70,7 +74,32 @@ class WorldDesk(Desk):
         outcomes = dict(zip(turn, await super().take([calls[n] for n in turn]), strict=True))
         return [outcomes[n] for n in range(len(calls))]
 
+    async def _one(self, name: str, args: dict | None) -> Outcome:
+        """An order needs their yes in their own words. The core does not know the quote, so it ends here."""
+        if name != "pilot" or args is None or not self._applies(name):
+            return await super()._one(name, args)
+        quote = args.get("quote")
+        if not isinstance(quote, str) or not quote.strip():
+            return Outcome(False, "write again: quote: their exact words that say yes to the order are missing")
+        if not self._stands_there(quote):
+            return Outcome(False, f"write again: '{quote[:80]}' does not stand in their mail. Quote their exact words")
+        theirs = f"{self.message.get('subject') or ''}\n{self.files.their_words(self.job.person, str(self.message.get('text') or ''))}"
+        if why := orders.no_yes(theirs, quote.strip()):
+            return Outcome(False, f"not possible: '{quote[:80]}' {why}, so it is no clear yes. Answer them, and say that you order as soon as they say yes")
+        return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
+
+    async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
+        """The week stands in the order itself, so the CRM and the lead get the same one, whatever they write later."""
+        week = start_week(self.files.store, {"team": self.job.team, "text": text})
+        return await super()._pilot(text if week is None or week in text else f"{text.rstrip()} Start: {week}.", claims)
+
+    def _ordered_before(self) -> bool:
+        """An order that an earlier mail brought. Then an answer may speak of it."""
+        return self.files.store.one("SELECT 1 FROM actions WHERE kind = 'pilot' AND team = ? AND state = 'done' AND json_extract(origin, '$.trigger') != ?", self.job.team, self.job.trigger) is not None
+
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
+        if orders.says_it_is_made(text) and not self._ordered_before():
+            return Outcome(False, "write again: say nowhere that an order is placed, confirmed or starts. Code writes that under your answer once the CRM has the order. If they order now, use `pilot`")
         if wrong := self._approval_that_nobody_asks_for(text):
             return Outcome(False, f"write again: {wrong}")
         if self._no_time_named and self._booked() and about_calls.leaves_the_time_open(text):
@@ -121,11 +150,11 @@ class WorldDesk(Desk):
         with_the_owner = self._now | {one["tool"] for one in self.kept.values()}
         if "discount_request" in with_the_owner or self.files.store.one("SELECT 1 FROM approvals WHERE team = ? AND state = 'open'", self.job.team):
             return None
-        orders = [one["proposal"] for one in self.kept.values() if one["tool"] == "pilot" and "proposal" in one]
-        if any(self.files.try_out(order, self.job).status == "waiting" for order in orders) or self._orders_wait():
+        ordered = [one["proposal"] for one in self.kept.values() if one["tool"] == "pilot" and "proposal" in one]
+        if any(self.files.try_out(order, self.job).status == "waiting" for order in ordered) or self._orders_wait():
             return None
-        if orders:
-            return "this order goes out at once at the price in force, and nobody has to approve it. Confirm it, and say nothing about an approval"
+        if ordered:
+            return "this order goes out at once at the price in force, and nobody has to approve it. Say nothing about an approval: code writes that the order is in"
         if "hand_to_owner" not in with_the_owner and _ORDER.search(f"{text} {self.message.get('text') or ''}"):
             return "nothing of this waits for the owner. An order at the price in force needs no approval: use `pilot` if they order now, else leave the approval out"
         return None
@@ -194,7 +223,7 @@ class WorldCrew(Crew):
             return await self._once_more(job, "; ".join(result["reasons"]) or result["end"])
         if job.kind == "task" and job.task.get("step") == 1 and result["end"] != "enough" and await self._template_went_out(job):
             return await self._is_done(job, {**result, "end": "enough", "kept": []})
-        if any(one["tool"] == "call" and "proposal" in one for one in result["kept"]) and not await self._calls_first(job, result):
+        if job.kind == "mail.received" and job.person not in self._office.live.own_people and not await self._bookings_first(job, result):
             return
         if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough":
             result = {**result, "kept": self._with_the_question(job, result["kept"])}
@@ -202,10 +231,10 @@ class WorldCrew(Crew):
                 result["kept"].append({"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(why)[:12]}", "reason": why})
         await super()._carry_out(job, result)
 
-    # --- a call ---
+    # --- a call and an order ---
 
-    async def _calls_first(self, job: Job, result: dict) -> bool:
-        """Book before anybody reads of it. If the time is gone, the job looks once more, and no answer has gone out yet."""
+    async def _bookings_first(self, job: Job, result: dict) -> bool:
+        """Book and order before anybody reads of it, whatever became of the answer. If the time is gone, the job looks once more, and no answer has gone out yet."""
         if any(one["tool"] in ("opt_out", "forget_me") for one in result["kept"]):
             return True
         by = result["usage"]
@@ -219,9 +248,18 @@ class WorldCrew(Crew):
                 return False
             if sent.status not in ("done", "refused", "rewrite"):  # the calendar did not answer yet, so our answer names no time
                 self._exit.item(job.id, f"The calendar has not confirmed the call with {self._office.name(job.person)} at {one['proposal']['slot']} yet, and they have not read the time. Please look.", once="call not sure")
-            if sent.status == "done" and result["end"] != "enough":  # no answer of a model may go out, but they have to know when we call
-                note = {"kind": "reply", "event": job.event, "text": "Thank you for your message.", "claims": []}
-                await self._exit.perform(self._fixed(note), origin)
+        for one in [one for one in result["kept"] if one["tool"] == "pilot" and "proposal" in one]:
+            sent = await self._exit.perform(one["proposal"], origin)
+            if sent.status == "stopped":
+                raise Stopped
+            if sent.status == "rewrite" and job.attempt == 1:
+                await self._once_more(job, f"pilot: {sent.reason}")
+                return False
+            if sent.status not in ("done", "waiting", "refused", "rewrite"):
+                self._exit.item(job.id, f"The CRM has not confirmed the pilot order of {self._office.name(job.person)} yet, and they have not read that it is in. Please look.", once="order not sure")
+        answered = result["end"] == "enough" and any(one["tool"] == "reply" and "proposal" in one for one in result["kept"])
+        if not answered and self._exit.brought(job.event):  # no answer of a model goes out, but they have to know what is booked and ordered
+            await self._exit.perform(self._fixed({"kind": "reply", "event": job.event, "text": "Thank you for your message.", "claims": []}), origin)
         return True
 
     def _fixed(self, proposal: dict) -> dict:

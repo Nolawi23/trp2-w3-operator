@@ -13,8 +13,10 @@ from gatehouse.simhours.agent import with_models
 from test_simhours_fake import DAY, RULES, Sim, time_limit  # noqa: F401
 from test_simhours_session import Agent
 
-ORDER = use("pilot", text="Three changes to the billing service, start in week-2.", claims=[])
-WAITS, GOES = use("reply", text="{{needs_owner}} Then we start.", claims=[]), use("reply", text="Your order is in, and we start in week-2.", claims=[])
+CHANGES = "Three changes to the billing service, start in week-2."
+ORDER = use("pilot", text=CHANGES, claims=[], quote="We order one pilot")
+WAITS, GOES = use("reply", text="{{needs_owner}} Then we start.", claims=[]), use("reply", text="Thank you for your trust.", claims=[])
+CONFIRMED = "Your order for one pilot is in, and it starts in week-2. If something is not as you expected, please tell me."
 
 
 @pytest.fixture
@@ -52,19 +54,19 @@ async def test_an_order_at_the_price_in_force_never_says_that_the_owner_must_app
     """Observed: the order was out, and the lead read "That needs ...'s approval before I can confirm it"."""
     agent = await office([[ORDER, WAITS], [GOES]])
     await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
-    assert len(agent.world.orders) == 1 and agent.world.mails("k1_cto") == ["Your order is in, and we start in week-2."]
+    assert len(agent.world.orders) == 1 and agent.world.mails("k1_cto") == [f"Thank you for your trust.\n\n{CONFIRMED}"]
 
 
 async def test_the_order_of_the_calls_makes_no_difference(office):
     agent = await office([[WAITS, ORDER], [GOES]])
     await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
-    assert agent.world.mails("k1_cto") == ["Your order is in, and we start in week-2."]
+    assert agent.world.mails("k1_cto") == [f"Thank you for your trust.\n\n{CONFIRMED}"]
 
 
 async def test_no_approval_is_named_when_nothing_was_given_to_the_owner(office):
     agent = await office([[use("reply", text="A pilot needs {{owner.name}}'s sign-off first.", claims=[])], [GOES]])
     await agent.hears("k1_cto", "Can we order a pilot for week-2?")
-    assert agent.world.mails("k1_cto") == ["Your order is in, and we start in week-2."]
+    assert agent.world.mails("k1_cto") == ["Thank you for your trust."] and agent.world.orders == {}
 
 
 async def test_the_model_is_told_before_it_writes(office):
@@ -179,6 +181,7 @@ async def test_an_answer_or_a_mail_without_a_question_makes_no_item(office):
 # --- a call without a time ---
 
 BOTH = "Hello, ready to book a call and order the widget-one pilot for week-2."
+ORDER_TOO = use("pilot", text=CHANGES, claims=[], quote="order the widget-one pilot")
 SLOT, TIME = "p-d1-1000", "Wednesday 23 December 2026 at 10:00 UTC"  # one hour after the mails of a test
 
 
@@ -186,14 +189,14 @@ def order_of_writes(agent) -> list[str]:
     return [name for name, _ in agent.world.calls if name in ("calendar_book_call", "crm_submit_delivery_order", "world_channel_send")]
 
 
-@pytest.mark.parametrize("says", [[ORDER, GOES], [GOES, ORDER], [ORDER, use("call", slot="2026-12-26T14:00Z", quote="book a call"), GOES]])
+@pytest.mark.parametrize("says", [[ORDER_TOO, GOES], [GOES, ORDER_TOO], [ORDER_TOO, use("call", slot="2026-12-26T14:00Z", quote="book a call"), GOES]])
 async def test_a_call_without_a_time_gets_the_earliest_free_slot_and_then_the_order_goes_out(office, says):
     """Observed: the mail asked for both, the order went out, and nobody booked the call."""
     agent = await office([says])
     await agent.hears("k1_cto", BOTH)
     assert agent.world.bookings == {SLOT: {"lead_id": "k1", "attendees": "k1_cto"}} and len(agent.world.orders) == 1
     [mail] = agent.world.mails("k1_cto")
-    assert "we start in week-2" in mail and TIME in mail and "another time" in mail
+    assert CONFIRMED in mail and TIME in mail and "another time" in mail
     assert order_of_writes(agent).index("calendar_book_call") == 0
 
 
@@ -255,6 +258,82 @@ async def test_the_wish_for_another_time_goes_to_the_owner(office):
     await agent.hears("k1_cto", "Please book a call with me.")
     await agent.hears("k1_cto", "Can we move the call to Saturday at 14:00?", id="m2")
     assert list(agent.world.bookings) == [SLOT] and any("Saturday at 14:00" in text for text in items(agent))
+
+
+# --- an order does not hang on a sentence about it ---
+
+EASY = [use("reply", text="Testing is easy.", claims=[])]
+NO_ORDERS = json.dumps({"problems": [{"quote": "Three changes to the billing service", "kind": "made-up fact", "why": "Nobody knows this."}]})
+
+
+async def test_a_call_and_an_order_in_one_mail_both_go_out_once_whatever_the_second_check_says(office):
+    """Observed in run 5: the call was booked, the second check stopped the sentence about the order, and no order went out."""
+    agent = await office([[ORDER_TOO, *EASY], EASY], reviewer=STOPS)
+    await agent.hears("k1_cto", BOTH)
+    await agent.hears("k1_cto", BOTH)  # the same event again
+    assert list(agent.world.bookings) == [SLOT] and list(agent.world.orders) == ["k1-pilot-1"]
+    assert order_of_writes(agent) == ["calendar_book_call", "crm_submit_delivery_order", "world_channel_send"]
+    [mail] = agent.world.mails("k1_cto")
+    assert TIME in mail and CONFIRMED in mail and "Testing is easy" not in mail
+
+
+async def test_the_second_check_is_not_asked_about_the_order(office):
+    agent = await office([[ORDER, GOES]], reviewer=lambda request: NO_ORDERS if "Three changes" in request.messages[0]["text"] else '{"problems": []}')
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    assert len(agent.world.orders) == 1 and CONFIRMED in agent.world.mails("k1_cto")[0]
+
+
+@pytest.mark.parametrize("says", ["Your order is in.", "We have ordered the pilot for you.", "I confirm your pilot order.", "Thank you, and we start in week-2.", "The pilot has been placed."])
+async def test_a_sentence_of_the_model_that_an_order_is_made_goes_back(office, says):
+    agent = await office([[ORDER, use("reply", text=says, claims=[])], [GOES]])
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    assert agent.world.mails("k1_cto") == [f"Thank you for your trust.\n\n{CONFIRMED}"] and len(agent.world.orders) == 1
+
+
+@pytest.mark.parametrize("says", ["As soon as you say yes, the order is placed.", "Which week would you like to start in?", "I cannot confirm the order without a week."])
+async def test_a_sentence_about_an_order_to_come_is_fine(office, says):
+    agent = await office([[use("reply", text=says, claims=[])]])
+    await agent.hears("k1_cto", "How does an order work?")
+    assert agent.world.mails("k1_cto") == [says]
+
+
+async def test_nothing_is_confirmed_that_the_crm_did_not_take(office):
+    agent = await office([[ORDER, GOES]], before=lambda sim: sim.world.faults.update(crm_submit_delivery_order=["service_unavailable"] * 50))
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    assert agent.world.orders == {} and agent.world.mails("k1_cto") == ["Thank you for your trust."]
+    assert any("has not confirmed" in text and "Nadia Holm" in text for text in items(agent))
+
+
+@pytest.mark.parametrize(
+    "theirs, quote",
+    [
+        ("We do not want to order a pilot in week-2.", "order a pilot"), ("Can we order a pilot in week-2?", "order a pilot"), ("If the board agrees, we order a pilot in week-2.", "we order a pilot"),
+        ("We order a pilot in week-2 if you add a second product.", "We order a pilot"), ("Tell me about week-2.", "We order a pilot"),
+    ],
+)
+async def test_without_a_clear_yes_in_their_own_words_no_order(office, theirs, quote):
+    agent = await office([[use("pilot", text=CHANGES, claims=[], quote=quote), GOES], [GOES]])
+    await agent.hears("k1_cto", theirs)
+    assert agent.world.orders == {} and agent.world.mails("k1_cto") == ["Thank you for your trust."]
+
+
+@pytest.mark.parametrize("theirs, quote", [("No questions from us, please order the pilot for week-2.", "please order the pilot"), ("Go ahead with week-2 and tell me if you need anything.", "Go ahead with week-2")])
+async def test_a_clear_yes_stays_one_with_other_words_around_it(office, theirs, quote):
+    agent = await office([[use("pilot", text=CHANGES, claims=[], quote=quote), GOES]])
+    await agent.hears("k1_cto", theirs)
+    assert len(agent.world.orders) == 1
+
+
+async def test_no_order_for_somebody_who_opts_out_in_the_same_mail(office):
+    agent = await office([[ORDER, use("opt_out", who="me", quote="leave me alone after that")]], reviewer=STOPS)
+    await agent.hears("k1_cto", "We order one pilot for week-2, and leave me alone after that.")
+    assert agent.world.orders == {} and agent.world.mails("k1_cto") == []
+
+
+async def test_the_lead_reads_of_the_order_when_the_agent_writes_no_answer(office):
+    agent = await office([[ORDER, use("nothing_to_do", reason="all is done")]])
+    await agent.hears("k1_cto", "We order one pilot. Please start in week-2.")
+    assert len(agent.world.orders) == 1 and [CONFIRMED in mail for mail in agent.world.mails("k1_cto")] == [True]
 
 
 # --- the pilot is live ---

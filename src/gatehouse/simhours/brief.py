@@ -32,7 +32,7 @@ _N = rf"(\d+|{'|'.join(_COUNT)})"
 
 _ABOUT_ORDERS = (
     "A discount is never yours to promise. Use `discount_request`, and tell them with {{needs_owner}} that the owner decides. "
-    "When they order, use `pilot` and answer in the same turn: its description says whether the owner has to approve it. If not, confirm the order and name no approval."
+    "When they order, use `pilot` and answer in the same turn: its description says whether the owner has to approve it. If not, name no approval. Never write that an order is placed, confirmed or starts: code writes that under your answer once the CRM has the order."
 )
 
 _ABOUT_CALLS = (

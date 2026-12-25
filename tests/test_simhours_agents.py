@@ -40,7 +40,7 @@ def conversation(request):
         "e3": [use("reply", text=f"We sell {{{{offer}}}}. A pilot costs {PRICE} for one pilot.", claims=[])],
         "e4": [use("reply", text="{{no_evidence}} Then we are not the right choice for this part.", claims=[])],
         "e5": [use("reply", text=f"The pilot is {PRICE}.", claims=[])],
-        "e6": [use("pilot", text="Three changes to the billing service, start in week-2.", claims=[]), use("reply", text="Thank you. We have your three changes for week-2.", claims=[])],
+        "e6": [use("pilot", text="Three changes to the billing service, start in week-2.", claims=[], quote="order one pilot"), use("reply", text="Thank you. We have your three changes for week-2.", claims=[])],
     }
     if request.job.endswith(":e6") and not any(message["role"] == "tool" for message in request.messages):
         return [use("reply", text="{{needs_owner}} Then we start.", claims=[]), said["e6"][0]]
