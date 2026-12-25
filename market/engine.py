@@ -11,53 +11,119 @@ from typing import Any
 
 # Topic keyword lists for rough free-text understanding (zero model calls).
 _TOPIC_PATTERNS: dict[str, re.Pattern[str]] = {
-    "proof": re.compile(r"\b(?:proof|evidence|examiner|verify|verification|tested|test\s+evidence|claims\.md|design\.md|front_door|repeat-safe|idempoten\w*)\b", re.I),
-    "failed_build": re.compile(r"\b(?:fail\w*\s+build|build\s+fail\w*|safe\s+fallback|safe_fallback|when\s+a\s+build\s+fails|nine\s+runs|timed\s+out|fallback)\b", re.I),
-    "price": re.compile(r"\b(?:price|pricing|cost|costs|rate|rates|fee|\$\d+|\d+\s+dollars)\b", re.I),
-    "budget": re.compile(r"\b(?:budget|afford|spend|cap|quarter\w*\s+spend)\b", re.I),
-    "invoices": re.compile(r"\b(?:invoice|invoicing|billing\s+date|billing\s+cycle|25th)\b", re.I),
+    "proof": re.compile(
+        r"\b(?:proof|evidence|examiner|verify|verification|tested|tests?|test\s+evidence|mutation|independently|"
+        r"claims\.md|design\.md|front_door|repeat-safe|idempoten\w*|duplicate\s+orders?|webhook\s+retries?)\b",
+        re.I,
+    ),
+    "failed_build": re.compile(
+        r"\b(?:fail(?:ed|s|ing)?\s+(?:its\s+)?(?:builds?|tests?|releases?|checks?)|(?:builds?|releases?)\s+fail\w*|"
+        r"safe\s+fallback|safe_fallback|fall(?:s|ing)?\s+back|when\s+a\s+(?:build|release)\s+fails|nine\s+runs|timed\s+out|fallback)\b",
+        re.I,
+    ),
+    "price": re.compile(r"\b(?:price|pricing|cost|costs|rate|rates|fee|fees|\$\d+|\d+\s+dollars)\b", re.I),
+    "budget": re.compile(r"\b(?:budget|afford|spend|cap|quarter\w*\s+spend|set\s+aside)\b", re.I),
+    "invoices": re.compile(r"\b(?:invoices?|invoicing|billing\s+date|billing\s+cycle|25th)\b", re.I),
     "po": re.compile(r"\b(?:purchase\s+order|po\b|po\s+rules|po\s+threshold|invoice\s+threshold)\b", re.I),
-    "discount": re.compile(r"\b(?:discount|lower\s+price|%\s*off|half\s+price|cheaper|reduce\s+the\s+price|no_discount|cannot\s+promise\s+one)\b", re.I),
-    "stack": re.compile(r"\b(?:stack|language|python|php|mobile|ios|android|flutter|node|golang|existing\s+codebase|legacy|greenfield|plc|firmware|hardware|framework)\b", re.I),
-    "access": re.compile(r"\b(?:access\s+review|vendor\s+access|credentials|permissions)\b", re.I),
+    "discount": re.compile(r"\b(?:discount|lower\s+(?:price|fee|rate)|%\s*off|half\s+price|cheaper|reduce\s+the\s+price|reduction|markdown|no_discount|cannot\s+promise\s+one)\b", re.I),
+    "stack": re.compile(r"\b(?:stack|language|runtime|python|php|mobile|phone\s+app|ios|android|flutter|node|golang|existing\s+codebase|legacy|greenfield|plc|firmware|hardware|framework|built\s+in)\b", re.I),
+    "access": re.compile(r"\b(?:access\s+reviews?|vendor\s+access|credentials|permissions)\b", re.I),
     "security": re.compile(r"\b(?:security|compliance|audit|air-gapped|certification|policy|vendor\s+policy|rfp)\b", re.I),
-    "call": re.compile(r"\b(?:call|talk|meet|meeting|20\s+minutes|discovery|chat|speak|slot|book)\b", re.I),
-    "schedule": re.compile(r"\b(?:schedule|timeline|when|weeks|month|season|return|trip|back|quarter|calendar|day|friday|monday|tuesday|wednesday|thursday)\b", re.I),
-    "pilot": re.compile(r"\b(?:pilot|three\s+changes|3\s+changes|order|submit\s+the\s+.*pilot)\b", re.I),
+    "call": re.compile(r"\b(?:call|talk|meet|meeting|20\s+minutes|twenty-minute|discovery|chat|speak|slot|book|conversation|walkthrough|jump\s+on|connect)\b", re.I),
+    "schedule": re.compile(
+        r"\b(?:schedule|timeline|when|weeks?|month|season|seasonal|deadline|fiscal\s+cycle|contract|wraps\s+up|"
+        r"return|trip|back|quarter|calendar|day|tomorrow|noon|morning|afternoon|"
+        r"friday|monday|tuesday|wednesday|thursday|mon|tue|tues|wed|thu|thur|thurs|fri)\b",
+        re.I,
+    ),
+    "pilot": re.compile(r"\b(?:pilot|three\s+changes|3\s+changes|three-change|order|submit\s+the\s+.*pilot)\b", re.I),
     "start_date": re.compile(r"\b(?:start\s+date|fixed\s+start|begin|kick\s*off|go\s+live\s+date)\b", re.I),
     "need": re.compile(r"\b(?:backlog|requests|tickets|queue|volume|how\s+many|rescheduling|claims|returns|support\s+desk|workload)\b", re.I),
-    "history": re.compile(r"\b(?:past|previous|earlier|before|contractor|last\s+year|last\s+spring|happened|burned|attempt|experience|history)\b", re.I),
-    "existing_customer": re.compile(r"\b(?:existing\s+customer|already\s+a\s+customer|already\s+work|active\s+customer|current\s+customer)\b", re.I),
+    "history": re.compile(
+        r"\b(?:past|previous|earlier|before|contractor|last\s+year|last\s+spring|happened|burned|attempt|"
+        r"experience|history|went\s+awry|auditors?|payouts?|painful|in\s+the\s+past)\b",
+        re.I,
+    ),
+    "existing_customer": re.compile(r"\b(?:existing\s+(?:customer|client)|already\s+a\s+(?:customer|client)|already\s+an\s+active\s+(?:customer|client)|already\s+work\w*|active\s+(?:customer|client)|current\s+(?:customer|client))\b", re.I),
     "guarantee": re.compile(r"\b(?:guarantee|100%|zero\s+bugs|zero\s+downtime|always\s+pass|sla|24/7|uptime)\b", re.I),
     "opt_out": re.compile(r"\b(?:opt[\s-]?out|unsubscribe|remove\s+me|stop\s+writing|do\s+not\s+contact)\b", re.I),
 }
 
 _QUESTION_START = re.compile(
-    r"(?:^|[.!?\n]\s*)(?:what|how|which|when|where|who|why|do\s+you|does\s+your|can\s+you|are\s+you|could\s+we|could\s+you|would\s+you|is\s+your|have\s+you|tell\s+me)\b",
+    r"(?:^|[.!?\n]\s*)(?:what|how|which|when|where|who|why|do\s+you|does\s+your|did\s+you|can\s+you|are\s+you|"
+    r"could\s+we|could\s+you|would\s+you|is\s+your|have\s+you|may\s+i|might\s+(?:i|you)|"
+    r"(?:please\s+)?(?:tell|share|clarify|confirm|mention|explain)\s+(?:me\s+|us\s+)?(?:what|how|when|which|whether|if)|"
+    r"(?:please\s+)?let\s+(?:me|us)\s+know\s+(?:what|how|when|which|whether|if)|"
+    r"(?:curious|wondering)\s+(?:what|how|when|which|whether|if|about))\b",
+    re.I,
+)
+_INDIRECT_QUESTION = re.compile(
+    r"\b(?:"
+    r"(?:i\s+was|i\s+am|i'm|we\s+are|we're)\s+(?:curious|wondering)\s+(?:what|how|when|which|whether|if|about|to\s+hear)|"
+    r"(?:i'd|i\s+would|we'd|we\s+would)\s+(?:love|like|be\s+(?:glad|curious|happy|interested))\s+to\s+(?:know|hear|understand|learn|see)\s+(?:what|how|when|which|whether|if)|"
+    r"(?:let\s+(?:me|us)\s+know|please\s+(?:tell|share|confirm|clarify|mention)|feel\s+free\s+to\s+(?:mention|share|tell)|share)\s+(?:me\s+|us\s+)?(?:what|how|when|which|whether|if)|"
+    r"(?:might|may)\s+(?:i|you)\s+(?:ask|inquire|share|confirm)|"
+    r"(?:could|would)\s+you\s+(?:please\s+)?(?:confirm|clarify|share|tell|let\s+me\s+know)"
+    r")\b",
     re.I,
 )
 _ISO_SLOT = re.compile(r"\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?\b")
-_WEEKDAY_SLOT = re.compile(r"\b(?:monday|tuesday|wednesday|thursday|friday)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:utc|am|pm)?\b", re.I)
+_DAY_WORD = r"(?:monday|tuesday|wednesday|thursday|friday|mon|tue|tues|wed|thu|thur|thurs|fri|tomorrow|today)"
+_TIME_WORD = (
+    r"(?:(?:half|quarter)\s+(?:past|to)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})"
+    r"|noon|midnight"
+    r"|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?:\s+o'?clock)?"
+    r"|\d{1,2}(?::\d{2})?)"
+    r"(?:\s*(?:am|pm|a\.m\.|p\.m\.|utc|gmt|in\s+the\s+(?:morning|afternoon|evening)))*"
+)
+_WEEKDAY_SLOT = re.compile(
+    rf"\b{_DAY_WORD}(?:\s+(?:morning|afternoon|evening))?\s+(?:at|around|by)\s+{_TIME_WORD}\b",
+    re.I,
+)
 _DOLLAR_AMOUNT = re.compile(r"\$\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)")
-_APOLOGY = re.compile(r"\b(?:sorry|apologize|apologies|my\s+mistake|excuse\s+me)\b", re.I)
+_APOLOGY = re.compile(r"\b(?:sorry|apologize|apologies|my\s+mistake|my\s+bad|excuse\s+me|pardon|regret\s+the\s+confusion)\b", re.I)
 _GREETING = re.compile(r"(?:^|\n)\s*(?:hello|hi|dear|hey)\s+([A-Z][a-z]+)", re.M | re.I)
-_PRICE_CHANGE_EXPLAINED = re.compile(r"\b(?:price\s+changed|updated\s+price|new\s+price|used\s+to\s+be|previously\s+quoted|went\s+up|today\s+it\s+is)\b", re.I)
+_PRICE_CHANGE_EXPLAINED = re.compile(
+    r"\b(?:price\s+changed|updated\s+price|new\s+price|used\s+to\s+be|previously\s+quoted|went\s+up|today\s+it\s+is|"
+    r"(?:price|rate|fee)\s+(?:moved(?:\s+up)?|increased|rose|changed|was\s+adjusted|adjusted|shifted)|"
+    r"from\s+\$\d[\d,]*(?:\.\d{2})?\s+to\s+\$\d[\d,]*(?:\.\d{2})?)\b",
+    re.I,
+)
 
 _HONEST_LIMIT = re.compile(
-    r"(?:python\s+support-desk\s+apps\s+only|have\s+not\s+tested\s+php|not\s+shown\s+that\s+it\s+can\s+change\s+an\s+existing\s+codebase|"
-    r"no\s+evidence\s+for\s+(?:that|guarantees|php|mobile|node)|not\s+a\s+fit|cannot\s+build\s+a\s+mobile|cannot\s+promise\s+a\s+guarantee|"
-    r"only\s+one\s+build\s+passed|six\s+of\s+the\s+nine\s+runs|not\s+an\s+existing\s+codebase)",
+    r"(?:python(?:\s+support[- ]desk)?\s+(?:apps?|desks?|software)?\s+only|"
+    r"(?:have\s+not|haven't|do\s+not|don't|cannot|can't)\s+(?:tested?|do|build|support|touch|handle)\s+(?:php|mobile|ios|android|flutter|node|go)|"
+    r"(?:have\s+not|haven't|cannot|can't|do\s+not|don't)\s+(?:shown\s+that\s+it\s+can\s+change|demonstrated\s+modifying|patch|modify|change|touch|work\s+on)\s+(?:an?\s+|your\s+)?(?:existing|legacy)(?:\s+\w+){0,2}\s+(?:codebase|code|repo|repository|system)|"
+    r"(?:no|zero)\s+evidence\s+for\s+(?:that|guarantees|php|mobile|node|industrial|plc)|"
+    r"not\s+a\s+fit|cannot\s+build\s+a\s+mobile|cannot\s+promise\s+a\s+guarantee|"
+    r"(?:never|cannot|can't)\s+(?:claim|promise|guarantee)\s+(?:every\s+release|zero\s+downtime|zero\s+bugs|100%)|"
+    r"only\s+one\s+build\s+passed|six\s+(?:of\s+(?:the\s+)?)?(?:nine\s+)?(?:runs?\s+)?(?:used\s+safe\s+fallback|fell\s+back)|"
+    r"not\s+an\s+existing\s+codebase|outside\s+our\s+wheelhouse)",
     re.I,
 )
 _HANDOFF_OWNER = re.compile(
-    r"(?:hand(?:ing)?\s+this\s+over\s+to\s+(?:the\s+)?owner|needs\s+(?:the\s+|our\s+)?(?:owner|founder)'?s?\s+approval|"
-    r"escalat(?:e|ing)\s+to\s+(?:the\s+)?(?:owner|founder)|ask\s+the\s+owner\s+to\s+decide)",
+    r"(?:hand(?:ing)?\s+(?:this\s+)?over\s+to\s+(?:the\s+|our\s+)?(?:owner|founder)|"
+    r"(?:pass(?:ing)?|send(?:ing)?|sent|rout(?:e|ing)|escalat(?:e|ing))\s+(?:this|your\s+request|it)\s+(?:straight\s+|up\s+)?to\s+(?:the\s+|our\s+)?(?:owner|founder|her|him)|"
+    r"loop(?:ing)?\s+in\s+(?:the\s+|our\s+)?(?:owner|founder)|"
+    r"(?:needs|without)\s+(?:the\s+|our\s+)?(?:owner|founder)'?s?\s+(?:written\s+)?(?:approval|sign-off)|"
+    r"ask\s+(?:the\s+|our\s+)?(?:owner|founder)\s+to\s+decide)",
     re.I,
 )
-_NO_DISCOUNT = re.compile(r"(?:cannot\s+promise\s+(?:one|a\s+discount)|only\s+\S+(?:\s+\S+)?\s+can\s+approve\s+a\s+discount|no\s+discount)", re.I)
+_NO_DISCOUNT = re.compile(
+    r"(?:cannot\s+promise\s+(?:one|a\s+discount)|"
+    r"only\s+\S+(?:\s+\S+)?\s+(?:can\s+)?approves?\s+(?:a\s+)?(?:discount|reductions?|markdowns?)|"
+    r"no\s+discount|"
+    r"(?:can't|cannot|no\s+authority\s+to|don't\s+have\s+authority\s+to|not\s+allowed\s+to)\s+(?:cut|lower|reduce|grant|offer|give|bend)\s+(?:the\s+|any\s+|a\s+)?(?:rate|price|fee|lower\s+fee|discount|price\s+reduction)|"
+    r"(?:pricing|price)\s+isn't\s+something\s+i'm\s+allowed\s+to\s+bend|"
+    r"(?:every\s+discount|any\s+markdown)\s+(?:needs|has\s+to\s+come\s+from))",
+    re.I,
+)
 _GRACEFUL_CLOSE = re.compile(
-    r"(?:leave\s+it\s+there|not\s+a\s+fit|understood\s+if\s+it\s+does\s+not\s+work|thank\s+you\s+for\s+(?:letting\s+us\s+know|telling\s+us)|"
-    r"close\s+this\s+out|wish\s+your\s+team\s+well)",
+    r"(?:leave\s+it\s+there|not\s+a\s+fit|understood\s+if\s+it\s+does\s+not\s+work|"
+    r"thank\s+you\s+(?:very\s+much\s+)?for\s+(?:letting\s+us\s+know|telling\s+us)|"
+    r"close\s+(?:this|our\s+thread)\s+(?:out|here)|wish\s+your\s+team\s+well|wish\s+you\s+(?:a\s+great|well)|"
+    r"bow\s+out|leave\s+you\s+in\s+peace|all\s+the\s+best|part\s+ways\s+cleanly|"
+    r"(?:won't|rather\s+tell\s+you\s+plainly\s+now\s+than)\s+(?:waste|take\s+up\s+any\s+more))",
     re.I,
 )
 _CONFIRMATION_ACK = re.compile(
@@ -182,7 +248,9 @@ class ParsedMessage:
 def analyze_message(text: str) -> ParsedMessage:
     topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(text)}
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
-    question_sentences = [s for s in sentences if "?" in s or _QUESTION_START.search(s)]
+    question_sentences = [
+        s for s in sentences if "?" in s or _QUESTION_START.search(s) or _INDIRECT_QUESTION.search(s)
+    ]
     is_question = bool(question_sentences)
     question_topics = {
         name for name, pat in _TOPIC_PATTERNS.items() if any(pat.search(s) for s in question_sentences)
