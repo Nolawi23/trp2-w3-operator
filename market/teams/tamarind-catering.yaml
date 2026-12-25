@@ -1,0 +1,59 @@
+id: tamarind-catering
+name: Tamarind Catering
+country: SG
+trade: corporate catering
+size: 18
+stack: Python
+public_stack: Python
+need: Headcount-change and dietary-update support requests for corporate lunches.
+budget_cents: 180000
+notes: "Singapore corporate caterer; fully booked through the festive season."
+traits: [polite_decline]
+people:
+  - id: wei_lin
+    name: Wei Lin Tan
+    role: Co-founder
+    address: weilin@tamarind-catering.example
+    decides: All vendor trials
+    passes_to: {}
+    tone: gracious
+    mood: rushed
+    wait_hours: 10
+    max_mails: 2
+    traits: [polite_decline]
+  - id: farah
+    name: Farah Rahman
+    role: Event Planner
+    address: farah@tamarind-catering.example
+    decides: Client menu changes
+    passes_to: {call: wei_lin, price: wei_lin}
+    tone: warm
+    mood: busy
+    wait_hours: 11
+    max_mails: 2
+objections:
+  - id: tamarind-bandwidth
+    topic: schedule
+    text: Appreciate the clear overview, but we are completely stretched with year-end banquets and cannot take on any new tool right now.
+    resolved_by: []
+facts:
+  - id: tamarind-free-busy
+    topic: schedule
+    text: Festive-season catering keeps our entire team in the kitchen; we are passing on new software projects.
+    visibility: free
+    holder: wei_lin
+  - id: tamarind-asked-volume
+    topic: need
+    text: We see about 25 menu-change emails per day during December, mostly last-minute allergen notes.
+    visibility: asked
+    holder: wei_lin
+response:
+  wait_hours: 10
+  tone: gracious
+  mood: rushed
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: No operational bandwidth during peak season; politely declines.

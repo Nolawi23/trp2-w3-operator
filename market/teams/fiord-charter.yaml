@@ -1,0 +1,59 @@
+id: fiord-charter
+name: Fiord Maritime Charter
+country: DK
+trade: maritime chartering
+size: 16
+stack: Python
+public_stack: Python
+need: Occasional port-Berth change notifications for charter clients.
+budget_cents: 300000
+notes: "Aarhus coastal vessel charterer; ticket volume is very small right now."
+traits: [polite_decline]
+people:
+  - id: soren
+    name: Soren Mikkelsen
+    role: Chartering Manager
+    address: soren@fiord-charter.example
+    decides: Operations tools
+    passes_to: {}
+    tone: understated
+    mood: relaxed
+    wait_hours: 14
+    max_mails: 2
+    traits: [polite_decline]
+  - id: freja
+    name: Freja Holm
+    role: Port Agent
+    address: freja@fiord-charter.example
+    decides: Berth scheduling
+    passes_to: {price: soren, call: soren}
+    tone: breezy
+    mood: friendly
+    wait_hours: 15
+    max_mails: 2
+objections:
+  - id: fiord-low-volume
+    topic: need
+    text: Thanks for reaching out, though we only get about five port-change emails a week right now, so automation isn't worth it for us.
+    resolved_by: []
+facts:
+  - id: fiord-free-volume
+    topic: need
+    text: We handle only five or six support emails a week, so manual replies work fine today.
+    visibility: free
+    holder: soren
+  - id: fiord-asked-fleet
+    topic: history
+    text: We operate four coastal vessels; unless our fleet triples next year, a helpdesk tool is overkill.
+    visibility: asked
+    holder: soren
+response:
+  wait_hours: 14
+  tone: understated
+  mood: relaxed
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Too little ticket volume to justify automation; declines politely.

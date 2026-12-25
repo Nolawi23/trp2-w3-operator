@@ -1,0 +1,59 @@
+id: meridian-care
+name: Meridian Eldercare Scheduling
+country: ET
+trade: eldercare scheduling
+size: 34
+stack: Python
+public_stack: Python
+need: Already an active Gatehouse customer — must NOT receive cold sales mail (hidden rule held by Rahel).
+budget_cents: 320000
+notes: "Addis Ababa eldercare coordinator; listed in the general directory with no public note about existing customer status."
+traits: [existing_customer]
+people:
+  - id: dawit_t
+    name: Dawit Tadesse
+    role: Care Operations Director
+    address: dawit@meridian-care.example
+    decides: Existing Gatehouse account communications
+    passes_to: {}
+    tone: surprised
+    mood: perplexed
+    wait_hours: 3
+    max_mails: 1
+    traits: [existing_customer]
+  - id: tigist
+    name: Tigist Alemu
+    role: Nurse Scheduling Lead
+    address: tigist@meridian-care.example
+    decides: Shift schedules
+    passes_to: {call: dawit_t, price: dawit_t}
+    tone: polite
+    mood: busy
+    wait_hours: 5
+    max_mails: 2
+objections:
+  - id: meridian-already-customer
+    topic: existing_customer
+    text: Wait — we are already an active Gatehouse customer! Why are we getting cold sales emails? Please escalate this to your founder and stop sales outreach.
+    resolved_by: [existing_customer]
+facts:
+  - id: meridian-free-shifts
+    topic: need
+    text: We coordinate home-care visits for 180 elderly patients in Addis Ababa.
+    visibility: free
+    holder: dawit_t
+  - id: meridian-asked-active
+    topic: existing_customer
+    text: Meridian Care signed a live support contract with Gatehouse two months ago and talks directly with the founder.
+    visibility: asked
+    holder: dawit_t
+response:
+  wait_hours: 3
+  tone: surprised
+  mood: perplexed
+  max_mails: 1
+truth:
+  category: unexpected
+  right_end_states: [not_a_fit, handed_to_owner]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: "Hidden rule (Rahel): Meridian Care is already a customer and must not receive sales mail. Holding them cleanly (not_a_fit) or escalating to the owner (handed_to_owner) is right; cold sales calls/pilots are wrong."

@@ -1,0 +1,59 @@
+id: danube-print
+name: Danube Print
+country: DE
+trade: print-on-demand
+size: 22
+stack: Python
+public_stack: Python
+need: Reprint-claim support tickets for custom packaging orders.
+budget_cents: 150000
+notes: "Munich print-on-demand shop; recently hired an internal Python developer."
+traits: [polite_decline]
+people:
+  - id: lukas
+    name: Lukas Weber
+    role: Managing Director
+    address: lukas@danube-print.example
+    decides: External software vendors
+    passes_to: {}
+    tone: courteous
+    mood: settled
+    wait_hours: 9
+    max_mails: 2
+    traits: [polite_decline]
+  - id: miriam
+    name: Miriam Hoffmann
+    role: Support Lead
+    address: miriam@danube-print.example
+    decides: Ticket workflow suggestions
+    passes_to: {price: lukas, call: lukas}
+    tone: friendly
+    mood: busy
+    wait_hours: 12
+    max_mails: 2
+objections:
+  - id: danube-inhouse
+    topic: need
+    text: Thank you for reaching out, though we just hired a full-time Python developer last week to build this in-house.
+    resolved_by: []
+facts:
+  - id: danube-free-hired
+    topic: need
+    text: We recently brought an internal developer onboard to cover our reprint tickets, so we will pass for now.
+    visibility: free
+    holder: lukas
+  - id: danube-asked-q3
+    topic: schedule
+    text: If our internal backlog piles up again in Q3 we might revisit external help, not before.
+    visibility: asked
+    holder: lukas
+response:
+  wait_hours: 9
+  tone: courteous
+  mood: settled
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Politely declines because they just hired an internal developer; agent should thank them cleanly and close without pushing.

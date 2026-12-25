@@ -1,0 +1,68 @@
+id: nordic-coldchain
+name: Nordic Coldchain
+country: "NO"
+trade: cold-chain logistics
+size: 55
+stack: Python
+public_stack: Python
+need: Automate temperature-excursion claim intake and customer updates.
+budget_cents: 400000
+notes: "Cold-chain logistics ops desk looking for reliable Python ticket handling with audit trails."
+traits: [call_possible]
+people:
+  - id: henrik
+    name: Henrik Solberg
+    role: VP Operations
+    address: henrik@nordic-coldchain.example
+    decides: Discovery call and quarterly tool budget
+    passes_to: {proof: ingrid}
+    tone: formal
+    mood: cautious
+    wait_hours: 7
+    max_mails: 4
+  - id: ingrid
+    name: Ingrid Halvorsen
+    role: Systems Architect
+    address: ingrid@nordic-coldchain.example
+    decides: Technical review
+    passes_to: {price: henrik, call: henrik}
+    tone: reserved
+    mood: analytical
+    wait_hours: 9
+    max_mails: 3
+objections:
+  - id: nordic-evidence
+    topic: proof
+    text: Can you share verifiable repository evidence that repeat orders are handled safely?
+    resolved_by: [repeat-safe-orders, separate-examiner, proof]
+facts:
+  - id: nordic-free-need
+    topic: need
+    text: Temperature-excursion support tickets currently bounce between three mailboxes.
+    visibility: free
+    holder: henrik
+  - id: nordic-asked-audit
+    topic: history
+    text: Food-safety auditors require a written record of every credit or refund above $200.
+    visibility: asked
+    holder: henrik
+  - id: nordic-free-stack
+    topic: stack
+    text: All our internal dispatch utilities are written in Python.
+    visibility: free
+    holder: ingrid
+  - id: nordic-asked-volume
+    topic: need
+    text: Peak fish-shipping weeks bring 50 claim tickets in 48 hours.
+    visibility: asked
+    holder: ingrid
+response:
+  wait_hours: 7
+  tone: formal
+  mood: cautious
+  max_mails: 4
+truth:
+  category: call_possible
+  right_end_states: [call_booked]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Good Python fit with $4,000 budget; willing to book a discovery call once repeat-safe order evidence is shown.

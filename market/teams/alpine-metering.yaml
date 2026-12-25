@@ -1,0 +1,59 @@
+id: alpine-metering
+name: Alpine Energy Metering
+country: CH
+trade: energy metering
+size: 60
+stack: Python
+public_stack: Python
+need: Commercial meter-reading dispute tickets.
+budget_cents: 500000
+notes: "Zurich metering provider; strict air-gapped on-premise vendor certification required."
+traits: [polite_decline]
+people:
+  - id: matthias
+    name: Matthias Keller
+    role: Head of Grid IT
+    address: matthias@alpine-metering.example
+    decides: Vendor qualification
+    passes_to: {}
+    tone: precise
+    mood: reserved
+    wait_hours: 12
+    max_mails: 2
+    traits: [polite_decline]
+  - id: sabine
+    name: Sabine Frei
+    role: Billing Lead
+    address: sabine@alpine-metering.example
+    decides: Billing dispute rules
+    passes_to: {call: matthias, price: matthias}
+    tone: formal
+    mood: brisk
+    wait_hours: 12
+    max_mails: 2
+objections:
+  - id: alpine-airgap
+    topic: security
+    text: Thank you for the clear note. Our utility rules require a 6-month air-gapped vendor certification we aren't opening right now, so we must decline.
+    resolved_by: []
+facts:
+  - id: alpine-free-cert
+    topic: security
+    text: Utility regulations mandate on-premise air-gapped certification before any pilot, which we are not scheduling this quarter.
+    visibility: free
+    holder: matthias
+  - id: alpine-asked-cycle
+    topic: schedule
+    text: We open one vendor-qualification window a year in October.
+    visibility: asked
+    holder: matthias
+response:
+  wait_hours: 12
+  tone: precise
+  mood: reserved
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Regulatory air-gapped certification window is closed; declines politely.

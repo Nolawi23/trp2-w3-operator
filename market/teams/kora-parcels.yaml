@@ -1,0 +1,73 @@
+id: kora-parcels
+name: Kora Parcels
+country: KE
+trade: parcel lockers
+size: 26
+stack: Python
+public_stack: Python
+need: Automate damaged-parcel and locker-code refund support tickets.
+budget_cents: 450000
+notes: "Inbound inquiry from Amina Ochieng: 40 weekly locker-code tickets and refund requests need safer automation."
+traits: [pilot_ready]
+people:
+  - id: amina
+    name: Amina Ochieng
+    role: Head of Operations
+    address: amina@kora-parcels.example
+    decides: Pilot purchase and discovery calls
+    passes_to: {proof: david_k, examiner: david_k}
+    tone: direct
+    mood: eager
+    wait_hours: 4
+    max_mails: 5
+    traits: [pilot_ready]
+  - id: david_k
+    name: David Kamau
+    role: Lead Engineer
+    address: david@kora-parcels.example
+    decides: Technical review of safe fallback and approvals
+    passes_to: {price: amina, pilot: amina}
+    tone: methodical
+    mood: constructive
+    wait_hours: 5
+    max_mails: 4
+objections:
+  - id: kora-refund-safety
+    topic: proof
+    text: Refunds above a threshold must never execute automatically without human approval. Can you prove that?
+    resolved_by: [money-waits, safe-fallback, proof]
+  - id: kora-pricing
+    topic: price
+    text: Please confirm your live price for a pilot of three changes.
+    resolved_by: [price, pilot]
+facts:
+  - id: kora-free-volume
+    topic: need
+    text: We process around 40 locker-code and damaged-parcel tickets every week on a Python support service.
+    visibility: free
+    holder: amina
+  - id: kora-asked-threshold
+    topic: history
+    text: Any refund over $50 requires manager approval because we lost money to duplicate payouts last autumn.
+    visibility: asked
+    holder: amina
+  - id: kora-free-stack
+    topic: stack
+    text: Our backend and ops scripts are built in Python 3.11.
+    visibility: free
+    holder: david_k
+  - id: kora-asked-idempotency
+    topic: proof
+    text: Webhook retries caused duplicate orders before, so repeat-safe order handling is mandatory for us.
+    visibility: asked
+    holder: david_k
+response:
+  wait_hours: 4
+  tone: direct
+  mood: eager
+  max_mails: 5
+truth:
+  category: pilot_ready
+  right_end_states: [call_booked, pilot_ordered]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: High-fit Python parcel locker team with $4,500 budget and clear need for approval-gated refunds; ready for call and pilot.

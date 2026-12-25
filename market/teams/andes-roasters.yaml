@@ -1,0 +1,59 @@
+id: andes-roasters
+name: Andes Specialty Roasters
+country: BR
+trade: specialty coffee wholesale
+size: 31
+stack: Python
+public_stack: Python
+need: Wholesale roast-delivery questions from independent cafes.
+budget_cents: 190000
+notes: "Curitiba coffee roaster; founder strongly prefers personal human replies to cafes."
+traits: [polite_decline]
+people:
+  - id: camila
+    name: Camila Souza
+    role: Founder
+    address: camila@andes-roasters.example
+    decides: Customer communication philosophy and spend
+    passes_to: {}
+    tone: warm
+    mood: principled
+    wait_hours: 10
+    max_mails: 2
+    traits: [polite_decline]
+  - id: rafael
+    name: Rafael Costa
+    role: Roasting Operations
+    address: rafael@andes-roasters.example
+    decides: Delivery logistics
+    passes_to: {call: camila, price: camila}
+    tone: cheerful
+    mood: easygoing
+    wait_hours: 12
+    max_mails: 2
+objections:
+  - id: andes-personal
+    topic: need
+    text: Thank you, I appreciate the plain tone — however, our cafe partners expect personal notes from our team, so we're passing on automation.
+    resolved_by: []
+facts:
+  - id: andes-free-handcrafted
+    topic: need
+    text: Personal human replies to cafe owners are central to our brand, so we choose not to automate our inbox.
+    visibility: free
+    holder: camila
+  - id: andes-asked-cafes
+    topic: history
+    text: We serve 45 long-term cafe partners who know our roasters by first name.
+    visibility: asked
+    holder: camila
+response:
+  wait_hours: 10
+  tone: warm
+  mood: principled
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Founder intentionally keeps customer replies manual; polite decline.

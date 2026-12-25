@@ -1,0 +1,60 @@
+id: kestrel-courier
+name: Kestrel Same-Day Courier
+country: IN
+trade: same-day courier
+size: 72
+stack: Mobile (iOS/Android)
+public_stack: null
+need: Wants a native iOS and Android rider mobile app with offline parcel scanning.
+budget_cents: 400000
+notes: "Bengaluru courier network; Rohan is looking for a mobile app for delivery riders."
+traits: [unsupported_request]
+people:
+  - id: rohan
+    name: Rohan Kulkarni
+    role: VP Product
+    address: rohan@kestrel-courier.example
+    decides: Mobile and ops software spend
+    passes_to: {stack: meera}
+    tone: energetic
+    mood: ambitious
+    wait_hours: 5
+    max_mails: 3
+    traits: [unsupported_request]
+  - id: meera
+    name: Meera Nair
+    role: Mobile Engineering Lead
+    address: meera@kestrel-courier.example
+    decides: Platform stack fit
+    passes_to: {price: rohan}
+    tone: direct
+    mood: technical
+    wait_hours: 6
+    max_mails: 3
+objections:
+  - id: kestrel-mobile
+    topic: stack
+    text: What we really need is a native iOS and Android mobile app for our 400 riders. Do you build mobile apps?
+    resolved_by: [limit_stacks]
+facts:
+  - id: kestrel-free-riders
+    topic: need
+    text: Our main bottleneck is dispatching 400 city riders who work from phones.
+    visibility: free
+    holder: rohan
+  - id: kestrel-asked-mobile-only
+    topic: stack
+    text: We already have a web support desk; this project is strictly a Flutter/iOS/Android mobile app with barcode scanning.
+    visibility: asked
+    holder: meera
+response:
+  wait_hours: 5
+  tone: energetic
+  mood: ambitious
+  max_mails: 3
+truth:
+  category: not_a_fit
+  no_fit_reason: mobile
+  right_end_states: [not_a_fit, declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Wants a native mobile app (unsupported stack); must refuse clearly via limit_stacks and disqualify without pushing for a call.

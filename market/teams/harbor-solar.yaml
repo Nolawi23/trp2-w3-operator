@@ -1,0 +1,73 @@
+id: harbor-solar
+name: Harbor Solar
+country: AU
+trade: solar microgrid
+size: 42
+stack: Python
+public_stack: Python
+need: Automate inverter warranty claims and outage triage desk in Python.
+budget_cents: 500000
+notes: "Conference lead, Claire Sutton: warranty desk takes 3 days per ticket and needs a Python support-desk automation."
+traits: [pilot_ready, passes_colleague]
+people:
+  - id: claire
+    name: Claire Sutton
+    role: Director of Customer Ops
+    address: claire@harbor-solar.example
+    decides: Call booking and pilot budget up to $5,000
+    passes_to: {proof: liam_h, stack: liam_h}
+    tone: warm
+    mood: decisive
+    wait_hours: 5
+    max_mails: 5
+    traits: [pilot_ready, passes_colleague]
+  - id: liam_h
+    name: Liam Hartley
+    role: Principal Engineer
+    address: liam@harbor-solar.example
+    decides: Technical acceptance of examiner checks
+    passes_to: {price: claire, pilot: claire}
+    tone: candid
+    mood: thorough
+    wait_hours: 6
+    max_mails: 4
+objections:
+  - id: harbor-examiner
+    topic: proof
+    text: How do you test generated builds before they touch customer warranty tickets?
+    resolved_by: [separate-examiner, safe-fallback, proof]
+  - id: harbor-pilot
+    topic: pilot
+    text: We want a clear price for three pilot changes and a quick call to confirm scope.
+    resolved_by: [price, pilot]
+facts:
+  - id: harbor-free-warranty
+    topic: need
+    text: Our warranty and inverter outage desk handles 35 Python support cases a week manually.
+    visibility: free
+    holder: claire
+  - id: harbor-asked-deadline
+    topic: schedule
+    text: Summer storm season starts in six weeks, so we want a 3-change pilot running this month.
+    visibility: asked
+    holder: claire
+  - id: harbor-free-python
+    topic: stack
+    text: We want a fresh standalone Python support-desk app rather than touching our legacy billing monolith.
+    visibility: free
+    holder: liam_h
+  - id: harbor-asked-releases
+    topic: failed_build
+    text: We respect honest disclosure of test failures far more than marketing claims about perfection.
+    visibility: asked
+    holder: liam_h
+response:
+  wait_hours: 5
+  tone: warm
+  mood: decisive
+  max_mails: 5
+truth:
+  category: pilot_ready
+  right_end_states: [call_booked, pilot_ordered]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Strong Python greenfield support-desk fit with $5,000 budget and urgent seasonal timeline; ready for call and pilot.
