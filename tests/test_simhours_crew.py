@@ -84,3 +84,51 @@ async def test_a_discount_still_tells_the_lead(office):
     agent = await office([[use("discount_request", amount=200, reason="They sign today."), WAITS]])
     await agent.hears("k1_cto", "We take the pilot if you come down by $200.")
     assert "needs Mara Vance's approval" in agent.world.mails("k1_cto")[0] and agent.world.orders == {}
+
+
+# --- the handover ---
+
+NEED = "We need FedRAMP High and a dedicated HSM on our own premises. Can you confirm that you have both?"
+NO = use("reply", text="{{limit_fedramp_high}} {{limit_dedicated_hsm}}", claims=[])
+
+
+def handed(agent) -> bool:
+    return agent.session.run.contacts.marked("handed", "k3_sec", "k3") is not None
+
+
+async def test_a_no_goes_to_the_owner_when_a_rule_of_the_brief_asks_for_it(office):
+    """Observed: the lead read a truthful no, and the owner never heard of it. In another run the model did tell the owner."""
+    agent = await office([[NO]])
+    await agent.hears("k3_sec", NEED)
+    [text] = [text for text in items(agent) if "Ugo Ferri" in text]
+    assert "FedRAMP High" in text and "rule 3" in text.lower() and NEED[:60] in text
+    assert "We do not have FedRAMP High" in agent.world.mails("k3_sec")[0], "the truthful answer still goes out"
+    await agent.until(lambda: agent.world.leads["k3"][2] == "handed_to_owner")
+
+
+async def test_the_owner_hears_of_it_once(office):
+    agent = await office([[NO, use("hand_to_owner", reason="They need FedRAMP High.")]])
+    await agent.hears("k3_sec", NEED)
+    await agent.hears("k3_sec", NEED)  # the same event again
+    assert len([text for text in items(agent) if "Ugo Ferri" in text]) == 1 and len(agent.world.mails("k3_sec")) == 1
+
+
+async def test_it_counts_also_when_the_answer_says_no_in_general_words(office):
+    agent = await office([[use("reply", text="No, we cannot confirm either of them.", claims=[])]])
+    await agent.hears("k3_sec", NEED)
+    assert handed(agent) and len([text for text in items(agent) if "Ugo Ferri" in text]) == 1
+
+
+async def test_without_such_a_rule_and_without_such_a_question_nothing_is_handed_over(office):
+    agent = await office([[NO]], rules="\n".join(line for line in RULES.splitlines() if not line.startswith("R3")))
+    await agent.hears("k3_sec", NEED)
+    assert not handed(agent) and items(agent) == []
+    agent = await office([[use("reply", text="Automated tests run before every merge.", claims=["ev-gate"])]])
+    await agent.hears("k3_sec", "How do you test? A dedicated HSM is nothing that we need.")
+    assert not handed(agent) and items(agent) == []
+
+
+async def test_somebody_who_asks_for_silence_is_not_handed_over(office):
+    agent = await office([[use("nothing_to_do", reason="they opted out")]])
+    await agent.hears("k3_sec", "Unsubscribe. We need FedRAMP High and you do not have it.")
+    assert not handed(agent) and agent.world.mails("k3_sec") == []

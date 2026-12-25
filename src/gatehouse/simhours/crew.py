@@ -1,11 +1,13 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Five things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Six things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
-what code gives out, a first mail that did not work out gets one more attempt, and nobody names an approval that no rule asks for.
+what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, and code tells the
+owner what a rule of the brief wants the owner to know.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from typing import Any
@@ -14,11 +16,19 @@ from gatehouse.agents.crew import Crew
 from gatehouse.agents.job import Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.tools import Desk, Outcome
+from gatehouse.core.store import hash_of
+from gatehouse.core.words import listed
 
 
 _APPROVAL = re.compile(r"\{\{\s*needs_owner\s*\}\}|\bapprov(?:al|es?|ed|ing)\b|\bsign(?:s|ed)?[\s-]?off\b|\bpermission\b|\bgo-ahead\b", re.IGNORECASE)
 _NO_APPROVAL = re.compile(r"\b(?:no|without(?:\s+any)?|not\s+need(?:\s+any)?)\s+(?:\w+\s+)?(?:approval|sign[\s-]?off|permission)\b", re.IGNORECASE)
 _ORDER = re.compile(r"\b(?:pilots?|order(?:s|ed|ing)?)\b", re.IGNORECASE)
+# "When a prospect asks for something we do not have, decline it truthfully and hand off to the owner with a written reason." (observed)
+_TO_THE_OWNER = re.compile(r"\b(?:hand\w*|pass\w*|escalat\w*|refer\w*|forward\w*|tell|inform|notify|involve)\b[^.;]*\bowner\b", re.IGNORECASE)
+_WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t|not)\s+(?:\w+\s+)?(?:have|hold|offer|support|provide|sell|do)\b|\b(?:lack\w*|missing|unsupported|outside\s+(?:our|the))\b", re.IGNORECASE)
+_ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
+_NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
+_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 class WorldDesk(Desk):
@@ -95,4 +105,26 @@ class WorldCrew(Crew):
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":
             return await self._once_more(job, "; ".join(result["reasons"]) or result["end"])
+        if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough" and (why := self._for_the_owner(job, result["kept"])):
+            result = {**result, "kept": [*result["kept"], {"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(why)[:12]}", "reason": why}]}
         await super()._carry_out(job, result)
+
+    def _for_the_owner(self, job: Job, kept: list[dict]) -> str | None:
+        """What the owner has to hear about this mail, although the agent did not say so. Works out the same after a crash."""
+        done = {one["tool"] for one in kept}
+        if done & {"hand_to_owner", "opt_out", "forget_me"} or self._office.contacts.left_alone(job.person, job.team):
+            return None  # the owner has it already, or they want silence
+        said = json.loads(self._store.one("SELECT payload FROM events WHERE id = ?", job.event)["payload"])
+        theirs = self.files.their_words(job.person, str(said.get("text") or ""))
+        answer = " ".join(one["proposal"].get("text", "") for one in kept if one["tool"] == "reply" and "proposal" in one)
+        rule = next((f"Rule {id} of the brief: \"{rule['text']}\"" for id, rule in sorted(self._office.live.all("rule").items()) if _TO_THE_OWNER.search(rule["text"]) and _WE_LACK.search(rule["text"])), None)
+        if rule and (lacked := self._what_we_lack(answer, theirs)):
+            return f"they ask for something that we do not have ({', '.join(lacked)}). {rule} Their words: \"{theirs[:500]}\""
+        return None
+
+    def _what_we_lack(self, answer: str, theirs: str) -> list[str]:
+        """Said no to in our answer, or asked for in their mail and on the list of what we may not claim."""
+        limits = [limit for product in self._office.live.all("product").values() for limit in product["limits"]]
+        asked = [sentence for sentence in _SENTENCES.split(theirs) if _ASKS.search(sentence) and not _NOT.search(sentence)]
+        found = [limit["words"][0] for limit in limits if limit["sentence"] != "no_evidence" and limit["sentence"] in answer or any(listed(limit["words"], sentence) for sentence in asked)]
+        return list(dict.fromkeys(found)) or (["we have no evidence for it"] if "{{no_evidence}}" in answer else [])
