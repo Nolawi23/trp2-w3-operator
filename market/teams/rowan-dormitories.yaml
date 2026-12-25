@@ -1,19 +1,19 @@
-id: alder-housing
-name: Alder Student Housing
+id: rowan-dormitories
+name: Rowan Dormitories
 country: NL
-trade: student housing operations
+trade: campus residences
 size: 35
 stack: Python
 public_stack: Python
 need: Maintenance and deposit-return inquiries across six dorm buildings.
 budget_cents: 200000
-notes: "Utrecht student housing operator; board imposed a vendor procurement freeze."
+notes: "Utrecht campus residence operator; board imposed a vendor procurement freeze."
 traits: [polite_decline]
 people:
   - id: lotte
     name: Lotte van Dijk
     role: Operations Lead
-    address: lotte@alder-housing.example
+    address: lotte@rowan-dormitories.example
     decides: New software procurement
     passes_to: {}
     tone: polite
@@ -24,7 +24,7 @@ people:
   - id: bram
     name: Bram de Vries
     role: Facilities Coordinator
-    address: bram@alder-housing.example
+    address: bram@rowan-dormitories.example
     decides: Day-to-day maintenance triage
     passes_to: {price: lotte, call: lotte}
     tone: casual
@@ -32,17 +32,17 @@ people:
     wait_hours: 14
     max_mails: 2
 objections:
-  - id: alder-freeze
+  - id: rowan-freeze
     topic: budget
     text: Thanks for the note — our board froze all new vendor contracts until next fiscal year, so we have to decline.
     resolved_by: []
 facts:
-  - id: alder-free-freeze
+  - id: rowan-free-freeze
     topic: budget
-    text: All new external software spend is frozen by our housing board until the next fiscal year.
+    text: All new external software spend is frozen by our residence board until the next fiscal year.
     visibility: free
     holder: lotte
-  - id: alder-asked-month
+  - id: rowan-asked-month
     topic: schedule
     text: Our new fiscal year opens in September, when vendor reviews resume.
     visibility: asked

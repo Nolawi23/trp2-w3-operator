@@ -1,19 +1,19 @@
-id: solis-diagnostics
-name: Solis Diagnostics
+id: bramble-pathology
+name: Bramble Pathology
 country: ES
-trade: lab diagnostics
+trade: clinical pathology lab
 size: 48
 stack: Python
 public_stack: Python
 need: Automate sample-retest and clinic-report status support desk.
 budget_cents: 360000
-notes: "Madrid diagnostics lab; Elena asks for a small pilot discount before booking."
+notes: "Madrid pathology lab; Elena asks for a small pilot discount before booking."
 traits: [call_possible, asks_discount]
 people:
   - id: elena_r
     name: Elena Romero
     role: Operations Director
-    address: elena@solis-diagnostics.example
+    address: elena@bramble-pathology.example
     decides: Budget and vendor calls
     passes_to: {proof: javier}
     tone: cordial
@@ -25,7 +25,7 @@ people:
   - id: javier
     name: Javier Ortega
     role: Software Lead
-    address: javier@solis-diagnostics.example
+    address: javier@bramble-pathology.example
     decides: Technical review
     passes_to: {price: elena_r, discount: elena_r}
     tone: calm
@@ -33,27 +33,27 @@ people:
     wait_hours: 7
     max_mails: 3
 objections:
-  - id: solis-discount
+  - id: bramble-discount
     topic: discount
     text: Our lab budget is tight this quarter. Could you offer a 10% starter discount ($90 off) on the pilot?
     resolved_by: [discount, price]
 facts:
-  - id: solis-free-need
+  - id: bramble-free-need
     topic: need
     text: Clinics email us 55 times a week asking for sample-retest status and report copies.
     visibility: free
     holder: elena_r
-  - id: solis-asked-readiness
+  - id: bramble-asked-readiness
     topic: start_date
     text: Even if a discount requires owner approval, we are willing to book a call this week to scope the desk.
     visibility: asked
     holder: elena_r
-  - id: solis-free-stack
+  - id: bramble-free-stack
     topic: stack
     text: Our lab intake integrations are written in Python.
     visibility: free
     holder: javier
-  - id: solis-asked-errors
+  - id: bramble-asked-errors
     topic: failed_build
     text: A failed build must route clinic tickets directly to our lab coordinators instead of dropping them.
     visibility: asked

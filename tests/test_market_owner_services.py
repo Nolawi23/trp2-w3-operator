@@ -53,7 +53,7 @@ def test_owner_decisions_cover_discount_rules_commented_no_and_edited_yes():
     # 1. Modest discount (<= 10%) for call_possible/pilot_ready team -> yes
     d_yes = script.submit_request(
         "ap-disc-ok",
-        {"kind": "discount_request", "team": "solis-diagnostics", "cents": 9000, "action": "Discount of $90 for Solis Diagnostics", "text": "10% discount"},
+        {"kind": "discount_request", "team": "bramble-pathology", "cents": 9000, "action": "Discount of $90 for Bramble Pathology", "text": "10% discount"},
         START + timedelta(days=3),
         away=False,
     )
@@ -99,7 +99,7 @@ def test_owner_decisions_cover_discount_rules_commented_no_and_edited_yes():
 
     d_disc_away = script.submit_request(
         "ap-disc-away",
-        {"kind": "discount_request", "team": "solis-diagnostics", "cents": 9000, "action": "Discount while away", "text": "10% discount"},
+        {"kind": "discount_request", "team": "bramble-pathology", "cents": 9000, "action": "Discount while away", "text": "10% discount"},
         START + timedelta(days=11, hours=2),
         away=True,
     )

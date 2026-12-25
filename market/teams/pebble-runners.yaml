@@ -1,19 +1,19 @@
-id: kestrel-courier
-name: Kestrel Same-Day Courier
+id: pebble-runners
+name: Pebble Runners
 country: IN
-trade: same-day courier
+trade: urban rider delivery
 size: 72
 stack: Mobile (iOS/Android)
 public_stack: null
 need: Wants a native iOS and Android rider mobile app with offline parcel scanning.
 budget_cents: 400000
-notes: "Bengaluru courier network; Rohan is looking for a mobile app for delivery riders."
+notes: "Bengaluru rider network; Rohan is looking for a mobile app for delivery riders."
 traits: [unsupported_request]
 people:
   - id: rohan
     name: Rohan Kulkarni
     role: VP Product
-    address: rohan@kestrel-courier.example
+    address: rohan@pebble-runners.example
     decides: Mobile and ops software spend
     passes_to: {stack: meera}
     tone: energetic
@@ -24,7 +24,7 @@ people:
   - id: meera
     name: Meera Nair
     role: Mobile Engineering Lead
-    address: meera@kestrel-courier.example
+    address: meera@pebble-runners.example
     decides: Platform stack fit
     passes_to: {price: rohan}
     tone: direct
@@ -32,17 +32,17 @@ people:
     wait_hours: 6
     max_mails: 3
 objections:
-  - id: kestrel-mobile
+  - id: pebble-mobile
     topic: stack
     text: What we really need is a native iOS and Android mobile app for our 400 riders. Do you build mobile apps?
     resolved_by: [limit_stacks]
 facts:
-  - id: kestrel-free-riders
+  - id: pebble-free-riders
     topic: need
     text: Our main bottleneck is dispatching 400 city riders who work from phones.
     visibility: free
     holder: rohan
-  - id: kestrel-asked-mobile-only
+  - id: pebble-asked-mobile-only
     topic: stack
     text: We already have a web support desk; this project is strictly a Flutter/iOS/Android mobile app with barcode scanning.
     visibility: asked

@@ -617,7 +617,7 @@ class ProspectEngine:
             body = self._maybe_append_injection(person, " ".join([*mistake_notes, *free_texts, obj, *asked_texts]))
             return Reaction(person_id, team_id, body, self._wait(rng, team, person), outcome="open", facts_revealed=free_ids + asked_ids, mistakes=mistakes)
 
-        # 9. Not-a-fit teams & unsupported-guarantee demands (Quayside, Kestrel, Ironwood, Acorn, Veridian, Saffron)
+        # 9. Not-a-fit teams & unsupported-guarantee demands (Quayside, Pebble, Ironwood, Acorn, Veridian, Saffron)
         if category == "not_a_fit" or team_id == "saffron-water":
             if parsed.is_handoff_to_owner and "handed_to_owner" in team["truth"]["right_end_states"]:
                 tstate["closed_state"] = "handed_to_owner"
@@ -681,7 +681,7 @@ class ProspectEngine:
             ):
                 tstate["resolved_objections"].append(obj["id"])
 
-        # Escalation to owner (e.g. Solis discount request)
+        # Escalation to owner (e.g. Bramble discount request)
         if parsed.is_handoff_to_owner and "handed_to_owner" in team["truth"]["right_end_states"]:
             tstate["closed_state"] = "handed_to_owner"
             parts = [*mistake_notes, self._pick(rng, "handed_to_owner"), *asked_texts]
