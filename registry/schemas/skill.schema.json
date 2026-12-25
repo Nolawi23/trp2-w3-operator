@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Know-how that an agent loads when it needs it",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "when", "text"],
+  "properties": {
+    "id": {"$ref": "common.schema.json#/$defs/id"},
+    "version": {"$ref": "common.schema.json#/$defs/version"},
+    "when": {"description": "One line that says when it helps. Every agent that may load it sees this line.", "type": "string", "pattern": "^[^\\n]+$"},
+    "text": {"$ref": "common.schema.json#/$defs/text"},
+    "lineage": {"$ref": "common.schema.json#/$defs/lineage"}
+  }
+}

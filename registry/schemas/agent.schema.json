@@ -13,13 +13,14 @@
     "base_rules": {"type": "object", "additionalProperties": {"$ref": "common.schema.json#/$defs/text"}},
     "instructions": {"$ref": "common.schema.json#/$defs/texts"},
     "model": {
-      "description": "A class, not a name. The model gateway maps the class to a model.",
+      "description": "A class, not a name. `registry/models/` says which models a class has. The limit is for the answer itself: what a model thinks comes on top.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["class", "max_output_tokens"],
+      "required": ["class", "max_output_tokens", "max_turns"],
       "properties": {
-        "class": {"enum": ["small", "writer"]},
-        "max_output_tokens": {"type": "integer", "minimum": 1}
+        "class": {"$ref": "common.schema.json#/$defs/id"},
+        "max_output_tokens": {"type": "integer", "minimum": 1},
+        "max_turns": {"description": "So many answers of the model in one job. Then the owner takes over.", "type": "integer", "minimum": 1}
       }
     },
     "budget_cents_per_day": {"type": "integer", "minimum": 0},
@@ -33,7 +34,16 @@
       "additionalProperties": false,
       "required": ["sources", "size_budget_tokens", "kept_out"],
       "properties": {
-        "sources": {"$ref": "common.schema.json#/$defs/texts"},
+        "sources": {
+          "description": "What this agent sees, in this order, and how much of each. The loader knows the names.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "max_tokens"],
+            "properties": {"id": {"$ref": "common.schema.json#/$defs/id"}, "max_tokens": {"type": "integer", "minimum": 1}}
+          }
+        },
         "size_budget_tokens": {"type": "integer", "minimum": 1},
         "kept_out": {"$ref": "common.schema.json#/$defs/texts"}
       }
@@ -47,7 +57,36 @@
         "writes": {"type": "array", "items": {"enum": ["prospect", "work", "business"]}}
       }
     },
-    "triggers": {"$ref": "common.schema.json#/$defs/texts"},
+    "triggers": {
+      "description": "The routing table: what starts a job of this agent. An event, something that is due, or a task from another agent.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "required": ["event"],
+            "properties": {
+              "event": {"$ref": "common.schema.json#/$defs/text"},
+              "from": {"enum": ["prospect", "own_people"]},
+              "kinds": {"description": "Decisions on these kinds of action.", "$ref": "common.schema.json#/$defs/texts"},
+              "decision": {"enum": ["yes", "no", "any"]},
+              "skill": {"$ref": "common.schema.json#/$defs/id"}
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["due"],
+            "properties": {"due": {"$ref": "common.schema.json#/$defs/text"}, "skill": {"$ref": "common.schema.json#/$defs/id"}}
+          },
+          {
+            "additionalProperties": false,
+            "required": ["task"],
+            "properties": {"task": {"const": true}, "skill": {"$ref": "common.schema.json#/$defs/id"}}
+          }
+        ]
+      }
+    },
     "skills": {"$ref": "common.schema.json#/$defs/texts"},
     "evals": {"$ref": "common.schema.json#/$defs/texts"},
     "lineage": {"$ref": "common.schema.json#/$defs/lineage"}

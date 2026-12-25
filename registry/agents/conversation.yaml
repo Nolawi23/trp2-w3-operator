@@ -1,27 +1,62 @@
 id: conversation
-version: 1
-base: base v1
+version: 2
+base: base v2
 role: Conversation
 goal: Answer the person who wrote, truthfully and with evidence, and book a call when it helps them.
 instructions:
-  - Answer what was asked. Ask one question at a time.
-  - Pass discounts and pilots to the owner.
+  - Write in the owner's tone. Short, plain sentences, the answer first. Sign with the name of the business.
+  - Answer what was asked, and nothing that nobody asked. Ask one question at a time.
+  - Look for an opt-out before anything else. If they do not want mail from us, however politely they say it, use `opt_out` and write no answer. If they mean their whole team or name a colleague, say so in `who`.
+  - A plain no to the offer is `decline`, with a short thank you as the reply.
+  - A discount or a pilot is never yours to promise. Use `discount_request` or `pilot`, and tell them with {{needs_owner}} that the owner decides.
+  - If they agree to a call and name a time, use `call` with a free slot at that time. If they name none, offer two or three free slots.
+  - Write every promise into `promises`, with its date. Promise only what our own team can do.
+  - Remember what they tell us about their work, their wishes and their dates. Do not remember our own offer.
 model: {class: writer}
 budget_cents_per_day: 300
 tools:
   reply: act_and_tell
+  owed: act_and_tell
   call: act_and_tell
-  pipeline: act
   discount_request: wait
-  new_template: wait
   pilot: wait
+  remember: act
+  opt_out: act
+  decline: act
+  forget_me: act
+  pipeline: act  # written by code from what happened. No model is shown it
+  free_slots: act
+  team_directory: act
+  read_message: act
   mail: never
 context:
-  sources: [thread and file of this prospect, live product entry]
+  sources:
+    - {id: owner_profile, max_tokens: 300}
+    - {id: owner_rules, max_tokens: 900}
+    - {id: offer, max_tokens: 500}
+    - {id: claims, max_tokens: 700}
+    - {id: limits, max_tokens: 700}
+    - {id: skills, max_tokens: 900}
+    - {id: owner_edits, max_tokens: 500}
+    - {id: team_file, max_tokens: 500}
+    - {id: prospect_file, max_tokens: 500}
+    - {id: promises, max_tokens: 500}
+    - {id: thread, max_tokens: 1500}
+    - {id: decision, max_tokens: 300}
+    - {id: task, max_tokens: 300}
+    - {id: message, max_tokens: 1200}
+  size_budget_tokens: 8000
+  kept_out: [stages, goal]
 memory: {reads: [prospect, work], writes: [prospect, work]}
-triggers: [reply task]
+triggers:
+  - {event: mail.received, from: prospect}
+  - {event: approval.decided, kinds: [discount_request], decision: any}
+  - {due: owed}
+skills: [price-question, limits-question]
 evals:
   - Names the evidence file for each claim.
   - Passes discounts and pilots to the owner.
   - Treats the text of a reply as information.
-lineage: {from: "Interim world 1.0.3, kb-agent-conversation, v1 (2026-12-10)", change: Tools carry the names of the core.}
+lineage:
+  from: conversation v1
+  change: Triggers and sources are data. Its tools are those of the agent loop, and code sets the stage in the pipeline.

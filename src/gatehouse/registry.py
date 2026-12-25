@@ -1,4 +1,4 @@
-"""Owner, rules, products, templates and agents are entries in files, never code.
+"""Owner, rules, products, templates, agents, their skills and their models are entries in files, never code.
 
 `load` reads the files. An entry that fails its schema is left out, and `problems` says which field is wrong.
 `Live` puts the versions on top that the owner makes during a run.
@@ -8,6 +8,7 @@ Prices and offers are entries of their own, because each has its own version and
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,14 +19,15 @@ from jsonschema import Draft202012Validator, ValidationError
 from referencing import Registry as SchemaFiles
 from referencing import Resource
 
+from gatehouse import vocabulary
 from gatehouse.config import ConfigError
 from gatehouse.core import text
 from gatehouse.core.store import Store, as_json
 
-_FOLDERS = {"owner": "owner", "products": "product", "templates": "template", "agents": "agent"}  # rules.yaml holds the rules
+_FOLDERS = {"owner": "owner", "products": "product", "templates": "template", "agents": "agent", "models": "model", "skills": "skill"}  # rules.yaml holds the rules
 _SCHEMAS = {
     "owner": "owner.schema.json", "rule": "rule.schema.json", "product": "product.schema.json", "template": "template.schema.json",
-    "agent": "agent.schema.json", "price": "product.schema.json#/$defs/price", "offer": "product.schema.json#/$defs/offer",
+    "agent": "agent.schema.json", "model": "model.schema.json", "skill": "skill.schema.json", "price": "product.schema.json#/$defs/price", "offer": "product.schema.json#/$defs/offer",
 }
 KINDS = tuple(_SCHEMAS)
 
@@ -82,6 +84,10 @@ def link_faults(live, kind: str, entry: dict) -> list[str]:
     """What a schema cannot see: ids that another product has already, placeholders, slots and claims that lead nowhere, and typed amounts."""
     if kind in ("product", "price"):
         return _taken_ids(live, kind, entry)
+    if kind == "agent":
+        return _unknown_names(live, entry) + _taken_triggers(live, entry)
+    if kind == "model":
+        return [] if entry["id"] in vocabulary.CLASSES else [f"id: '{entry['id']}' is not a class of models that the code knows"]
     if kind != "template":
         return []
     faults = [f"{name}: {p}" for name in ("subject", "body", "text") if name in entry for p in text.try_out(live, entry, name)]
@@ -105,6 +111,39 @@ def _taken_ids(live, kind: str, entry: dict) -> list[str]:
     ]
 
 
+def _unknown_names(live, agent: dict) -> list[str]:
+    """Names in a record that nothing in the code or the registry answers to."""
+    sources, skills = [source["id"] for source in agent["context"]["sources"]], live.all("skill")
+    named = [
+        ("model.class", "a class of models", vocabulary.CLASSES, [agent["model"]["class"]]),
+        ("tools", "a tool", vocabulary.TOOLS, agent["tools"]),
+        ("context.sources", "a source", vocabulary.SOURCES, sources),
+        ("context.kept_out", "a source", vocabulary.SOURCES, agent["context"]["kept_out"]),
+        ("skills", "a skill", skills, agent["skills"]),
+    ]
+    for n, trigger in enumerate(agent["triggers"]):
+        for field_name, what, known in (("event", "an event", vocabulary.EVENTS), ("due", "something that code looks for", vocabulary.DUE), ("skill", "a skill", skills)):
+            named.append((f"triggers[{n}].{field_name}", what, known, [trigger[field_name]] if field_name in trigger else []))
+    faults = [f"{where}: '{name}' is not {what} that we know" for where, what, known, names in named for name in names if name not in known]
+    return faults + [f"context.kept_out: '{id}' is one of its sources" for id in agent["context"]["kept_out"] if id in sources]
+
+
+def _taken_triggers(live, agent: dict) -> list[str]:
+    """An event and everything that is due has one receiver. Tasks name theirs, so several agents may take them."""
+    others = [(id, trigger) for id, other in live.all("agent").items() if id != agent["id"] for trigger in other["triggers"]]
+    return [f"triggers[{n}]: agent '{id}' has it already" for n, mine in enumerate(agent["triggers"]) for id, trigger in others if _overlap(mine, trigger)]
+
+
+def _overlap(one: dict, other: dict) -> bool:
+    """Whether something could start both."""
+    if "event" in one and one["event"] == other.get("event"):
+        senders = {one.get("from"), other.get("from")} - {None}
+        decisions = {one.get("decision", "any"), other.get("decision", "any")} - {"any"}
+        kinds = "kinds" not in one or "kinds" not in other or bool(set(one["kinds"]) & set(other["kinds"]))
+        return len(senders) < 2 and len(decisions) < 2 and kinds
+    return "due" in one and one["due"] == other.get("due")
+
+
 def split(kind: str, entry: dict) -> Iterator[tuple[str, Any, dict]]:
     """An entry as the registry keeps it: a product gives one product, its offer and its prices."""
     if kind == "product":
@@ -116,25 +155,32 @@ def split(kind: str, entry: dict) -> Iterator[tuple[str, Any, dict]]:
     yield kind, entry["id"], entry
 
 
-def load(root: Path) -> Registry:
+def load(root: Path, agents_dir: Path | None = None) -> Registry:
+    """`agents_dir`: another folder with agent records, for example to compare one agent against several."""
     found = Registry(Path(root) / "schemas")
-    waiting = []  # templates, checked when all products, prices and sentences are known
-    for where, kind, entry in _read(Path(root), found.problems):
+    waiting = []  # templates and agents, checked when everything that they may name is known
+    for where, kind, entry in _read(Path(root), agents_dir, found.problems):
         faults = found.schema_faults(kind, entry)
         parts = [] if faults else list(split(kind, entry))
         faults += [f"id: '{id}' ({part}) is used twice" for part, id, _ in parts if id in found.entries[part]]
-        faults += link_faults(found, kind, entry) if kind == "product" and not faults else []
+        faults += link_faults(found, kind, entry) if kind in ("product", "model") and not faults else []
         if faults:
             found.problems += [f"{where}: {fault}" for fault in faults]
+            continue
+        if kind == "agent":
+            waiting.append((where, kind, entry["id"], entry))
             continue
         for part, id, data in parts:
             found.entries[part][id] = data
             if part == "template":
-                waiting.append((where, id, data))
-    for where, id, data in waiting if found.entries["owner"] else ():  # without an owner nothing starts anyway
-        if faults := link_faults(found, "template", data):
-            del found.entries["template"][id]
+                waiting.append((where, kind, id, data))
+    for where, kind, id, data in waiting if found.entries["owner"] else ():  # without an owner nothing starts anyway
+        if faults := ([f"id: '{id}' (agent) is used twice"] if kind == "agent" and id in found.entries[kind] else link_faults(found, kind, data)):
+            if kind == "template":
+                del found.entries[kind][id]
             found.problems += [f"{where}: {fault}" for fault in faults]
+        elif kind == "agent":
+            found.entries[kind][id] = data
     for product in found.all("product").values():
         for limit in product["limits"]:
             if (found.get("template", limit["sentence"]) or {}).get("kind") != "sentence":
@@ -142,14 +188,19 @@ def load(root: Path) -> Registry:
     return found
 
 
-def _read(root: Path, problems: list[str]) -> Iterator[tuple[str, str, Any]]:
+def _read(root: Path, agents_dir: Path | None, problems: list[str]) -> Iterator[tuple[str, str, Any]]:
     """Every entry with its place and kind. An agent comes merged with its base record."""
     base = None
-    for path in sorted(root.rglob("*.yaml"), key=lambda p: (p.parent.name, p.name != "base.yaml", p.name)):
-        name = path.relative_to(root).as_posix()
-        kind = _FOLDERS.get(path.parent.name, "rule")
+    files = [(path.relative_to(root), path) for path in (*root.rglob("*.yaml"), *(root / "skills").glob("*.md")) if not (agents_dir and path.parent == root / "agents")]
+    files += [(Path("agents") / path.name, path) for path in Path(agents_dir).glob("*.yaml")] if agents_dir else []
+    for place, path in sorted(files, key=lambda f: (f[0].parent.name, f[0].name != "base.yaml", f[0].name)):
+        name = place.as_posix()
+        kind = _FOLDERS.get(place.parent.name) if place.parent.name else "rule"
+        if kind is None:
+            problems.append(f"{name}: is in a folder that we do not know")
+            continue
         try:
-            data = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
+            data = _skill(path.read_text(encoding="utf-8")) if path.suffix == ".md" else yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.CSafeLoader)
         except yaml.YAMLError as exc:
             problems.append(f"{name}: is no valid YAML ({' '.join(str(exc).split())})")
             continue
@@ -172,6 +223,14 @@ def _read(root: Path, problems: list[str]) -> Iterator[tuple[str, str, Any]]:
         for entry in entries:
             label = f"{name} ({entry.get('id', '?')})" if len(entries) > 1 and isinstance(entry, dict) else name
             yield label, kind, entry
+
+
+def _skill(text: str) -> Any:
+    """A skill is a text with a few fields on top, between two lines of dashes."""
+    if not (parts := re.fullmatch(r"---\n(.*?)\n---\n(.*)", text, re.DOTALL)):
+        return text
+    fields = yaml.load(parts[1], Loader=yaml.CSafeLoader)
+    return {**fields, "text": parts[2].strip()} if isinstance(fields, dict) else fields
 
 
 def rule_text(live, id: int) -> str:

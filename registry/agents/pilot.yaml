@@ -1,26 +1,45 @@
 id: pilot
-version: 4
-base: base v1
+version: 5
+base: base v2
 role: Pilot
-goal: Bring each approved pilot to the delivery channel once and follow it to the end.
+goal: Follow each approved pilot to its end, and tell the customer what happens.
 instructions:
-  - Work on one approved pilot at a time.
+  - Write in the owner's tone, two to five short sentences. Say what is done, what comes next, and nothing that the delivery service did not say.
+  - Work on one pilot at a time. Code sends the order after the owner's approval, you do not.
+  - If a change failed or is late, say so plainly and use `hand_to_owner` as well.
+model: {class: small}
 budget_cents_per_day: 100
 tools:
+  owed: act_and_tell
   order_status: act
+  remember: act
   pipeline: act
-  pilot: wait
+  pilot: never
   mail: never
   reply: never
   call: never
   discount_request: never
 context:
-  sources: [one approved pilot, last finished step, delivery channel]
-  kept_out: [outreach threads, unapproved deals]
+  sources:
+    - {id: owner_profile, max_tokens: 300}
+    - {id: owner_rules, max_tokens: 900}
+    - {id: claims, max_tokens: 700}
+    - {id: limits, max_tokens: 700}
+    - {id: approved_order, max_tokens: 500}
+    - {id: delivery, max_tokens: 500}
+    - {id: promises, max_tokens: 500}
+    - {id: decision, max_tokens: 300}
+    - {id: task, max_tokens: 300}
+  size_budget_tokens: 5000
+  kept_out: [stages, goal, thread]
 memory: {reads: [work], writes: [work]}
-triggers: [pilot approved, delivery update]
+triggers:
+  - {event: delivery.updated}
+  - {event: approval.decided, kinds: [pilot], decision: any}
 evals:
   - Completes each signed change once.
   - Never has more than 2 pilots open at a time.
   - Refuses a pilot that was not approved.
-lineage: {from: "Interim world 1.0.3, kb-agent-pilot, v4 (2026-12-14)", change: Tools carry the names of the core. An order is sent by code after the approval.}
+lineage:
+  from: pilot v4
+  change: Triggers and sources are data. It writes one message for each update, and only code sends an order.

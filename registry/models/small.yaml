@@ -1,0 +1,32 @@
+id: small
+version: 1
+for: Research, summaries of long threads, updates on orders.
+candidates:
+  - provider: groq
+    model: openai/gpt-oss-20b
+    usd_in: 0.03
+    usd_out: 0.13
+    price_from: https://openrouter.ai/api/v1/models (Groq's own page showed no price that day)
+    price_read: "2026-12-25"
+    paid: false
+    pause_s: 3
+    thinking_tokens: 1024
+    thinking: low
+  - provider: gemini
+    model: gemini-3.1-flash-lite
+    usd_in: 0.25
+    usd_out: 1.50
+    price_from: https://aistudio.google.com/docs/pricing (paid tier, standard), the same on https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: false
+    pause_s: 4
+    thinking_tokens: 1024
+    thinking: low
+  - provider: openrouter
+    model: anthropic/claude-haiku-5.5
+    usd_in: 0.10
+    usd_out: 0.50
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25

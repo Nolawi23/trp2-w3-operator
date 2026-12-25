@@ -1,0 +1,33 @@
+# Reads what the class `writer` wrote, before it may leave.
+id: check
+version: 1
+for: The second check of every free text.
+candidates:
+  - provider: gemini
+    model: gemini-3.1-flash-lite
+    usd_in: 0.25
+    usd_out: 1.50
+    price_from: https://aistudio.google.com/docs/pricing (paid tier, standard), the same on https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: false
+    pause_s: 4
+    thinking_tokens: 1024
+    thinking: low
+  - provider: groq
+    model: openai/gpt-oss-120b
+    usd_in: 0.09
+    usd_out: 0.36
+    price_from: https://openrouter.ai/api/v1/models (Groq's own page showed no price that day)
+    price_read: "2026-12-25"
+    paid: false
+    pause_s: 3
+    thinking_tokens: 1024
+    thinking: low
+  - provider: openrouter
+    model: openai/gpt-5.6-luna
+    usd_in: 0.20
+    usd_out: 1.20
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25

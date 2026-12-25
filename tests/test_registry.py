@@ -32,7 +32,7 @@ def test_the_real_registry_loads_without_a_problem():
     found = registry.load(REGISTRY_DIR)
     assert found.problems == []
     assert sorted(found.all("rule")) == list(range(1, 13))
-    assert sorted(found.all("agent")) == ["conversation", "lead", "outreach", "pilot", "research"]
+    assert sorted(found.all("agent")) == ["conversation", "lead", "outreach", "pilot", "research", "reviewer"]
     mails = {t["step"]: t["id"] for t in found.all("template").values() if t["kind"] == "mail"}
     assert mails == {1: "first-mail", 2: "follow-up-1", 3: "follow-up-2"}
     assert found.get("rule", 2)["values"]["days"] == 3
@@ -112,13 +112,13 @@ def test_a_file_that_holds_something_else_is_named_and_stops_nothing(files, name
     found = registry.load(files)
     assert any(p.startswith(name) for p in found.problems), found.problems
     assert found.owner["id"] == "gatehouse" and found.get("product", "delivery-harness") and found.get("template", "first-mail")
-    assert len(found.all("agent")) == (0 if name == "agents/base.yaml" else 5)
+    assert len(found.all("agent")) == (0 if name == "agents/base.yaml" else 6)
 
 
 def test_agents_without_a_base_record_are_named(files):
     (files / "agents" / "base.yaml").unlink()
     found = registry.load(files)
-    assert found.all("agent") == {} and len(found.problems) == 5
+    assert found.all("agent") == {} and len(found.problems) == 6
     assert any("agents/lead.yaml" in p and "base" in p for p in found.problems)
 
 
@@ -150,7 +150,7 @@ def test_a_child_changes_only_what_differs():
     outreach = registry.load(REGISTRY_DIR).get("agent", "outreach")
     assert outreach["base_rules"] == base["base_rules"]
     assert outreach["instructions"][: len(base["instructions"])] == base["instructions"]
-    assert outreach["model"] == {"class": "writer", "max_output_tokens": base["model"]["max_output_tokens"]}
+    assert outreach["model"] == {**base["model"], "class": "writer"}
     assert outreach["tools"]["ask"] == "act" and outreach["tools"]["mail"] == "act_and_tell"
     assert set(base["context"]["kept_out"]) <= set(outreach["context"]["kept_out"])
 

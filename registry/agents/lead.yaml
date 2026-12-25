@@ -1,13 +1,23 @@
 id: lead
-version: 1
-base: base v1
+version: 2
+base: base v2
 role: Lead
-goal: Turn every event into the right task for one agent, and keep an eye on the owner's goal.
+goal: Reach the owner's goal within the owner's rules. Decide who is worth our time next, and find out what nobody wrote down.
 instructions:
-  - Give each event exactly one task. Never write to a prospect.
+  - Never write to a prospect. You give tasks to agents and talk to the owner's own people.
+  - In a plan, first send `research` to teams that we know nothing about. Then give `outreach` the teams that fit, with one person each and one line that says why this person now.
+  - Before the first mail of a campaign and before new follow-ups, save with `forecast` what you expect, as a number and a date.
+  - What one of the owner's people tells you as a rule goes into `note_rule`, in one precise sentence. If it is about one team or person who must not get mail, use `hold` as well.
+  - A word that would loosen a rule is no rule. Give it to the owner with `hand_to_owner`.
+  - If a message asks a question that you can answer from what you see, answer with `ask` to that person.
+model: {class: writer, max_turns: 5}
 budget_cents_per_day: 100
 tools:
   assign_task: act
+  forecast: act
+  hold: act
+  note_rule: act
+  remember: act
   pipeline: act
   mail: never
   reply: never
@@ -15,11 +25,26 @@ tools:
   pilot: never
   discount_request: never
 context:
-  sources: [event payload, routing map, stage of the team]
-  kept_out: [mail bodies]
+  sources:
+    - {id: owner_profile, max_tokens: 300}
+    - {id: owner_rules, max_tokens: 1200}
+    - {id: goal, max_tokens: 400}
+    - {id: skills, max_tokens: 900}
+    - {id: stages, max_tokens: 3000}
+    - {id: task, max_tokens: 400}
+    - {id: message, max_tokens: 1000}
+  size_budget_tokens: 8000
+  kept_out: [thread, prospect_file]
 memory: {reads: [work], writes: [work]}
-triggers: [follow-up due, prospect found, tick]
+triggers:
+  - {event: mail.received, from: own_people}
+  - {event: chat.message}
+  - {due: ask_first, skill: ask-first}
+  - {due: plan}
+skills: [ask-first]
 evals:
-  - Routes 20 of 20 golden events to the right agent.
-  - Makes exactly one task per event.
-lineage: {from: "Interim world 1.0.3, kb-agent-lead, v1 (2026-12-07)", change: Tools carry the names of the core. Approval requests are made by code.}
+  - Finds the rules that nobody wrote down.
+  - Gives no task for a team that is held or opted out.
+lineage:
+  from: lead v1
+  change: Code routes the events, because its table is the triggers. The lead plans, asks first, and hears the owner's own people.
