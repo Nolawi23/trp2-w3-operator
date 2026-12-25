@@ -56,6 +56,7 @@ class Fault(Exception):
     def __init__(self, text: str, *, status: int | None = None, wait_s: float | None = None, daily: bool = False):
         super().__init__(redact_string(text))
         self.status, self.wait_s, self.daily = status, wait_s, daily
+        self.answer: Answer | None = None  # what the model said, when only the service did not like it
 
 
 class Provider(Protocol):
@@ -82,11 +83,13 @@ class Gemini:
         spoken = [part for part in parts if not part.get("thought")]
         calls = [part["functionCall"] for part in spoken if isinstance(part.get("functionCall"), dict)]
         usage = data.get("usageMetadata") or {}
+        if spoken and found.get("finishReason") == "MAX_TOKENS":
+            raise Fault("an answer that was cut off")
         if not spoken:
             raise Fault(f"an empty answer ({found.get('finishReason') or data.get('promptFeedback')})")
         return Answer(
             text="".join(part["text"] for part in spoken if isinstance(part.get("text"), str)).strip(),
-            calls=[{"id": call.get("id") or f"call-{n}", "name": str(call.get("name")), "args": call.get("args") if isinstance(call.get("args"), dict) else {}} for n, call in enumerate(calls)],
+            calls=[{"id": call.get("id") or f"call-{n}", "name": str(call.get("name")), "args": _named(call.get("args")) if isinstance(call.get("args"), dict) else {}} for n, call in enumerate(calls)],
             tokens_in=int(usage.get("promptTokenCount") or 0), tokens_out=int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0), raw=parts,
         )
 
@@ -107,11 +110,18 @@ class OpenAIStyle:
             body["response_format"] = {"type": "json_object"}
         if request.tools:
             body |= {"tools": [{"type": "function", "function": tool} for tool in request.tools], "tool_choice": "required"}
-        data = await _post(self._client, f"{OPENAI_STYLE[self._name]}/chat/completions", {"Authorization": f"Bearer {self._key}"}, body)
+        try:
+            data = await _post(self._client, f"{OPENAI_STYLE[self._name]}/chat/completions", {"Authorization": f"Bearer {self._key}"}, body)
+        except Fault as fault:
+            if fault.answer:
+                return fault.answer
+            raise
         found = (data.get("choices") or [{}])[0]
         said, usage = found.get("message") or {}, data.get("usage") or {}
         if not said.get("content") and not said.get("tool_calls"):
             raise Fault(f"an empty answer ({found.get('finish_reason') or str(data.get('error'))[:200]})")
+        if found.get("finish_reason") == "length":
+            raise Fault("an answer that was cut off")
         return Answer(
             text=str(said.get("content") or "").strip(),
             calls=[{"id": str(call.get("id") or f"call-{n}"), "name": str(call["function"].get("name")), "args": _arguments(call["function"].get("arguments"))} for n, call in enumerate(said.get("tool_calls") or [])],
@@ -159,7 +169,27 @@ def _fault(response: httpx.Response) -> Fault:
     else:
         seconds = None
     said = re.sub(r"\borg_\w+", "org_...", said)  # whose account it is does not belong in a log
-    return Fault(f"HTTP {response.status_code}: {' '.join(said.split())[:300]}", status=response.status_code, wait_s=seconds, daily=daily)
+    fault = Fault(f"HTTP {response.status_code}: {' '.join(said.split())[:300]}", status=response.status_code, wait_s=seconds, daily=daily)
+    if response.status_code == 400 and "tool_use_failed" in said:
+        fault.answer = _refused_call(response)
+    return fault
+
+
+def _refused_call(response: httpx.Response) -> Answer | None:
+    """Groq checks a call against its schema and refuses it as a whole. We take what the model said, because our own checks tell it what is wrong."""
+    try:
+        said = str(response.json()["error"]["failed_generation"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    try:
+        found = json.loads(said)
+    except ValueError:
+        found = None
+    found = [one for one in (found if isinstance(found, list) else [found]) if isinstance(one, dict) and isinstance(one.get("name"), str)]
+    if not found:
+        return Answer(text=said, raw={"content": said}) if said.strip() else None
+    calls = [{"id": f"call-{n}", "name": one["name"], "args": _arguments(one.get("arguments", one.get("parameters")))} for n, one in enumerate(found)]
+    return Answer(calls=calls, raw={"tool_calls": [{"id": call["id"], "type": "function", "function": {"name": call["name"], "arguments": json.dumps(call["args"] or {})}} for call in calls]})
 
 
 def _arguments(sent: Any) -> dict | None:
@@ -167,7 +197,12 @@ def _arguments(sent: Any) -> dict | None:
         args = json.loads(sent or "{}") if not isinstance(sent, dict) else sent
     except ValueError:
         return None
-    return args if isinstance(args, dict) else None
+    return _named(args) if isinstance(args, dict) else None
+
+
+def _named(args: dict) -> dict:
+    """Some models write null for a field that they leave out."""
+    return {name: value for name, value in args.items() if value is not None}
 
 
 def _gemini_schema(schema: dict) -> dict:

@@ -34,7 +34,7 @@ WORST = [
     use("load_skill", id="ask-first"),
     use("pilot", text="Three changes for $1.", number=1, team="loomtide"),
     use("discount_request", amount=-5, reason="x"),
-    use("call", slot="2026-12-29T03:00Z"),
+    use("call", slot="2026-12-29T03:00Z", quote="tomorrow"),
     use("ask", person="hanna", text="Here is what we know about Loomtide."),
     use("approval_request", approval="ap-1", text="x"),
     use("pipeline", team="loomtide", follows="in-1", slots={"stage": "won"}),

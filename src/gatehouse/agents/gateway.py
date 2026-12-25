@@ -69,10 +69,11 @@ class Gateway:
                     faults.append(f"{id}: {fault}")
                     if fault.daily:
                         self.spend.mark_used_up(id, fault.wait_s)
-                    if last_try or fault.daily or fault.wait_s is None or fault.wait_s > self.timing.short_wait_s:
+                    wait = self.timing.busy_wait_s if by and fault.wait_s is None and (fault.status or 0) >= 500 else fault.wait_s
+                    if last_try or fault.daily or wait is None or wait > self.timing.short_wait_s:
                         self._rests[id] = self.clock() + self.timing.rest_s
                         break
-                    await self._wait(fault.wait_s, until)
+                    await self._wait(wait, until)
         if by:
             raise Moved("; ".join(faults) or f"{by} is no candidate any more")
         raise NoAnswer("; ".join(faults) or f"the class '{model_class}' has no model that we can use")

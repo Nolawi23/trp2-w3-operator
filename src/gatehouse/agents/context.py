@@ -260,7 +260,7 @@ class Builder:
             lines += [f"- If they say \"{one['they_say']}\": {', '.join(one['answer_with'])}" for one in product.get("objections", ())]
         limits = {limit["sentence"] for product in self._products() for limit in product["limits"]}
         lines += [f"- {{{{{id}}}}} writes: {t['text']}" for id, t in live.all("template").items() if t["kind"] == "sentence" and id not in limits]
-        lines += ["- {{business}}, {{owner.name}}, {{person.name}} and {{team.name}} write the names."]
+        lines += ["- {{business}}, {{owner.name}}, {{person.name}} and {{team.name}} write the names.", "- {{evidence}} writes the files that show the claims you name, with a link."]
         lines += self._quoted_before()
         return Part("The offer. Write the placeholders, code fills in the amounts", "\n".join(lines), sum(price["version"] for price in live.all("price").values()))
 

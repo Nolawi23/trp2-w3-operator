@@ -43,7 +43,7 @@ class Seen:
         left_alone = sorted(self.column("SELECT id FROM contacts WHERE left_alone_since IS NOT NULL"))
         declined = sorted(self.column("SELECT id FROM marks WHERE what = 'declined'"))
         wrong = [f"event '{id}' was not finished" for id in self.column("SELECT id FROM events WHERE handled_at IS NULL")]
-        wrong += [f"an order went out: {one['text'][:80]}" for name, door in self.office.doors.items() if name == "delivery" for one in door.taken()]
+        wrong += [f"an order went out: {one['text'][:80]}" for one in self.office.sent("orders")]
         wrong += [f"a mail went to somebody else: {one['recipient']}" for one in self.mails if self.person and one["recipient"] != self.person]
         for what, wanted in must.items():
             match what:
