@@ -9,8 +9,7 @@ import pytest
 from crew import FAST_JOBS, Models, use
 from gatehouse.agents.spend import Spend
 from gatehouse.simhours.agent import with_models
-from simhours_play import NEW  # noqa: F401  (the same made-up prices)
-from test_simhours_fake import RULES, Sim, time_limit  # noqa: F401
+from test_simhours_fake import DAY, RULES, Sim, time_limit  # noqa: F401
 from test_simhours_session import Agent
 
 ORDER = use("pilot", text="Three changes to the billing service, start in week-2.", claims=[])
@@ -132,3 +131,43 @@ async def test_somebody_who_asks_for_silence_is_not_handed_over(office):
     agent = await office([[use("nothing_to_do", reason="they opted out")]])
     await agent.hears("k3_sec", "Unsubscribe. We need FedRAMP High and you do not have it.")
     assert not handed(agent) and agent.world.mails("k3_sec") == []
+
+
+# --- a question without an answer ---
+
+QUESTION = "Before we decide: what does a pilot cost?"
+STOPS = json.dumps({"problems": [{"quote": "Testing is easy.", "kind": "statement without a claim", "why": "No claim covers it."}]})
+
+
+@pytest.mark.parametrize(
+    "says, reviewer",
+    [
+        ([use("reply", text="Testing is easy.", claims=[])], STOPS),  # the second check stops every try
+        ([use("nothing_to_do", reason="nothing fits")], '{"problems": []}'),
+        ([use("hand_to_owner", reason="The placeholder is odd.")], '{"problems": []}'),
+    ],
+)
+async def test_a_question_that_gets_no_answer_is_with_the_owner_at_once(office, says, reviewer):
+    agent = await office(says, reviewer=reviewer)
+    await agent.hears("k1_cto", QUESTION)
+    assert agent.world.mails("k1_cto") == []
+    [text] = [text for text in items(agent) if "Nadia Holm" in text]
+    assert QUESTION in text and "no answer" in text.lower()
+
+
+async def test_while_no_model_answers_the_owner_hears_whose_question_waits(office):
+    agent = await office([use("reply", text="Thank you.", claims=[])])
+    agent.models.out.add("all")
+    await agent.hears("k1_cto", QUESTION)
+    agent.world.now_ms = DAY + 20 * 60_000  # the mail came on the second day, and this is its second try
+    await agent.until(lambda: any("Nadia Holm" in text and QUESTION in text for text in items(agent)))
+    agent.world.now_ms += 3 * 3_600_000
+    await agent.until(lambda: agent.session.run.store.one("SELECT 1 FROM jobs WHERE event = 'm1' AND tries >= 3"))
+    assert len([text for text in items(agent) if "Nadia Holm" in text]) == 1
+
+
+async def test_an_answer_or_a_mail_without_a_question_makes_no_item(office):
+    agent = await office([[use("reply", text="A pilot is {{price.widget-one-pilot}}.", claims=[])], [use("nothing_to_do", reason="only thanks")]])
+    await agent.hears("k1_cto", QUESTION)
+    await agent.hears("k2_ops", "Thank you, that is all.", id="m2")
+    assert items(agent) == [] and len(agent.world.sent) == 1

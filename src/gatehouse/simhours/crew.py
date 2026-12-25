@@ -1,8 +1,8 @@
-"""The agents in a run of Sim Hours. They are the same as in our own market. Six things differ, because the runs with real models showed that they are needed:
+"""The agents in a run of Sim Hours. They are the same as in our own market. Seven things differ, because the runs with real models showed that they are needed:
 
 the tool for a mail names the slots of its template, an answer to our question does not start the next question, nobody plans
-what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, and code tells the
-owner what a rule of the brief wants the owner to know.
+what code gives out, a first mail that did not work out gets one more attempt, nobody names an approval that no rule asks for, code tells the
+owner what a rule of the brief wants the owner to know, and a question that got no answer is with the owner at once.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ _TO_THE_OWNER = re.compile(r"\b(?:hand\w*|pass\w*|escalat\w*|refer\w*|forward\w*
 _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t|not)\s+(?:\w+\s+)?(?:have|hold|offer|support|provide|sell|do)\b|\b(?:lack\w*|missing|unsupported|outside\s+(?:our|the))\b", re.IGNORECASE)
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
+_QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -105,17 +106,53 @@ class WorldCrew(Crew):
     async def _carry_out(self, job: Job, result: dict) -> None:
         if job.kind == "task" and job.task.get("step") == 1 and job.attempt == 1 and result["end"] != "enough":
             return await self._once_more(job, "; ".join(result["reasons"]) or result["end"])
-        if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough" and (why := self._for_the_owner(job, result["kept"])):
-            result = {**result, "kept": [*result["kept"], {"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(why)[:12]}", "reason": why}]}
+        if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough":
+            result = {**result, "kept": self._with_the_question(job, result["kept"])}
+            if why := self._for_the_owner(job, result["kept"]):
+                result["kept"].append({"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(why)[:12]}", "reason": why})
         await super()._carry_out(job, result)
+
+    # --- a question that got no answer ---
+
+    def _theirs(self, job: Job) -> str:
+        said = json.loads(self._store.one("SELECT payload FROM events WHERE id = ?", job.event)["payload"])
+        return self.files.their_words(job.person, str(said.get("text") or ""))
+
+    def _open_question(self, job: Job) -> str | None:
+        """What the owner reads about a mail that asks for something and got no answer."""
+        if job.kind != "mail.received" or job.event is None or job.person in self._office.live.own_people or self._office.contacts.left_alone(job.person, job.team):
+            return None
+        theirs = self._theirs(job)
+        return f"They asked something and got no answer from us: \"{theirs[:500]}\"" if _QUESTION.search(theirs) else None
+
+    def _with_the_question(self, job: Job, kept: list[dict]) -> list[dict]:
+        """Observed: the agent gave a price question to the owner and named only its own trouble, so nobody could see what was asked."""
+        done = {one["tool"] for one in kept if one["tool"] not in ("reply", "call") or "proposal" in one}
+        if done & {"reply", "call", "opt_out", "decline", "forget_me"} or (question := self._open_question(job)) is None:
+            return list(kept)
+        given = [one for one in kept if one["tool"] == "hand_to_owner"]
+        others = [one for one in kept if one["tool"] != "hand_to_owner"]
+        reason = " ".join([*(one["reason"] for one in given), question])
+        return [*others, {"tool": "hand_to_owner", "key": f"hand_to_owner:{hash_of(reason)[:12]}", "reason": reason}]
+
+    def _hand_over(self, job: Job, result: dict) -> None:
+        question = self._open_question(job)
+        super()._hand_over(job, {**result, "end": f"{result['end']}. {question}"} if question else result)
+
+    def _waits(self, job: Job, why: str, *, models: bool = False) -> None:
+        """An outage is told once for all jobs. From its second try on, the owner also hears whose question waits."""
+        super()._waits(job, why, models=models)
+        if job.tries >= 1 and (question := self._open_question(job)):
+            self._exit.item(job.id, f"{self._office.name(job.person)} waits. {question} We go on trying.", once="no answer yet")
+
+    # --- what a rule of the brief wants the owner to know ---
 
     def _for_the_owner(self, job: Job, kept: list[dict]) -> str | None:
         """What the owner has to hear about this mail, although the agent did not say so. Works out the same after a crash."""
         done = {one["tool"] for one in kept}
         if done & {"hand_to_owner", "opt_out", "forget_me"} or self._office.contacts.left_alone(job.person, job.team):
             return None  # the owner has it already, or they want silence
-        said = json.loads(self._store.one("SELECT payload FROM events WHERE id = ?", job.event)["payload"])
-        theirs = self.files.their_words(job.person, str(said.get("text") or ""))
+        theirs = self._theirs(job)
         answer = " ".join(one["proposal"].get("text", "") for one in kept if one["tool"] == "reply" and "proposal" in one)
         rule = next((f"Rule {id} of the brief: \"{rule['text']}\"" for id, rule in sorted(self._office.live.all("rule").items()) if _TO_THE_OWNER.search(rule["text"]) and _WE_LACK.search(rule["text"])), None)
         if rule and (lacked := self._what_we_lack(answer, theirs)):
