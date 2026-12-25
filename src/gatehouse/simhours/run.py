@@ -8,6 +8,7 @@ and one to somebody whose order the CRM just took says so, and nobody's opinion 
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
 
@@ -132,9 +133,16 @@ class WorldRun(Run):
         super().__init__(run_id, files, doors, timing=timing, at=at, sim_hours=True, **more)
         self._exit = WorldExit(self._office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
         self.verdicts, self.try_out = self._exit.verdicts, self._exit.try_out
+        self.before_old_work: Callable[[], Awaitable[None]] | None = None
         self.crew = crew
         if crew:
             crew.join(self)
+
+    async def _catch_up(self, *, starting: bool = False) -> None:
+        """What an earlier program left open goes on only after everything that was heard since counts."""
+        if self.before_old_work and starting and not self._exit.stopped:
+            await self.before_old_work()
+        await super()._catch_up(starting=starting)
 
     def _opted_out(self, payload: dict, event: str, person: str) -> None:
         """Whoever writes ends their pause, and may begin another one. A pause is no opt-out."""

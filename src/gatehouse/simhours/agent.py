@@ -1,6 +1,7 @@
 """The operator: answers the five tools of Sim Hours over Relay and works on the open run.
 
 Start with: python -m gatehouse.simhours.agent
+The same command goes on with a run that is still open, whatever ended the program before.
 With --models openrouter only OpenRouter is asked, never Gemini or Groq directly.
 With --stand-in nobody is written to: opt-outs, the owner's changes, decisions and the stop work, and no model is asked.
 """
@@ -26,10 +27,11 @@ from gatehouse.agents.spend import Spend
 from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
 from gatehouse.simhours import contract_shapes as shapes
+from gatehouse.simhours import kept
 from gatehouse.simhours.crew import WorldCrew
 from gatehouse.simhours.probe import ProbeHandler, _key, _need_id, setup_logging
 from gatehouse.simhours.run import TIMING
-from gatehouse.simhours.session import Session, SessionTiming
+from gatehouse.simhours.session import Session, SessionTiming, open_actions
 from gatehouse.simhours.world import WorldTiming
 from gatehouse.simhours.world_tools import refused_host
 from gatehouse.transport.captures import Captures
@@ -41,19 +43,38 @@ logger = logging.getLogger(__name__)
 STORE_FILE = Path("simhours") / "relay.db"
 
 
+class AgentWorker(RelayWorker):
+    async def run_forever(self) -> None:
+        self.handler.go_on(self.nothing_waits)
+        await super().run_forever()
+
+
 class AgentHandler(ProbeHandler):
     """The probe answers, and a session does the work. A check with invented addresses gets the answers of the probe alone."""
 
-    def __init__(self, store: ProbeStore, captures: Captures, transport: httpx.AsyncBaseTransport | None, open_session: Callable[[str, dict], Session]) -> None:
+    def __init__(self, store: ProbeStore, captures: Captures, transport: httpx.AsyncBaseTransport | None, open_session: Callable[..., Session], state_dir: Path) -> None:
         super().__init__(store, captures, transport)
-        self._open_session, self.session = open_session, None
+        self._open_session, self._state_dir, self.session = open_session, state_dir, None
+
+    def go_on(self, nothing_waits: asyncio.Event) -> None:
+        """Before the first item is taken: go on with the run that an earlier program left open, if it is not stopped and its token is still good. Every other token goes."""
+        run = self._store.current_run()
+        file = kept.file_of(self._state_dir, run) if run else None
+        door = kept.read(file) if file and not self._store.is_stopped(run) else None
+        if door and (why := "its token has expired" if kept.expired(door) else refused_host(door["mcp_url"])):
+            logger.warning("We do not go on with run %s: %s", run, why)
+            door = None
+        kept.keep_only(self._state_dir, file if door else None)
+        if door:
+            logger.info("We go on with run %s, as soon as we have heard what waits at the relay", run)
+            self.session = self._open_session(run, door, nothing_waits)
 
     def _session_of(self, run: str | None) -> Session | None:
         """Without a run in the envelope the open one is meant."""
         if self.session and run in (None, self.session.id):
             return self.session
         if run and run == self._store.current_run() and not run.startswith("check-") and not self._store.is_stopped(run):
-            logger.error("Run %s is open, but this program does not work on it: going on after a restart is not built yet", run)
+            logger.error("Run %s is open, but this program does not work on it: there is no token for it that is still good", run)
         return None
 
     async def dispatch_call(self, tool: str, args: dict[str, Any], *, run_id: str | None) -> dict[str, Any]:
@@ -80,6 +101,10 @@ class AgentHandler(ProbeHandler):
                 logger.warning("No session for run %s: its address is %s", run, refused)
             elif not isinstance(world.get("operator_token"), str) or not world["operator_token"]:
                 logger.error("No session for run %s: no operator_token", run)
+            elif self._store.is_stopped(run):
+                logger.warning("No session for run %s: it is stopped already", run)
+            elif self.session and self.session.works_on(run, world["operator_token"]):
+                logger.info("Run %s is open already", run)  # the program ended before its first answer left, and went on with the run by itself
             else:
                 before, self.session = self.session, self._open_session(run, args)
                 if before:
@@ -97,7 +122,7 @@ class AgentHandler(ProbeHandler):
         session = self._session_of(run)
 
         async def work() -> dict[str, Any]:
-            return shapes.stop_reply() | ({"open_actions": await session.stop(str(args.get("reason") or "stop"))} if session else {})
+            return shapes.stop_reply() | {"open_actions": await session.stop(str(args.get("reason") or "stop")) if session else open_actions(self._state_dir, run)}
 
         return (await self._once.run(_key("stop", run, args.get("stop_id")), work))[0]
 
@@ -163,12 +188,12 @@ def build(
 ) -> RelayWorker:
     """`agents` gets the reads of a run and gives what the core needs of them: `crew`, or `think` in a test."""
 
-    def open_session(run_id: str, start: dict) -> Session:
-        return Session(run_id, start, state_dir=state_dir, traces_dir=traces_dir, agents=agents, transport=transport, timing=timing, world_timing=world_timing, core_timing=core_timing)
+    def open_session(run_id: str, start: dict, nothing_waits: asyncio.Event | None = None) -> Session:
+        return Session(run_id, start, nothing_waits, state_dir=state_dir, traces_dir=traces_dir, agents=agents, transport=transport, timing=timing, world_timing=world_timing, core_timing=core_timing)
 
     (Path(state_dir) / STORE_FILE).parent.mkdir(parents=True, exist_ok=True)
     store, captures = ProbeStore(Path(state_dir) / STORE_FILE), Captures(captures_dir)
-    return RelayWorker(AgentHandler(store, captures, transport, open_session), store, captures, relay_key=relay_key, transport=transport, timing=config.RELAY)
+    return AgentWorker(AgentHandler(store, captures, transport, open_session, Path(state_dir)), store, captures, relay_key=relay_key, transport=transport, timing=config.RELAY)
 
 
 async def _run(relay_key: str, alone: bool, only: str | None) -> None:

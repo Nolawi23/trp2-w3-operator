@@ -74,6 +74,7 @@ class RelayWorker:
         self.client = MCPHttpClient(RELAY_URL, bearer_token=relay_key, transport=transport)
         self._once = Once(store)
         self._stop = asyncio.Event()
+        self.nothing_waits = asyncio.Event()  # set once a poll found the inbox empty: everything that waited there is taken
         self._tasks: set[asyncio.Task[None]] = set()
 
     def stop(self) -> None:
@@ -148,6 +149,8 @@ class RelayWorker:
             return  # the next poll starts at once, on another connection
         item = result.get("item") if isinstance(result, dict) else None
         if not isinstance(item, dict):
+            if isinstance(result, dict):
+                self.nothing_waits.set()
             return
         remember_secrets_in(item)  # before anything is logged or saved
         message_id = item.get("message_id")

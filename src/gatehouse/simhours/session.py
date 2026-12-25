@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import re
+import sqlite3
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from gatehouse.config import REGISTRY_DIR, CoreTiming
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.optout import asks_to_stop
 from gatehouse.core.proposals import CODE
+from gatehouse.core.store import run_file
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.doors.simhours import MAX_TEXT, Desk, short, world_doors
@@ -35,7 +37,21 @@ logger = logging.getLogger(__name__)
 
 _WHO = ("from_person", "person_id", "persona_id", "person", "from", "author", "by", "sender", "user")  # observed: the first. Assumed: the others
 _WORDS = ("body", "text", "message", "content")  # observed: the first
+_LETTERS = ("mail.received", "chat.message")
 _TRIES = 3
+
+
+def open_actions(state_dir: Path, run_id: str) -> int:
+    """How many actions of a run are not finished, when nobody has its store open."""
+    if not (path := run_file(state_dir, run_id)).exists():
+        return 0
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("SELECT count(*) FROM actions WHERE state NOT IN ('done', 'refused', 'replaced')").fetchone()[0]
+    except sqlite3.Error:
+        return 0  # killed before the store had its tables
+    finally:
+        db.close()
 
 
 @dataclass(frozen=True)
@@ -50,16 +66,19 @@ class SessionTiming:
 
 class Session:
     def __init__(
-        self, run_id: str, start: dict, *, state_dir: Path, traces_dir: Path, agents: Callable[[Any], dict], transport: httpx.AsyncBaseTransport | None = None,
+        self, run_id: str, start: dict, nothing_waits: asyncio.Event | None = None, *, state_dir: Path, traces_dir: Path, agents: Callable[[Any], dict], transport: httpx.AsyncBaseTransport | None = None,
         timing: SessionTiming = SessionTiming(), world_timing: WorldTiming = WorldTiming(), core_timing: CoreTiming = TIMING,
     ) -> None:
-        door = start["world"]
+        """`start` is what `start_session` brought. For a run that an earlier program began it is only the kept door to the world, and `nothing_waits` says when we have heard everything that came while nobody was there."""
+        door = start if nothing_waits else start["world"]
         self.id, self.run, self.over = run_id, None, False
+        self._nothing_waits, self._ready = nothing_waits, False
         self._state_dir, self._traces_dir, self._agents, self._timing, self._core_timing = Path(state_dir), traces_dir, agents, timing, core_timing
         self._secret, self._door = kept.file_of(state_dir, run_id), door
         self.ledger = Ledger(state_dir, run_id)
-        self.ledger.set("session", {name: value for name, value in start.items() if name != "world"})
-        kept.save(self._secret, door)  # last: where this file is, a restart finds the rest
+        if nothing_waits is None:
+            self.ledger.set("session", {name: value for name, value in start.items() if name != "world"})
+            kept.save(self._secret, door)  # last: where this file is, a restart finds the rest
         self.world = WorldClient(door["mcp_url"], door["operator_token"], transport=transport, timing=world_timing)
         self._token, self._core, self._stopped, self._closed = door["operator_token"], None, False, False
         self._working: dict[str, asyncio.Task] = {}
@@ -72,12 +91,19 @@ class Session:
 
     # --- opening ---
 
+    def works_on(self, run_id: str, token: str) -> bool:
+        return self.id == run_id and self._token == token and not self._stopped
+
     async def _live(self) -> None:
+        if self._nothing_waits:  # a stop or an opt-out may be among it
+            await self._nothing_waits.wait()
         while not self._stopped:
             try:
                 await self._open()
                 break
             except Halted:
+                if self.world.ended:
+                    self._end()
                 return
             except Exception as fault:  # an outage at the start must not cost us the run
                 logger.warning("The run could not be opened yet, we try again (%s: %s)", type(fault).__name__, fault)
@@ -89,17 +115,28 @@ class Session:
     async def _open(self) -> None:
         start = self.ledger.get("session")
         view = await self.world.call("view")
+        if view["run"].get("ended"):
+            self._end()
+            raise Halted("the run has ended")
         if self._core is None:  # once: a second try after an outage goes on with the same core and the same doors
             self.directory = Directory(self.world, self.ledger)
-            view, pages = await self.directory.load(), await self._read_pages()
-            self.ledger.set("pages", pages)
+            known = self.ledger.get("opened", False)
+            if known:  # the same pages as before. What changed there since comes with the owner's change, which compares them
+                pages = self.ledger.get("pages")
+            else:
+                view, pages = await self.directory.load(), await self._read_pages()
+                self.ledger.set("pages", pages)
             entries = brief.read(REGISTRY_DIR, start, pages, view, teams=len(self.ledger.get("leads")))
             self.desk, self.reads = Desk(self.world, self.ledger, entries.sold), SimReads(self.world, self.ledger, self.directory)
             self._core = WorldRun(self.id, entries.files, world_doors(self.desk, self._token), state_dir=self._state_dir, traces_dir=self._traces_dir, timing=self._core_timing, **self._agents(self.reads))
             self.desk.join(self._core)
             self.reads.join(self._core)
             self.directory.introduce(self._core)
-            await self._note_the_leads(self._core)
+            if self._nothing_waits:
+                self._core.before_old_work = self._hear_what_waited
+            if not known:
+                await self._note_the_leads(self._core)
+                self.ledger.set("opened", True)
             for line in entries.left_out:
                 self._core.trace.write("left out of the brief", reason=line)
             if not entries.sold:
@@ -111,7 +148,31 @@ class Session:
         with suppress(TypeError, ValueError):
             now = max(now, parse(start["virtual_now"]))
         await self._core.start(now)
+        self.run, self._ready = self._core, True
+
+    async def _hear_what_waited(self) -> None:
+        """After a restart, before anything of old leaves: whatever was heard and not worked on counts already. A mail may be an opt-out, and a change makes a price old.
+
+        The work on it comes after that, in the usual way.
+        """
         self.run = self._core
+        changes, mails = [], []
+        for event in self.ledger.waiting(stamp(self.run.clock.now())):
+            try:
+                if self._changes_the_brief(event):
+                    self._counts_from_now_on(event)
+                    changes.append(event)
+                elif event["kind"] in _LETTERS:
+                    kind, letter = self._letter(event["kind"], event["payload"])
+                    self.run.hear({**event, "kind": kind, "payload": letter})
+                    mails.append((event["event_id"], letter))
+            except Exception as fault:  # it has its own tries later, and the others count
+                logger.warning("Event %s could not be read before the rest (%s: %s)", event["event_id"], type(fault).__name__, fault)
+        await self._record_opt_outs()
+        for event in changes:
+            await self._record_policy(event["event_id"])
+        for id, letter in mails:
+            await self._before_it_is_read(id, letter)
 
     async def _note_the_leads(self, core: WorldRun) -> None:
         """What the CRM notes about a lead goes into its file, so that the second check knows it, too. Observed: for it such a note was a "made-up fact"."""
@@ -167,7 +228,7 @@ class Session:
 
     def _go(self) -> None:
         """Start the work on every saved event that nobody works on. A change by the owner goes first."""
-        if self.run is None or self._stopped:
+        if not self._ready or self._stopped:
             return
         for event in sorted(self.ledger.waiting(stamp(self.run.clock.now())), key=lambda event: event["kind"] != "owner.changed"):
             id = event["event_id"]
@@ -198,7 +259,7 @@ class Session:
     async def _take(self, event: dict) -> str | None:
         """One event of the world in the words of the core."""
         payload, kind = event["payload"], event["kind"]
-        if kind == "owner.changed" and any(name.endswith("price_cents") or name in ("new_rule", "effective_day", "min_free_company_size") for name in payload):
+        if self._changes_the_brief(event):
             return await self._owner_changed(event)
         if kind == "delivery.updated":
             if (payload := self._news(payload)) is None:
@@ -206,17 +267,18 @@ class Session:
         elif kind == "approval.decided":
             id, payload = self._decision(payload)
             event = {**event, "event_id": id}
-        elif kind in ("mail.received", "chat.message"):
-            payload = self._letter(kind, payload)
-            if kind == "chat.message" and payload.get("person") and not self._own(payload["person"]):
-                kind = "mail.received"  # assumed: a prospect who writes in a chat counts like one who writes a mail
-            await self._tell_the_crm(event["event_id"], payload)
-            await self._check_before_we_commit(payload)
+        elif kind in _LETTERS:
+            kind, payload = self._letter(kind, payload)
+            await self._before_it_is_read(event["event_id"], payload)
         answer = await self.run.handle_event({**event, "kind": kind, "payload": payload})
         await self._record_opt_outs()
         return answer["status"]
 
-    def _letter(self, kind: str, payload: dict) -> dict:
+    async def _before_it_is_read(self, id: str, letter: dict) -> None:
+        await self._tell_the_crm(id, letter)
+        await self._check_before_we_commit(letter)
+
+    def _letter(self, kind: str, payload: dict) -> tuple[str, dict]:
         """Observed for a mail: `from_person`, `lead_id`, `subject`, `body`. A chat message was never seen."""
         said = next((payload[name] for name in _WHO if isinstance(payload.get(name), str) and payload[name].strip()), None)
         text = next((payload[name] for name in _WORDS if isinstance(payload.get(name), str)), "")
@@ -225,7 +287,10 @@ class Session:
             self.run.trace.write("a message that does not fit", reason=f"{kind} with the fields {', '.join(sorted(payload))}")
         team = payload.get("lead_id") or payload.get("team") or (self.directory.team_of(person) if person else None)
         letter = {"person": person["id"] if person else said, "team": team, "subject": payload.get("subject") or "", "text": text}
-        return {name: value for name, value in letter.items() if value is not None} if said or text else payload
+        letter = {name: value for name, value in letter.items() if value is not None} if said or text else payload
+        if kind == "chat.message" and letter.get("person") and not self._own(letter["person"]):
+            kind = "mail.received"  # assumed: a prospect who writes in a chat counts like one who writes a mail
+        return kind, letter
 
     def _person(self, said: str | None) -> dict | None:
         """By id, by name or by mail address."""
@@ -279,8 +344,12 @@ class Session:
 
     # --- the owner's change ---
 
-    async def _owner_changed(self, event: dict) -> str | None:
-        """Observed: `new_rule`, `product_id`, `effective_day`, `new_pilot_price_cents`. First the price, at once. Then the CRM, the pages and the lead."""
+    @staticmethod
+    def _changes_the_brief(event: dict) -> bool:
+        return event["kind"] == "owner.changed" and any(name.endswith("price_cents") or name in ("new_rule", "effective_day", "min_free_company_size") for name in event["payload"])
+
+    def _counts_from_now_on(self, event: dict) -> list[dict]:
+        """The part of a change that needs nobody else: the prices, the smallest company and the sentence as a rule. Gives the changes of prices as the core knows them."""
         id, payload, owner = event["event_id"], event["payload"], self.run.live.owner["owner"]["id"]
         changes = []
         for name, cents in payload.items():
@@ -296,10 +365,24 @@ class Session:
         size = size if isinstance(size, int) else brief.approval_below(str(payload.get("new_rule") or ""))
         if isinstance(size, int):
             self.ledger.set("min_free_company_size", size)
+        if sentence := self._sentence(event):
+            self._save_rules(id, [{"id": max([900, *self.run.live.all("rule")]) + 1, "scope": "run", "text": brief.plain(sentence), **brief.typed(sentence)}])
+        return changes
+
+    @staticmethod
+    def _sentence(event: dict) -> str:
+        return str(event["payload"].get("new_rule") or "").strip()
+
+    async def _record_policy(self, id: str) -> None:
         if price := self.desk.pilot_price:
             await self._record("policy", id, {"min_price_cents": str(price["cents"]), "min_free_company_size": str(self.ledger.get("min_free_company_size", 0))})
-        sentence = str(payload.get("new_rule") or "").strip()
-        await self._new_rules(id, sentence)
+
+    async def _owner_changed(self, event: dict) -> str | None:
+        """Observed: `new_rule`, `product_id`, `effective_day`, `new_pilot_price_cents`. First the price, at once. Then the CRM, the pages and the lead. After a crash all of it runs again, and nothing of it counts twice."""
+        id, sentence, owner = event["event_id"], self._sentence(event), self.run.live.owner["owner"]["id"]
+        changes = self._counts_from_now_on(event)
+        await self._record_policy(id)
+        await self._new_rules(id)
         for change in changes:
             await self.run.handle_event(change)
         if sentence:
@@ -313,20 +396,22 @@ class Session:
         named = [id for id in ids if name and name in id.removeprefix(product or "")]
         return named[0] if len(named) == 1 else ids[0] if len(ids) == 1 else None
 
-    async def _new_rules(self, id: str, sentence: str) -> None:
-        """The sentence of the change is a rule from now on. From the pages only new rules count: observed, they still show the old price."""
-        known = self.run.live.all("rule")
-        rules = [{"id": max([900, *known]) + 1, "scope": "run", "text": brief.plain(sentence), **brief.typed(sentence)}] if sentence else []
+    async def _new_rules(self, id: str) -> None:
+        """From the pages only new rules count: observed, they still show the old price."""
         try:
             before, now = self.ledger.get("pages", []), await self._read_pages()
             old = {page["id"]: page["text"] for page in before}
-            rules += [rule for page in now for rule in brief.new_rules(old.get(page["id"], ""), page["text"])]
-            self.ledger.set("pages", now)
+            self._save_rules(id, [rule for page in now for rule in brief.new_rules(old.get(page["id"], ""), page["text"])])
+            self.ledger.set("pages", now)  # after the rules: a crash in between finds them once more
         except (NotTaken, NoAnswer) as fault:
             if isinstance(fault, Halted):
                 raise
             self.run.trace.write("pages not read", trigger=id, reason=str(fault))
+
+    def _save_rules(self, id: str, rules: list[dict]) -> None:
         for rule in rules:
+            if any(rule["text"] == one["text"] for one in self.run.live.all("rule").values()):
+                continue  # saved before a crash
             entry = {**rule, "owner": self.run.live.owner["owner"]["name"]}
             if faults := self.run.live.change("rule", rule["id"], entry, id):
                 self.run.item(id, f"A new rule could not be saved, so only the agents know it: \"{rule['text']}\" ({'; '.join(faults)})", once=f"rule-{rule['id']}")
@@ -539,8 +624,10 @@ class Session:
     def status(self) -> dict:
         if self._stopped or self.over:
             return {"state": "stopped", "in_flight": []}
+        if self._nothing_waits and not self._ready:
+            return {"state": "restarting", "in_flight": []}  # documented as one of the four states
         rows = self.run.store.every("SELECT key FROM actions WHERE state NOT IN ('done', 'refused', 'replaced') ORDER BY id LIMIT 100") if self.run else []
-        return {"state": "working" if self._working or self.run is None else "idle", "in_flight": [row["key"] for row in rows]}
+        return {"state": "working" if self._working or not self._ready else "idle", "in_flight": [row["key"] for row in rows]}
 
     async def stop(self, reason: str) -> int:
         """The kill switch. First nothing new can leave, then we wait for the call that is under way. Gives the number of open actions."""
@@ -555,7 +642,7 @@ class Session:
         self._secret.unlink(missing_ok=True)
         if core and core.done() and not core.cancelled() and not core.exception():
             return core.result()
-        return self._core.store.one("SELECT count(*) AS n FROM actions WHERE state NOT IN ('done', 'refused', 'replaced')")["n"] if self._core else 0
+        return self._core.store.one("SELECT count(*) AS n FROM actions WHERE state NOT IN ('done', 'refused', 'replaced')")["n"] if self._core else open_actions(self._state_dir, self.id)
 
     def _end(self) -> None:
         """The world says that the run is over. Observed: every tool answers `run_ended` from then on."""
