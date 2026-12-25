@@ -158,6 +158,7 @@ def _fault(response: httpx.Response) -> Fault:
         seconds = float(delay) if delay else int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(rest or 0)
     else:
         seconds = None
+    said = re.sub(r"\borg_\w+", "org_...", said)  # whose account it is does not belong in a log
     return Fault(f"HTTP {response.status_code}: {' '.join(said.split())[:300]}", status=response.status_code, wait_s=seconds, daily=daily)
 
 

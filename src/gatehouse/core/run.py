@@ -28,7 +28,7 @@ from gatehouse.core.proposals import FIRST_CAMPAIGN, Origin, Result, slot_time
 from gatehouse.core.store import Store, as_json, hash_of, run_file
 from gatehouse.core.trace import Trace
 
-_INNER_ID = {"mail.received": "mail_id", "approval.decided": "approval_id", "owner.changed": "change_id", "delivery.updated": "delivery_id", "call.updated": "call_id"}
+_INNER_ID = {"mail.received": "mail_id", "chat.message": "message_id", "approval.decided": "approval_id", "owner.changed": "change_id", "delivery.updated": "delivery_id", "call.updated": "call_id"}
 _OWNER_FACTS = {"away": bool, "approval_mode": bool, "campaign": str, "lift_hold": str}
 
 
@@ -50,9 +50,9 @@ class Run:
     def __init__(
         self, run_id: str, files: registry.Registry, doors: dict[str, Any], *, state_dir: Path, traces_dir: Path,
         think: Callable[[dict, Run], Awaitable[Work]] | None = None, timing: CoreTiming = CORE, sim_hours: bool = False,
-        start_lock: bool = True, at: Callable[[str, str], None] = lambda point, key: None,
+        start_lock: bool = True, at: Callable[[str, str], None] = lambda point, key: None, crew: Any = None,
     ):
-        """`think` is the agents' part. `at` is called at the points where a crash hurts most, for the crash tests."""
+        """`crew` are the agents. `think` takes their place in tests. `at` is called at the points where a crash hurts most, for the crash tests."""
         self.id, self.think, self._sim_hours, self._at = run_id, think, sim_hours, at
         self._file = run_file(state_dir, run_id)
         self.store = Store(self._file)
@@ -68,6 +68,9 @@ class Run:
         self._office = Office(run_id, self.store, self.clock, self.live, self.contacts, self.trace)
         self._exit = Exit(self._office, doors, timing, worker=self._worker, is_gone=self._is_gone, at=at)
         self.verdicts, self.try_out = self._exit.verdicts, self._exit.try_out
+        self.crew = crew
+        if crew:
+            crew.join(self)
 
     async def start(self, now: str | datetime | None = None) -> None:
         """Take the lock of this run, then finish what an earlier start left open."""
@@ -77,10 +80,15 @@ class Run:
                 raise AlreadyRunning(f"another copy of the agent already works on run '{self.id}'")
         if now:
             self.clock.move_to(now)
+            self.store.set("began_at", self.store.get("began_at") or stamp(self.clock.now()))
         self.trace.write("start", worker=self._worker, stopped=self._exit.stopped)
-        await self._catch_up()
+        if self.crew:
+            await self.crew.start()
+        await self._catch_up(starting=True)
 
     def close(self) -> None:
+        if self.crew:
+            self.crew.close()
         self.store.close()
         self._worker_file(self._worker).unlink(missing_ok=True)
         for file in (self._alive, self._only_copy):
@@ -114,13 +122,18 @@ class Run:
         """From now on no agent's own words leave without a verdict. `ask` gets one, or gives False when nobody can read them now."""
         self._exit.second_check = ask
 
-    async def work_due(self) -> None:
-        """What is due now: first the events that we could not work on, then the actions that wait."""
+    async def work_due(self, *, starting: bool = False) -> None:
+        """What is due now: first the events that we could not work on, then the actions that wait, then the jobs of the agents and what comes out of them."""
+        until = self.crew.deadline(starting=starting) if self.crew else None
         for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
             if self._is_due(row["id"]):
                 with suppress(Exception):  # it has its next try, and the others must go on
                     await self._work_on(row["id"], again=True)
         await self._exit.work_due()
+        if self.crew:
+            await self.crew.heartbeat.beat()
+            await self.crew.work(until)
+            await self._exit.work_due()
 
     async def stop(self, reason: str) -> int:
         """The kill switch. Gives the number of actions that are saved but not finished."""
@@ -150,7 +163,27 @@ class Run:
             raise
         if worked:
             await self.work_due()
+        self._answer(event["event_id"], "accepted")  # if there is no answer yet: its job goes on with the next event
         return json.loads(self.store.one("SELECT answer FROM events WHERE id = ?", event["event_id"])["answer"])
+
+    async def found(self, event: dict) -> None:
+        """An event that we found ourselves, when we asked for it. The caller goes on with what is due."""
+        with self.store.transaction():
+            self._hear(event)
+        with suppress(Exception):  # it has its next try, and the owner has an item about it
+            await self._work_on(event["event_id"])
+
+    def event_done(self, id: str) -> None:
+        """Everything that came out of this event is carried out."""
+        with self.store.transaction():
+            self._answer(id, "handled")
+            self.store.run("UPDATE events SET handled_at = coalesce(handled_at, ?) WHERE id = ?", stamp(self.clock.now()), id)
+            self.memory.empty_events(id)
+        self.trace.write("event handled", trigger=id)
+
+    def _answer(self, id: str, status: str) -> None:
+        """The first answer to an event stays."""
+        self.store.run("UPDATE events SET answer = coalesce(answer, ?) WHERE id = ?", as_json({"event_id": id, "status": status}), id)
 
     def _hear(self, event: dict) -> bool:
         """Save the event with everything that code can read from it itself. After this no crash can lose it."""
@@ -166,6 +199,8 @@ class Run:
         inner = str(inner) if inner and isinstance(inner, (str, int)) else None
         same = self.store.one("SELECT coalesce(same_as, id) AS id FROM events WHERE kind = ? AND inner_id = ? AND content = ? ORDER BY n LIMIT 1", kind, inner, content)
         person, team = self._writer(payload) if kind == "mail.received" else (None, None)
+        if kind == "chat.message" and payload.get("person") in self.live.own_people:
+            person = payload["person"]
         self.store.add(
             "events", id=id, kind=kind, inner_id=inner, content=content, payload=as_json(payload), person=person, team=team,
             campaign=self.store.get("campaign", FIRST_CAMPAIGN), at=stamp(self.clock.now()), same_as=same["id"] if same else None,
@@ -272,23 +307,26 @@ class Run:
             row = self.store.one("SELECT * FROM events WHERE id = ?", id)
             if row["handled_at"] is not None:
                 return False
-            stopped = self._exit.stopped
-            if not stopped and row["same_as"] is None:
+            if self._exit.stopped:
+                self._answer(id, "ignored")
+                self.trace.write("event ignored", trigger=id)
+                return True
+            if row["same_as"] is None:
                 try:
-                    await self._think(row)
+                    if await self._think(row):
+                        return True  # it is over when its job is carried out
                 except Exception as fault:
                     self._failed(row, row["tries"] + 1 if again else 1, f"{type(fault).__name__}: {fault}")
+                    fault.args = tuple(self._exit.without_tokens(str(part)) for part in fault.args)  # whoever catches it may send it on
                     raise
-            answer = as_json({"event_id": id, "status": "ignored" if stopped else "handled"})
-            with self.store.transaction():
-                self.store.run("UPDATE events SET answer = coalesce(answer, ?), handled_at = ? WHERE id = ?", answer, None if stopped else stamp(self.clock.now()), id)
-                self.memory.empty_events(id)
-            self.trace.write("event ignored" if stopped else "event handled", trigger=id)
+            self.event_done(id)
             return True
 
     def _is_due(self, id: str) -> bool:
         """Whether we may try an open event again now: nobody works on it at this moment, and its wait is over."""
         row, lock = self.store.one("SELECT * FROM events WHERE id = ?", id), self._events.get(id)
+        if self.crew and self.crew.is_open(id):
+            return False  # its job has its own waits
         return not self._exit.stopped and row["handled_at"] is None and not (lock and lock.locked()) and self._exit.is_due(row)
 
     def _failed(self, row: sqlite3.Row, tries: int, why: str) -> None:
@@ -304,16 +342,21 @@ class Run:
         elif row["tries"] == 0:
             self._exit.item(id, f"{what}: {why}. We try it again on our own, first on {parse(next_try):%Y-%m-%d %H:%M} UTC.{silent}")
 
-    async def _think(self, row: sqlite3.Row) -> None:
-        """Give the event to the agents and carry out what they return: opt-outs first, then memory, then proposals."""
+    async def _think(self, row: sqlite3.Row) -> bool:
+        """Give the event to the agents. Gives whether they have a job now that is not over.
+
+        `think` answers at once, and we carry out what it returns: opt-outs first, then memory, then proposals.
+        """
         id, payload = row["id"], json.loads(row["payload"])
         asked_here = (self.contacts.get("person", row["person"]) or {}).get("left_alone_because") == id
         if (because := self.contacts.left_alone(row["person"], row["team"])) and not asked_here:
             words = " ".join(str(payload.get("text", "")).split())[:200]
             self._exit.item(id, f"{self.contacts.name('person', row['person'])} wrote again: \"{words}\" But {because}, so we stay silent. An answer has to come from you.")
-            return
+            return False
+        if self.crew:
+            return self.crew.route(row)
         if self.think is None:
-            return
+            return False
         work = await self.think({"event_id": id, "kind": row["kind"], "virtual_now": row["at"], "payload": payload}, self)
         for opt_out in work.opt_outs:  # saved one by one: nothing that goes wrong after it takes an opt-out back
             self.leave_alone(**opt_out, because=id)
@@ -322,15 +365,16 @@ class Run:
                 self.memory.remember(**entry, source=id, source_time=row["at"])
         for proposal in work.proposals:
             await self.perform(proposal, replace(work.origin, trigger=id))
+        return False
 
-    async def _catch_up(self) -> None:
+    async def _catch_up(self, *, starting: bool = False) -> None:
         """First every event that was not finished, then every open action. The fixed keys keep anything from going out twice."""
         if self._exit.stopped:
             return
         for row in self.store.every("SELECT id FROM events WHERE handled_at IS NULL ORDER BY n"):
             with suppress(Exception):  # the owner has an item about it, and the others must go on
                 await self._work_on(row["id"])
-        await self.work_due()
+        await self.work_due(starting=starting)
 
     # --- other copies of this program ---
 

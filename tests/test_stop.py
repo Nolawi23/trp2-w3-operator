@@ -159,7 +159,7 @@ async def test_every_step_is_one_line_in_the_trace(market):
     assert line["trigger"] == event and line["agent"] == "conversation" and line["agent_version"] == market.run.live.get("agent", "conversation")["version"]
     assert line["context"] == [{"source": "thread", "size": 120}]
     assert (line["tier"], line["rule"]) == ("act_and_tell", None) and line["reason"]
-    assert line["versions"]["price per_change"] == 1 and line["versions"]["template no_discount"] == 1 and line["versions"]["rule 1"] == 1
+    assert line["versions"]["price per_change"] == 1 and line["versions"]["template no_discount"] == 1 and line["versions"]["rule 1"] == market.run.live.get("rule", 1)["version"]
     assert line["model"] is None and line["tokens"] is None and line["cost_cents"] is None
     assert line["virtual_time"].startswith("2026-12-28T09:00") and line["wall_time"]
     steps = [l["step"] for l in market.trace() if l.get("action") == f"reply:m-{event}"]

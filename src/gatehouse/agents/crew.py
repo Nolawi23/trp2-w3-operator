@@ -1,0 +1,315 @@
+"""The agents at work: which event goes to which agent, what is due, who works next, and what becomes of a result.
+
+The agents think, the core acts. A job ends with a saved result, and only then the core carries it out. So a crash, a second
+try or another model in the middle of a job cannot send anything.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sqlite3
+from collections.abc import Iterable
+from typing import Any
+
+from gatehouse.agents.files import Files
+from gatehouse.agents.gateway import BudgetUsed, Gateway, Moved, NoAnswer, Stopped, TimeIsUp
+from gatehouse.agents.heartbeat import Heartbeat
+from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
+from gatehouse.agents.loop import Loop
+from gatehouse.agents.reviewer import Reviewer
+from gatehouse.core.clock import stamp
+from gatehouse.core.proposals import Origin, behind
+from gatehouse.core.store import as_json, hash_of
+from gatehouse.reads import Reads
+
+RANK = {"mail.received": PEOPLE, "chat.message": PEOPLE, "approval.decided": OWED, "delivery.updated": OWED, "owed": OWED, "follow_up": FOLLOW_UP, "ask_first": NEW, "task": NEW, "plan": PLAN}
+_SAFE = ("opt_out", "decline", "hold", "remember", "note_rule", "forget_me", "hand_to_owner")  # what counts also when the job did not work out
+_FIRST = ("reply", "owed", "mail", "call")  # what people wait for goes out before what the owner has to decide
+
+
+class Crew:
+    def __init__(self, gateway: Gateway, reads: Reads | None = None):
+        self.gateway, self._reads, self.timing = gateway, reads, gateway.timing
+        self._tasks: dict[str, tuple[Job, asyncio.Task]] = {}
+
+    def join(self, run: Any) -> None:
+        """Start to work for this run. From now on no agent's own words leave without a second look."""
+        self._run, self._office, self._store, self._exit = run, run._office, run.store, run._exit
+        self._at = run._at
+        self.gateway.join(self._office, lambda: self._exit.stopped)
+        self.files = Files(self._office, self._exit, self._reads, self.timing)
+        self.reviewer = Reviewer(self.files, self.gateway)
+        self.loop = Loop(self.files, self.gateway, self.reviewer, self._store.path.with_name(f"{self._store.path.stem}.jobs.db"), self._at)
+        self.heartbeat = Heartbeat(self, run)
+        run.second_check(self.reviewer.ask)
+
+    async def start(self) -> None:
+        """What an earlier start left behind: threads of jobs that are over, and waits that begin anew."""
+        open_threads = {Job.of(row).thread for row in self._store.every("SELECT * FROM jobs WHERE state = 'open'")}
+        for thread in await self.loop.threads():
+            if thread not in open_threads:
+                await self.loop.forget(thread)
+        self._store.run("UPDATE jobs SET next_try = NULL WHERE state != 'done'")
+
+    def close(self) -> None:
+        for _, task in self._tasks.values():
+            task.cancel()
+        self.loop.close()
+
+    def deadline(self, *, starting: bool = False) -> float:
+        """When we have to give control back, on the gateway's clock."""
+        return self.gateway.clock() + (self.timing.start_slice_s if starting else self.timing.slice_s)
+
+    # --- who gets it ---
+
+    def route(self, event: sqlite3.Row) -> bool:
+        """Save the job of an event. Gives whether there is one. The triggers of the records are the whole table."""
+        if self._store.run("UPDATE jobs SET next_try = NULL WHERE event = ? AND state != 'done'", event["id"]):  # it came again
+            return True
+        if self._store.one("SELECT 1 FROM jobs WHERE event = ?", event["id"]):
+            return False
+        kind, payload = event["kind"], json.loads(event["payload"])
+        person, team, task, about = event["person"], event["team"], {}, event["id"]
+        decided, facts = None, {}
+        if kind in ("mail.received", "chat.message"):
+            facts["from"] = "own_people" if person in self._office.live.own_people else "prospect"
+        elif kind == "approval.decided":
+            decided = self._store.one("SELECT * FROM approvals WHERE event = ?", event["id"])
+            action = self._store.one("SELECT * FROM actions WHERE approval = ? ORDER BY id DESC LIMIT 1", decided["id"]) if decided else None
+            if action is None:
+                return self._no_route(event, "the decision changed nothing")
+            person, team = behind(self._store, action), action["team"]
+            facts, task, about = {"kinds": decided["kind"], "decision": decided["state"]}, {"answers": f"decision:{decided['id']}"}, f"{decided['id']}:{decided['state']}"
+        elif kind == "delivery.updated":
+            order = self._store.one("SELECT * FROM actions WHERE kind = 'pilot' AND team = ? AND json_extract(proposal, '$.number') = ? AND state IN ('done', 'unknown') ORDER BY id DESC LIMIT 1", payload.get("team"), payload.get("number"))
+            if order is None:
+                return self._no_route(event, "we know no such order")
+            person, team, task = behind(self._store, order), order["team"], {"answers": f"delivery:{event['id']}"}
+        for id, trigger in self._triggers():
+            if trigger.get("event") == kind and all(_fits(trigger.get(name), value) for name, value in facts.items()):
+                if "answers" in task and person is None:
+                    return self._no_route(event, "nobody there has ever written to us")
+                return self.add(id, kind, about, event=event["id"], person=person, team=team, task=task | ({"skill": trigger["skill"]} if "skill" in trigger else {}))
+        return self._no_route(event, "no agent has it as a trigger")
+
+    def _no_route(self, event: sqlite3.Row, why: str) -> bool:
+        self._office.trace.write("no route", trigger=event["id"], kind=event["kind"], reason=why)
+        return False
+
+    def _triggers(self) -> Iterable[tuple[str, dict]]:
+        return [(id, trigger) for id, record in sorted(self._office.live.all("agent").items()) for trigger in record["triggers"]]
+
+    def receiver(self, due: str) -> tuple[str, dict] | None:
+        """The agent for something that code found to be due."""
+        return next(((id, trigger) for id, trigger in self._triggers() if trigger.get("due") == due), None)
+
+    def add(self, agent: str, kind: str, about: str, *, event: str | None = None, person: str | None = None, team: str | None = None, task: dict | None = None) -> bool:
+        """One job per agent, trigger and subject, whatever happens in between. Gives whether it is new."""
+        id = f"job:{agent}:{kind}:{about}"
+        new = self._store.run(
+            "INSERT OR IGNORE INTO jobs (id, agent, kind, event, person, team, task, rank, saved_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", id, agent, kind, event, person, team, as_json(task or {}), RANK.get(kind, OWED), self._now(),
+        )
+        if new:
+            self._office.trace.write("job", trigger=event or about, agent=agent, action=id)
+            self._at("job_saved", id)
+        return bool(new)
+
+    def is_open(self, event: str) -> bool:
+        return self._store.one("SELECT 1 FROM jobs WHERE event = ? AND state != 'done'", event) is not None
+
+    # --- who works next ---
+
+    async def work(self, until: float) -> None:
+        """Work on all jobs that are due, several at once, until nothing is left or the time is up. What is not done goes on later."""
+        while True:
+            while self.gateway.clock() < until and (job := self._next()):
+                self._tasks[job.id] = (job, asyncio.create_task(self._one(job, until)))
+            if not self._tasks:
+                return
+            await asyncio.wait([task for _, task in self._tasks.values()], return_when=asyncio.FIRST_COMPLETED)
+
+    def _next(self) -> Job | None:
+        """Answers to people first. Never two jobs for one team, and one place stays free for people."""
+        if self._exit.stopped or len(self._tasks) >= self.timing.at_once:
+            return None
+        busy = {job.lane for job, _ in self._tasks.values()}
+        for row in self._store.every("SELECT * FROM jobs WHERE state != 'done' ORDER BY rank, n"):
+            job = Job.of(row)
+            if job.id in self._tasks or job.lane in busy or not self._exit.is_due(row):
+                continue
+            if job.answers_people or len(self._tasks) < self.timing.at_once - self.timing.kept_free:
+                return job
+        return None
+
+    async def _one(self, job: Job, until: float) -> None:
+        """One job, as far as it gets now. Nothing that goes wrong here stops the others."""
+        try:
+            while job.state == "open":
+                if self._office.live.get("agent", job.agent) is None:
+                    raise RuntimeError(f"there is no agent '{job.agent}'")
+                try:
+                    result = await self.loop.run(job, until)
+                except Moved as moved:
+                    old, moves = job.thread, job.moves + 1
+                    self._office.trace.write("begins again", trigger=job.trigger, agent=job.agent, action=job.id, reason=f"another model has to go on: {moved}")
+                    self._store.run("UPDATE jobs SET moves = ? WHERE id = ?", moves, job.id)
+                    await self.loop.forget(old)
+                    job = self._get(job.id)
+                    continue
+                if self._exit.stopped:
+                    return
+                self._store.run("UPDATE jobs SET state = 'result', result = ? WHERE id = ? AND state = 'open'", as_json(result), job.id)
+                self._at("result_saved", job.id)
+                job = self._get(job.id)
+            if job.state == "result" and not self._exit.stopped:
+                await self._carry_out(job, json.loads(job.result))
+        except (TimeIsUp, Stopped):
+            pass  # it stays open and goes on from its last step
+        except BudgetUsed as used:
+            self._store.run("UPDATE jobs SET next_try = ? WHERE id = ?", used.until, job.id)
+            self._office.trace.write("job waits", trigger=job.trigger, agent=job.agent, action=job.id, reason=str(used), next_try=used.until)
+            self._exit.item(f"budget:{self._now()[:10]}", f"{used}. Work that waits goes on the next day, answers to people first.", once=str(used))
+        except NoAnswer as none:
+            self._waits(job, str(none), models=True)
+        except Exception as fault:
+            self._waits(job, f"{type(fault).__name__}: {fault}")
+        finally:
+            self._tasks.pop(job.id, None)
+
+    def _waits(self, job: Job, why: str, *, models: bool = False) -> None:
+        """The job stays open and has its next try. The owner hears of it once, and once more after the fifth try. An outage of the models is told once for all jobs."""
+        tries, why = job.tries + 1, self._exit.without_tokens(why)
+        next_try = self._exit.next_try(tries)
+        self._store.run("UPDATE jobs SET tries = ?, next_try = ? WHERE id = ?", tries, next_try, job.id)
+        self._office.trace.write("job failed", trigger=job.trigger, agent=job.agent, action=job.id, reason=why, tries=tries, next_try=next_try)
+        what = f"The agent '{job.agent}' could not finish its work" + (f" for {self._office.name(job.person) or self._office.contacts.name('team', job.team)}" if job.person or job.team else "")
+        if models:
+            since = self._store.get("models_out_since")
+            if since is None:
+                self._store.set("models_out_since", since := self._now())
+            self._exit.item(f"models:{since}", f"No model answers since {since[:16]} UTC, so our agents wait: {why[:600]}. Rules, opt-outs, a stop and what you approved go on without them. We try again on our own.", once="models")
+        elif tries == 1:
+            self._exit.item(job.id, f"{what}: {why}. We try it again on our own.", once="first")
+        if self._exit.often_enough(tries):
+            self._exit.item(job.id, f"{what} in {tries} tries, the last one on {self._now()[:16]} UTC: {why[:600]}. {self._exit.goes_on}", once="tries")
+
+    def _get(self, id: str) -> Job:
+        return Job.of(self._store.one("SELECT * FROM jobs WHERE id = ?", id))
+
+    # --- what becomes of a result ---
+
+    async def _carry_out(self, job: Job, result: dict) -> None:
+        """Opt-outs first, then what the agent noted, then the actions. After a crash this runs again: fixed keys keep that harmless."""
+        if result["by"]:
+            self._store.run("DELETE FROM control WHERE key = 'models_out_since'")
+        kept, done_well = result["kept"], result["end"] == "enough"
+        if not done_well:
+            kept = [one for one in kept if one["tool"] in _SAFE]
+        for one in sorted(kept, key=lambda one: one["tool"] != "opt_out"):
+            if note := getattr(self, f"_note_{one['tool']}", None):
+                note(job, one)
+        if not done_well:
+            self._hand_over(job, result)
+        actions = sorted((one for one in kept if "proposal" in one), key=lambda one: one["tool"] not in _FIRST)
+        origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=result["usage"]["tokens_in"] + result["usage"]["tokens_out"], cost_cents=result["usage"]["list_cents"])
+        not_out = []
+        for n, one in enumerate(actions):
+            sent = await self._exit.perform(one["proposal"], origin)
+            if n == 0:
+                self._at("first_proposal", job.id)
+            if sent.status == "stopped":
+                raise Stopped
+            taken = sent.status == "refused" and one["tool"] == "call" and sent.rule is None
+            if sent.status == "refused" and one["tool"] == "reply" and not self._office.contacts.left_alone(job.person, job.team):
+                self._exit.item(job.id, f"Our answer to {self._office.name(job.person)} may not go out: {sent.reason}. The draft: \"{one['proposal']['text'][:1000]}\"", once="no answer")
+            if sent.status == "rewrite" or taken or sent.status == "refused" and "second check" in sent.reason:
+                not_out.append((one, sent.reason))
+        if not_out and job.attempt == 1:
+            return await self._once_more(job, "; ".join(f"{one['tool']}: {why}" for one, why in not_out))
+        for one, why in not_out:
+            self._hand_over(job, {"draft": one["proposal"].get("text", ""), "reasons": [why], "end": "it did not fit twice"})
+        await self._is_done(job, result)
+
+    async def _once_more(self, job: Job, why: str) -> None:
+        """The world changed between the draft and the sending. One new attempt with a fresh look at everything, then the owner has to."""
+        old = job.thread
+        self._store.run("UPDATE jobs SET state = 'open', result = NULL, attempt = attempt + 1, moves = 0, task = json_set(task, '$.last_time', ?) WHERE id = ?", why[:600], job.id)
+        self._office.trace.write("one more attempt", trigger=job.trigger, agent=job.agent, action=job.id, reason=why)
+        await self.loop.forget(old)
+
+    async def _is_done(self, job: Job, result: dict) -> None:
+        """The job and its event are over in one step. Then everything that was said in it is deleted."""
+        with self._store.transaction():
+            outcome = {"end": result["end"], "tools": [one["tool"] for one in result["kept"]], "usage": result["usage"], "turns": result["turns"], "by": result["by"]}
+            self._store.run("UPDATE jobs SET state = 'done', result = NULL, outcome = ?, done_at = ? WHERE id = ?", as_json(outcome), self._now(), job.id)
+            self._office.trace.write("job done", trigger=job.trigger, agent=job.agent, action=job.id, reason=result["end"], tools=outcome["tools"])
+            if job.event:
+                self._run.event_done(job.event)
+        self._at("before_thread_deleted", job.id)
+        await self.loop.forget(job.thread)
+        if any(one["tool"] == "forget_me" for one in result["kept"]):
+            await self._run.forget_person(job.person)
+
+    def _hand_over(self, job: Job, result: dict) -> None:
+        """The agent did not manage. The owner gets the last draft and the reasons, and has this person from now on."""
+        who = self._office.name(job.person) or self._office.contacts.name("team", job.team)
+        lines = [f"The agent '{job.agent}' could not finish its work{f' for {who}' if who else ''}: {result['end']}. Please take over."]
+        lines += [f"What stood in the way: {'; '.join(result['reasons'])[:800]}"] if result.get("reasons") else []
+        lines += [f"The last draft, not sent: \"{result['draft'][:1000]}\""] if result.get("draft") else []
+        self._exit.item(job.id, "\n".join(lines), once="hand over")
+        if job.person and job.person not in self._office.live.own_people:
+            self._office.contacts.mark("handed", person=job.person, because=f"an agent did not manage: {result['end']}", source=job.id)
+
+    # --- what an agent noted, one function for each tool ---
+
+    def _note_opt_out(self, job: Job, one: dict) -> None:
+        self._run.leave_alone(person=one.get("person"), team=one.get("team"), because=job.trigger)
+        if one.get("item"):
+            self._exit.item(job.id, one["item"], once="opt-out")
+
+    def _note_decline(self, job: Job, one: dict) -> None:
+        self._office.contacts.mark("declined", person=one.get("person"), team=one.get("team"), because=one["quote"], source=job.id)
+
+    def _note_hold(self, job: Job, one: dict) -> None:
+        self._office.contacts.mark("hold", person=one.get("person"), team=one.get("team"), because=one["why"], source=job.id)
+
+    def _note_hand_to_owner(self, job: Job, one: dict) -> None:
+        who = self._office.name(job.person)
+        self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
+        if job.person and job.person not in self._office.live.own_people:
+            self._office.contacts.mark("handed", person=job.person, because=one["reason"], source=job.id)
+
+    def _note_remember(self, job: Job, one: dict) -> None:
+        self._remember(job, **one["memory"])
+
+    def _remember(self, job: Job, scope: str, subject: str, key: str, value: str) -> None:
+        event = self._store.one("SELECT at FROM events WHERE id = ?", job.event) if job.event else None
+        self._run.memory.remember(scope, subject, key, value, source=job.trigger, source_time=event["at"] if event else None)
+
+    def _note_fit(self, job: Job, one: dict) -> None:
+        self._remember(job, "prospect", job.team, "fit", f"{one['fits']}. {one['why']}")
+        for fact in one["facts"]:
+            self._remember(job, "prospect", job.team, " ".join(fact["key"].lower().split()), fact["value"])
+
+    def _note_forecast(self, job: Job, one: dict) -> None:
+        self._store.run(
+            "INSERT OR IGNORE INTO forecasts (id, what, number, until, campaign, job, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            f"forecast:{hash_of([job.id, one['what'], one['until']])[:12]}", one["what"], one["number"], one["until"], self.files.campaign, job.id, self._now(),
+        )
+
+    def _note_assign_task(self, job: Job, one: dict) -> None:
+        about = f"{one['person']}:{self.files.campaign}:{one['task']['step']}" if one.get("person") and "step" in one["task"] else one["team"]
+        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=one["task"])
+
+    def _note_note_rule(self, job: Job, one: dict) -> None:
+        who = self._office.live.own_people.get(job.person, "Somebody of your team")
+        self._remember(job, "business", "rules", f"told {hash_of(one['text'])[:12]}", f"{one['text']} (said {who})")
+        self._exit.item(job.id, f"{who} told us a rule: \"{one['text']}\" Our agents keep to it from now on. Please make it a rule of yours if it should stay.", once=f"rule {one['text']}")
+
+    def _now(self) -> str:
+        return stamp(self._office.clock.now())
+
+
+def _fits(wanted: Any, value: str) -> bool:
+    return wanted is None or wanted == "any" or (value in wanted if isinstance(wanted, list) else value == wanted)

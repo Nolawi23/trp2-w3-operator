@@ -1,0 +1,363 @@
+"""What an agent can call, and what code answers. The model gives only what it alone can know: code adds the event, the person,
+the team, the template and the number, so an agent cannot aim at somebody else.
+
+`fits` means that the core would take it, worked out with the same facts and the same decision. Nothing leaves from here.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from jsonschema import Draft202012Validator
+
+from gatehouse import vocabulary
+from gatehouse.agents.files import Files, in_lines, outside
+from gatehouse.agents.job import Job
+from gatehouse.core.clock import parse
+from gatehouse.core.optout import written_by_them
+from gatehouse.core.store import hash_of
+
+_TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
+_CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of the claims that the text makes. Empty if it says nothing about the product."}
+_WHO = {"type": "string", "enum": ["me", "my team", "colleague"], "description": "Whom they mean: themselves, everybody in their team, or one colleague that they name."}
+
+
+def _spec(description: str, **fields: Any) -> dict:
+    """The parameters of a tool. A field whose name ends with an underscore may be left out."""
+    return {
+        "description": description,
+        "parameters": {"type": "object", "additionalProperties": False, "required": [name for name in fields if not name.endswith("_")], "properties": {name.rstrip("_"): schema for name, schema in fields.items()}},
+    }
+
+
+SPECS: dict[str, dict] = {
+    "reply": _spec(
+        "Answer the mail of this job. One mail gets one answer.", text=_TEXT, claims=_CLAIMS,
+        promises_={
+            "type": "array", "description": "Everything that this text promises to do later.",
+            "items": {"type": "object", "additionalProperties": False, "required": ["text"], "properties": {"text": _SHORT, "due": {"type": "string", "description": "Day, like 2026-12-30."}}},
+        },
+    ),
+    "mail": _spec(
+        "Write the mail of this job from its approved template.", slots={"type": "object", "description": "One text for every slot of the template, 300 characters at most each."}, claims_=_CLAIMS,
+        template_={"type": "string", "description": "Only if there are several templates."},
+    ),
+    "owed": _spec("Send the one message that this job is about: a promise that is due, a decision of the owner, or news about an order.", text=_TEXT, claims=_CLAIMS),
+    "call": _spec("Book a call with this person. Take a time from `free_slots`.", slot={"type": "string", "description": "Start time in UTC, like 2026-12-30T14:00Z."}),
+    "pilot": _spec("Ask the owner to order a pilot for this team, after they clearly said yes to it. Name what they want changed.", text=_TEXT, claims_=_CLAIMS),
+    "discount_request": _spec("Ask the owner for a discount for this team.", amount={"type": "number", "exclusiveMinimum": 0, "description": "How much comes off, in the currency of the offer."}, reason=_SHORT),
+    "ask": _spec("Ask or tell one of the owner's own people something. Never a prospect.", person={"type": "string", "description": "Id or name."}, text=_TEXT),
+    "remember": _spec(
+        "Keep one fact for later jobs.", about={"type": "string", "enum": ["person", "team", "work"]}, key={"type": "string", "minLength": 1, "maxLength": 60, "description": "What it is, in one or two words."}, value=_SHORT,
+    ),
+    "opt_out": _spec("They do not want to hear from us any more. Counts at once and for ever.", who=_WHO, colleague_=_SHORT, quote={**_SHORT, "description": "Their exact words from the mail."}),
+    "decline": _spec("They said no to the offer, but not to every contact.", who=_WHO, colleague_=_SHORT, quote={**_SHORT, "description": "Their exact words from the mail."}),
+    "forget_me": _spec("They asked us to delete what we know about them."),
+    "hand_to_owner": _spec("Give this to the owner, who takes over from here.", reason=_SHORT),
+    "nothing_to_do": _spec("End the job without a message.", reason=_SHORT),
+    "fit": _spec(
+        "End the research with a verdict.", fits={"type": "string", "enum": ["yes", "no", "unsure"]}, why=_SHORT,
+        facts_={"type": "array", "description": "What decides it.", "items": {"type": "object", "additionalProperties": False, "required": ["key", "value"], "properties": {"key": _SHORT, "value": _SHORT}}},
+    ),
+    "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT),
+    "forecast": _spec("Save what you expect, before it happens.", what=_SHORT, number={"type": "number"}, until={"type": "string", "description": "Day, like 2027-01-05."}),
+    "hold": _spec("Nothing goes to this team or person on our own until the owner lifts it.", team_={"type": "string"}, person_={"type": "string"}, why=_SHORT),
+    "note_rule": _spec("Keep a rule that one of the owner's people told us. It can only make us stricter.", text=_SHORT),
+    "team_directory": _spec("What the directory says about the team of this job."),
+    "free_slots": _spec("When the owner has time for a call in the next days."),
+    "order_status": _spec("How far an order of this team is.", number={"type": "integer", "minimum": 1}),
+    "read_message": _spec("One message of this thread in full.", id={"type": "string"}),
+    "load_skill": _spec("Load know-how from the list of skills.", id={"type": "string"}),
+}
+_CHECKS = {name: Draft202012Validator(spec["parameters"]) for name, spec in SPECS.items()}
+
+
+@dataclass
+class Outcome:
+    ok: bool
+    say: str
+    keep: dict | None = None  # {tool, key, ...}: what the job will carry out
+
+
+@dataclass
+class Desk:
+    """What the tools of one job work with."""
+
+    files: Files
+    job: Job
+    record: dict
+    kept: dict[str, dict] = field(default_factory=dict)  # what was accepted so far, by key
+    wrong_quotes: int = 0
+    loaded: list[str] = field(default_factory=list)  # skills
+
+    @property
+    def message(self) -> dict:
+        row = self.files.store.one("SELECT payload FROM events WHERE id = ?", self.job.event) if self.job.event else None
+        return json.loads(row["payload"]) if row else {}
+
+    def shown(self) -> list[dict]:
+        """The tools that the record allows and that make sense in this job."""
+        return [{"name": name, **SPECS[name]} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
+
+    def _applies(self, name: str) -> bool:
+        job, prospect = self.job, self.job.person is not None and self.job.person not in self.files.live.own_people
+        their_mail = job.kind == "mail.received" and job.event is not None
+        if name in ("reply", "owed", "mail", "call", "pilot", "discount_request") and prospect and self.files.contacts.left_alone(job.person, job.team):
+            return False  # they asked for silence already
+        match name:
+            case "reply":
+                return their_mail
+            case "opt_out" | "decline" | "forget_me":
+                return their_mail and prospect
+            case "pilot" | "discount_request":
+                return their_mail and prospect and job.team is not None
+            case "mail":
+                return "step" in job.task
+            case "owed":
+                return "answers" in job.task
+            case "call" | "free_slots":
+                return prospect and self.record["tools"].get("call", "never") != "never"
+            case "fit" | "team_directory" | "order_status":
+                return job.team is not None
+            case "remember":
+                return bool(self.record["memory"]["writes"])
+            case "load_skill":
+                return bool(self.record["skills"])
+        return True
+
+    def _ends(self) -> set[str]:
+        """The tools that can end this job. A mail needs an answer, an opt-out, a no, the owner, or a reason for silence."""
+        job, ends = self.job, {"hand_to_owner", "nothing_to_do"}
+        if job.kind == "mail.received" and job.person not in self.files.live.own_people:
+            return ends | {"reply", "opt_out", "decline"}
+        if "step" in job.task:
+            return ends | {"mail"}
+        if "answers" in job.task:
+            return ends | {"owed"}
+        if job.kind == "task":
+            return ends | {"fit"}
+        if job.kind == "plan":
+            return ends | {"assign_task"}
+        return set(SPECS) - {"remember", "forecast", *vocabulary.READ_TOOLS}
+
+    def enough(self) -> bool:
+        """Whether the job has what it needs. An opt-out for a colleague is no answer to the person who wrote."""
+        return bool({one["tool"] for one in self.kept.values() if not one.get("not_the_writer")} & self._ends())
+
+    def missing(self) -> str:
+        ends = self._ends()
+        return "call one of " + ", ".join(f"`{tool['name']}`" for tool in self.shown() if tool["name"] in ends)
+
+    async def take(self, calls: list[dict]) -> list[Outcome]:
+        """Every call of one answer, checked together. Opt-outs come first: nothing goes to somebody who asked for silence in the same mail."""
+        outcomes: dict[int, Outcome] = {}
+        for n, call in sorted(enumerate(calls), key=lambda one: one[1]["name"] != "opt_out"):
+            outcomes[n] = outcome = await self._one(call["name"], call["args"])
+            if outcome.ok and outcome.keep:
+                self.kept[outcome.keep["key"]] = {"tool": call["name"], **outcome.keep}
+        return [outcomes[n] for n in range(len(calls))]
+
+    async def _one(self, name: str, args: dict | None) -> Outcome:
+        if name not in SPECS or name not in {tool["name"] for tool in self.shown()}:
+            return Outcome(False, f"not possible: you have no tool '{name}' in this job")
+        if args is None:
+            return Outcome(False, "write again: the arguments were no valid JSON")
+        for error in _CHECKS[name].iter_errors(args):
+            return Outcome(False, f"write again: {error.json_path.removeprefix('$').removeprefix('.') or name}: {error.message[:200]}")
+        doer: Callable[..., Awaitable[Outcome]] = getattr(self, f"_{name}")
+        return await doer(**args)
+
+    # --- what ends in an action of the core ---
+
+    def _propose(self, proposal: dict, what: str) -> Outcome:
+        """The dry run: the same facts and the same decision as later, and nothing is saved."""
+        proposal = {name: value for name, value in proposal.items() if value not in (None, [])}  # a template may have no slots, so an empty {} stays
+        kind = proposal["kind"]
+        if kind in ("reply", "owed", "call", "pilot") and (silent := self._asked_for_silence()):
+            return Outcome(True, f"left out: {silent}. No answer, no apology, no last message")
+        result = self.files.try_out(proposal, self.job)
+        if result.status in ("unfit", "rewrite"):
+            return Outcome(False, f"write again: {result.reason}")
+        if result.status == "refused":
+            return Outcome(False, f"not possible: {f'rule {result.rule}: ' if result.rule else ''}{result.reason}")
+        keep = {"key": result.key, "proposal": proposal}
+        if result.status == "waiting":
+            return Outcome(True, f"fits, {what} waits for the owner ({result.reason})", keep)
+        return Outcome(True, "fits, it has gone out before" if result.status == "done" else f"fits, {what} goes out", keep)
+
+    def _asked_for_silence(self) -> str | None:
+        """The opt-out of the writer in this very answer. It is not saved yet, but it counts already."""
+        for one in self.kept.values():
+            if one["tool"] == "opt_out" and (one.get("team") or one.get("person") == self.job.person):
+                return "they asked to be left alone"
+        return None
+
+    async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
+        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": promises}, "your answer")
+
+    async def _owed(self, text: str, claims: list[str]) -> Outcome:
+        return self._propose({"kind": "owed", "answers": self.job.task["answers"], "text": text, "claims": claims}, "your message")
+
+    async def _mail(self, slots: dict, claims: list[str] | None = None, template: str | None = None) -> Outcome:
+        known = self.files.templates(self.job)
+        if template is None and len(known) > 1:
+            return Outcome(False, f"write again: name one of the templates {', '.join(known)}")
+        if template is not None and template not in known:
+            return Outcome(False, f"write again: there is no template '{template}' for this mail, only {', '.join(known)}")
+        if missing := sorted(set(known[template or next(iter(known))]["slots"]) - set(slots)):
+            return Outcome(False, f"write again: the slot '{missing[0]}' is missing")
+        if odd := [name for name, value in slots.items() if not isinstance(value, str)]:
+            return Outcome(False, f"write again: the slot '{odd[0]}' is no text")
+        proposal = {"kind": "mail", "person": self.job.person, "step": self.job.task["step"], "template": template or next(iter(known)), "claims": claims, "slots": slots}
+        return self._propose(proposal, "the mail")
+
+    async def _call(self, slot: str) -> Outcome:
+        try:
+            wanted = parse(slot)
+        except ValueError:
+            return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
+        free = await self.files.read("free_slots", default=[])
+        if wanted not in {parse(at) for at in free}:
+            return Outcome(False, f"write again: {slot} is not free. Free are: {', '.join(free[:8]) or 'no times at the moment'}")
+        return self._propose({"kind": "call", "person": self.job.person, "slot": f"{wanted:%Y-%m-%dT%H:%MZ}"}, "the invitation")
+
+    async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
+        number, open_one = self.files.next_number("pilot", self.job.team)
+        if open_one:
+            return Outcome(True, f"nothing to order: {open_one}")
+        return self._propose({"kind": "pilot", "team": self.job.team, "number": number, "text": text, "claims": claims}, "the order")
+
+    async def _discount_request(self, amount: float, reason: str) -> Outcome:
+        number, open_one = self.files.next_number("discount_request", self.job.team)
+        if open_one:
+            return Outcome(True, f"nothing to ask: {open_one}")
+        return self._propose({"kind": "discount_request", "team": self.job.team, "number": number, "amount_cents": max(1, round(amount * 100)), "reason": reason}, "the request")
+
+    async def _ask(self, person: str, text: str) -> Outcome:
+        own = self.files.live.own_people
+        found = [id for id, name in own.items() if person.strip().lower() in (id.lower(), name.lower(), name.split()[0].lower())]
+        if not found:
+            return Outcome(False, f"write again: '{person}' is none of the owner's people. They are {', '.join(f'{id} ({name})' for id, name in own.items())}")
+        return self._propose({"kind": "ask", "person": found[0], "text": text}, "your message")
+
+    # --- what the job notes ---
+
+    def _note(self, tool: str, say: str, **data: Any) -> Outcome:
+        return Outcome(True, f"fits, {say}", {"key": f"{tool}:{hash_of(data)[:12]}", **data})
+
+    async def _remember(self, about: str, key: str, value: str) -> Outcome:
+        scope, subject = {"person": ("prospect", self.job.person), "team": ("prospect", self.job.team), "work": ("work", self.job.team or "all")}[about]
+        if self.job.person in self.files.live.own_people:
+            scope, subject = "work", "all"
+        if scope not in self.record["memory"]["writes"]:
+            return Outcome(False, f"not possible: you may not remember anything about a {about}")
+        if subject is None:
+            return Outcome(False, f"write again: this job is about no {about}")
+        return self._note("remember", "kept", memory={"scope": scope, "subject": subject, "key": " ".join(key.lower().split()), "value": value})
+
+    def _whom(self, who: str, colleague: str | None) -> tuple[dict | None, str]:
+        """Only the writer, the writer's team, or somebody of that team."""
+        if who == "me":
+            return {"person": self.job.person}, ""
+        if who == "my team":
+            return ({"team": self.job.team} if self.job.team else {"person": self.job.person}), ""
+        team = self.files.people_of(self.job.team)
+        wanted = " ".join((colleague or "").lower().split())
+        found = [id for id, name in team.items() if wanted and (wanted in (id.lower(), name.lower()) or wanted in name.lower().split())]
+        if len(found) != 1:
+            return None, f"'{colleague or ''}' is {'more than one' if found else 'nobody'} of their team that we know. We know {', '.join(team.values())}"
+        return {"person": found[0]}, ""
+
+    def _stands_there(self, quote: str) -> bool:
+        said = self.message
+        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{written_by_them(str(said.get('text') or ''))}")
+
+    async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
+        whom, wrong = self._whom(who, colleague)
+        note = ""
+        if not self._stands_there(quote):
+            wrong = wrong or f"'{quote[:80]}' does not stand in their mail. Quote their exact words"
+        if wrong:
+            self.wrong_quotes += 1
+            if self.wrong_quotes < 2:
+                return Outcome(False, f"write again: {wrong}")
+            # In doubt for silence. Whom we cannot place, the owner has to
+            note = f"An agent read an opt-out in a mail from {self.files.name(self.job.person)}, but {wrong}. " + ("We count it all the same." if whom else "Please tell us whom they mean. Until then we leave the writer alone.")
+            whom = whom or {"person": self.job.person}
+        outcome = self._note("opt_out", "it counts from now on", **whom, quote=quote, item=note)
+        outcome.keep["not_the_writer"] = whom.get("person") not in (None, self.job.person)
+        return outcome
+
+    async def _decline(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
+        whom, wrong = self._whom(who, colleague)
+        if wrong or not self._stands_there(quote):
+            return Outcome(False, f"write again: {wrong or 'the quote does not stand in their mail. Quote their exact words'}")
+        outcome = self._note("decline", "no mail of a sequence goes there any more", **whom, quote=quote)
+        outcome.keep["not_the_writer"] = whom.get("person") not in (None, self.job.person)
+        return outcome
+
+    async def _forget_me(self) -> Outcome:
+        return self._note("forget_me", "what we know about them is deleted when this job is over", person=self.job.person)
+
+    async def _hand_to_owner(self, reason: str) -> Outcome:
+        return self._note("hand_to_owner", "the owner has it", reason=reason)
+
+    async def _nothing_to_do(self, reason: str) -> Outcome:
+        return self._note("nothing_to_do", "the job ends", reason=reason)
+
+    async def _fit(self, fits: str, why: str, facts: list[dict] | None = None) -> Outcome:
+        return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [])
+
+    async def _assign_task(self, agent: str, team: str, what: str, person: str | None = None) -> Outcome:
+        planned = {one["agent"] for one in self.kept.values() if one["tool"] == "assign_task" and one["team"] == team}
+        forecast = any(one["tool"] == "forecast" for one in self.kept.values())
+        task, wrong = self.files.may_assign(agent, team, person, what, forecast=forecast)
+        if wrong or agent in planned:
+            return Outcome(False, f"not possible: {wrong or f'{agent} has a task for this team already'}")
+        return self._note("assign_task", f"{agent} gets it", agent=agent, team=team, person=person, task=task)
+
+    async def _forecast(self, what: str, number: float, until: str) -> Outcome:
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d", until):
+            return Outcome(False, f"write again: '{until}' is not a day like 2027-01-05")
+        return self._note("forecast", "saved", what=what, number=number, until=until)
+
+    async def _hold(self, why: str, team: str | None = None, person: str | None = None) -> Outcome:
+        found = self.files.find(team=team, person=person)
+        if found is None:
+            return Outcome(False, f"write again: we know no team or person '{team or person}'. If the name is new to us, use `note_rule`")
+        return self._note("hold", "nothing goes there on our own", **found, why=why)
+
+    async def _note_rule(self, text: str) -> Outcome:
+        return self._note("note_rule", "every agent sees it from now on", text=text)
+
+    # --- reading, only for the team of this job ---
+
+    def _told(self, data: dict, nothing: str) -> str:
+        return outside(f"What the service says about {self.files.contacts.name('team', self.job.team)}", in_lines(data)) if data else nothing
+
+    async def _team_directory(self) -> Outcome:
+        return Outcome(True, self._told(await self.files.read("team_directory", self.job.team, default={}), "the directory says nothing about this team"))
+
+    async def _free_slots(self) -> Outcome:
+        return Outcome(True, ", ".join((await self.files.read("free_slots", default=[]))[:20]) or "no free times at the moment")
+
+    async def _order_status(self, number: int) -> Outcome:
+        return Outcome(True, self._told(await self.files.read("order_status", self.job.team, number, default={}), "the service does not answer"))
+
+    async def _read_message(self, id: str) -> Outcome:
+        return Outcome(*((True, text) if (text := self.files.message_of(self.job, id)) else (False, f"not possible: there is no message '{id}' in this thread")))
+
+    async def _load_skill(self, id: str) -> Outcome:
+        if id not in self.record["skills"]:
+            return Outcome(False, f"not possible: your skills are {', '.join(self.record['skills'])}")
+        if id not in self.loaded:
+            self.loaded.append(id)
+        return Outcome(True, self.files.live.get("skill", id)["text"])
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.replace("’", "'").replace("'", "").lower()).split())
