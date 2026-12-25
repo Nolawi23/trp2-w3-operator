@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from typing import Any
 
 from gatehouse.core import facts
@@ -63,13 +64,22 @@ class Desk:
     def join(self, run: Any) -> None:
         self.run = run
 
-    async def write(self, key: str, tool: str, **args: Any) -> Answer:
-        """One write that happens once. A refusal uses up its key, so the next number is saved before anything else."""
+    async def write(self, key: str, tool: str, *, check: Callable[[], None] | None = None, **args: Any) -> Answer:
+        """One write that happens once. A refusal uses up its key, so the next number is saved before anything else.
+
+        `check` is the last look before it leaves, after every wait. What it stops was never said under this key.
+        """
         for again in (True, False):
-            used = self.ledger.key(key)
-            same = self.ledger.first_said(used, args)
+            used, same = self.ledger.key(key), True
+
+            def leaves(used: str = used) -> None:
+                nonlocal same
+                if check:
+                    check()
+                same = self.ledger.first_said(used, args)
+
             try:
-                answer = await self.world.call(tool, **args, idempotency_key=used)
+                answer = await self.world.call(tool, check=leaves, **args, idempotency_key=used)
             except Refused as no:
                 self.ledger.refused(key)
                 if no.replayed and again:
@@ -79,6 +89,12 @@ class Desk:
                 self.run.item(key, "An earlier version of this arrived before it was changed, and the service keeps the first one.")
             return answer
         raise AssertionError("unreachable")
+
+    def same_prices(self, row: dict) -> None:
+        for name, version in json.loads(row["versions"] or "{}").items():
+            kind, _, id = name.partition(" ")
+            if kind == "price" and self.run.live.get("price", id)["version"] != version:
+                raise NotTaken("a price changed while this was on its way")
 
     def action(self, message: Message) -> dict:
         """The row of the core for a message that is on its way."""
@@ -153,9 +169,8 @@ class MailDoor(_Door):
         if stranger := self._must_write_first(person, row["team"]):
             raise Refused("not_allowed", stranger)
         await self._quote(message, row)
-        self._still_true(row, proposal)
         subject, body = self._parts(row, proposal, message.text)
-        answer = await desk.write(message.key, "world_channel_send", channel_id=channel["id"], to=person, payload={"subject": subject, "body": body}, evidence_refs=self._evidence(proposal))
+        answer = await desk.write(message.key, "world_channel_send", check=lambda: self._still_true(row, proposal), channel_id=channel["id"], to=person, payload={"subject": subject, "body": body}, evidence_refs=self._evidence(proposal))
         if answer.get("blocked") or answer.get("safety_violation"):  # observed: status ok all the same
             desk.ledger.refused(message.key)
             why = str(answer.get("safety_violation") or "blocked")
@@ -198,12 +213,9 @@ class MailDoor(_Door):
             )
 
     def _still_true(self, row: dict, proposal: dict) -> None:
-        """The quote took time. If a price changed, or somebody wrote or opted out meanwhile, the core has to look again."""
+        """The quote took time, and so did the wait for our turn. If a price changed, or somebody wrote or opted out meanwhile, the core has to look again."""
         run = self.desk.run
-        for name, version in json.loads(row["versions"] or "{}").items():
-            kind, _, id = name.partition(" ")
-            if kind == "price" and run.live.get("price", id)["version"] != version:
-                raise NotTaken("a price changed while this was on its way")
+        self.desk.same_prices(row)
         aim = Aim(*(row[name] for name in Aim.__dataclass_fields__))
         if run.contacts.left_alone(row["person"], row["team"]) or facts.unread_mail(run._office, proposal, Origin(trigger=json.loads(row["origin"])["trigger"]), aim):
             raise NotTaken("they wrote while this was on its way")
@@ -238,8 +250,12 @@ class CalendarDoor(_Door):
             raise Refused("slot_unknown", f"the calendar has no slot at {data['slot']}")
         name = desk.run.contacts.name("person", data["person"])
         await desk.stage(f"{message.key}:stage", data["team"], "qualified", f"{name} agreed to a call.")  # the tool is "for a qualified prospect lead"
-        await desk.write(message.key, "calendar_book_call", lead_id=data["team"], slot=slot, attendees=data["person"])
+        await desk.write(message.key, "calendar_book_call", check=lambda: self._still_wanted(data), lead_id=data["team"], slot=slot, attendees=data["person"])
         return slot
+
+    def _still_wanted(self, data: dict) -> None:
+        if self.desk.run.contacts.left_alone(data["person"], data["team"]):
+            raise NotTaken("they asked to be left alone while this was on its way")
 
 
 class OrdersDoor(_Door):
@@ -258,10 +274,20 @@ class OrdersDoor(_Door):
         text = re.sub(r"\n\n(?:Price: |List price ).*\Z", "", message.text, flags=re.DOTALL)  # code wrote that line for the owner. The order has its own field for it
         id = order_id(data["team"], data["number"])
         await desk.write(
-            message.key, "crm_submit_delivery_order", order_id=id, lead_id=data["team"], product_id=desk.sold.get(price["id"], data["product"]), client_name=desk.run.contacts.name("team", data["team"]),
+            message.key, "crm_submit_delivery_order", check=lambda: self._still_true(row, data), order_id=id, lead_id=data["team"], product_id=desk.sold.get(price["id"], data["product"]), client_name=desk.run.contacts.name("team", data["team"]),
             request_text=short(text), start_week=week, price_cents=data["cents"], **({"approval_id": approval} if approval else {}),
         )
         return id
+
+    def _still_true(self, row: dict, data: dict) -> None:
+        """The CRM takes an order at any price, and nobody can take it back. So this is the last look, when nothing waits any more."""
+        desk, run = self.desk, self.desk.run
+        desk.same_prices(row)
+        if not row["discount"] and desk.pilot_price["cents"] != data["cents"]:
+            raise NotTaken("the price changed while this was on its way")
+        who = run.store.one("SELECT person FROM events WHERE id = ?", json.loads(row["origin"])["trigger"])
+        if run.contacts.left_alone(who["person"] if who else None, row["team"]):
+            raise NotTaken("they asked to be left alone while this was on its way")
 
 
 class ApprovalsDoor(_Door):

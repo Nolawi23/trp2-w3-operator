@@ -530,9 +530,10 @@ class Session:
                 if not by_code:
                     self.ledger.put_out(f"{key}:post", "post", row["person"], f"For {self._name(row['person'])}: {row['text']}")
                 return self.ledger.gone_out(row["n"])
+            check = (lambda: self._still_to_ask(row["person"])) if key.startswith("ask:lead:") else None
             self.ledger.tried(row["n"])  # before it leaves: a question whose answer got lost is not asked again
             try:
-                said = await self.world.call("ask_person", persona_id=row["person"], question=row["text"])
+                said = await self.world.call("ask_person", check=check, persona_id=row["person"], question=row["text"])
             except Halted:
                 raise
             except (NotTaken, NoAnswer) as fault:
@@ -627,6 +628,12 @@ class Session:
                 self.ledger.put_out(key, "question", person, questions.TO_A_LEAD)
                 return self.ledger.question(key)
         return None
+
+    def _still_to_ask(self, person: str) -> None:
+        """A question waits until nothing else is under way, and in that time they may write."""
+        team = (self.run.contacts.get("person", person) or {}).get("team")
+        if self.run.contacts.left_alone(person, team) or self.run.quiet_until(person):
+            raise NotTaken("they asked for silence while this question waited")
 
     def _lead_said(self, person: str, reply: str, letter: dict) -> None:
         """A fact for their file. Only an opt-out in it counts like one in a mail."""

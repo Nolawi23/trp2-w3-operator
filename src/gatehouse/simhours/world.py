@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -66,11 +67,16 @@ class WorldClient:
         self._halted = asyncio.Event()
         self.ended = False  # the world says that the run is over
 
-    async def call(self, tool: str, **args: Any) -> Answer:
-        """The answer without its frame. Raises `Refused` when surely nothing was done, `NoAnswer` when nobody knows."""
+    async def call(self, tool: str, *, check: Callable[[], None] | None = None, **args: Any) -> Answer:
+        """The answer without its frame. Raises `Refused` when surely nothing was done, `NoAnswer` when nobody knows.
+
+        `check` runs when the turn has come, directly before the request. What it raises keeps the call from leaving.
+        """
         question = tool == QUESTION
         await self._wait_for_turn(question)
         try:
+            if check:
+                check()
             return await self._within(self._timing.question_gives_up_s if question else self._timing.call_gives_up_s, tool, args)
         finally:
             async with self._turn:
