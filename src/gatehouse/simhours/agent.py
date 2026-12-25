@@ -1,6 +1,7 @@
 """The operator: answers the five tools of Sim Hours over Relay and works on the open run.
 
 Start with: python -m gatehouse.simhours.agent
+With --models openrouter only OpenRouter is asked, never Gemini or Groq directly.
 With --stand-in nobody is written to: opt-outs, the owner's changes, decisions and the stop work, and no model is asked.
 """
 
@@ -18,9 +19,9 @@ from typing import Any
 
 import httpx
 
-from gatehouse import config
+from gatehouse import config, registry
 from gatehouse.agents.gateway import Gateway
-from gatehouse.agents.providers import KEYS, Provider, connect
+from gatehouse.agents.providers import KEYS, OPENAI_STYLE, Provider, connect
 from gatehouse.agents.spend import Spend
 from gatehouse.core.proposals import Origin
 from gatehouse.core.run import Work
@@ -133,6 +134,29 @@ def _key_of(name: str) -> str | None:
         return None
 
 
+def providers_for(only: str | None) -> dict[str, Provider]:
+    """With `only`, the key of no other provider is even read."""
+    return connect(lambda name: _key_of(name) if only is None or name == KEYS[only] else None)
+
+
+async def openrouter_state(key: str, spend: Spend, transport: httpx.AsyncBaseTransport | None = None) -> list[str]:
+    """For the start: which models, and what is left. A question that costs nothing. The key itself is never in it."""
+    lines = [f"{id}: {', then '.join(one['model'] for one in entry['openrouter_only'])}" for id, entry in sorted(registry.load(config.REGISTRY_DIR).all("model").items())]
+    try:
+        async with httpx.AsyncClient(timeout=10, transport=transport) as client:
+            reply = await client.get(f"{OPENAI_STYLE['openrouter']}/key", headers={"Authorization": f"Bearer {key}"})
+        data = reply.json()["data"] if reply.status_code == 200 else None
+        if data is None:
+            left = f"What is left on the key could not be read (HTTP {reply.status_code})"
+        elif data.get("limit_remaining") is None:
+            left = f"${data['usage']:.2f} used, the key has no limit"
+        else:
+            left = f"${data['limit_remaining']:.2f} of ${data['limit']:.2f} left on the key"
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as fault:
+        left = f"What is left on the key could not be read ({type(fault).__name__})"
+    return [*lines, left, f"${max(spend.cap_usd - spend.paid_usd, 0):.2f} of ${spend.cap_usd:.2f} left of our own cap"]
+
+
 def build(
     relay_key: str, *, agents: Callable[[Any], dict], state_dir: Path = config.STATE_DIR, captures_dir: Path = config.CAPTURES_DIR, traces_dir: Path = config.TRACES_DIR,
     transport: httpx.AsyncBaseTransport | None = None, timing: SessionTiming = SessionTiming(), world_timing: WorldTiming = WorldTiming(), core_timing: config.CoreTiming = TIMING,
@@ -147,13 +171,16 @@ def build(
     return RelayWorker(AgentHandler(store, captures, transport, open_session), store, captures, relay_key=relay_key, transport=transport, timing=config.RELAY)
 
 
-async def _run(relay_key: str, alone: bool) -> None:
+async def _run(relay_key: str, alone: bool, only: str | None) -> None:
     if alone:
         agents = stand_in
     else:
-        providers = connect(_key_of)
-        agents = with_models(providers, Spend(config.SPEND_FILE, config.PAID_CAP_USD, time.time))
+        providers, spend = providers_for(only), Spend(config.SPEND_FILE, config.PAID_CAP_USD, time.time)
+        agents = with_models(providers, spend, only=only)
         logger.info("The agents are joined. We have keys for: %s", ", ".join(sorted(providers)))
+        if only:
+            for line in await openrouter_state(_key_of(KEYS[only]), spend):
+                logger.info(line)
     worker = build(relay_key, agents=agents)
     for sig in (signal.SIGINT, signal.SIGTERM):
         asyncio.get_running_loop().add_signal_handler(sig, worker.stop)
@@ -162,12 +189,18 @@ async def _run(relay_key: str, alone: bool) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m gatehouse.simhours.agent", description="The operator for Sim Hours.")
-    parser.add_argument("--stand-in", action="store_true", help="run without agents: nobody is written to")
-    alone = parser.parse_args(argv).stand_in
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--stand-in", action="store_true", help="run without agents: nobody is written to")
+    choice.add_argument("--models", choices=["openrouter"], help="ask the models of this provider alone")
+    chosen = parser.parse_args(argv)
+    alone, only = chosen.stand_in, chosen.models
     try:
         relay_key = config.read_key(config.KEYS_FILE, config.RELAY_KEY_NAME)
     except config.ConfigError as exc:
         print(exc, file=sys.stderr)
+        return 2
+    if only and not _key_of(KEYS[only]):
+        print(f"No {KEYS[only]} in {config.KEYS_FILE}, and --models {only} asks nobody else. Add it, then start again.", file=sys.stderr)
         return 2
     if not alone and not any(_key_of(name) for name in KEYS.values()):
         print(f"No key for a model in {config.KEYS_FILE}, so no agent can work. Add one of {', '.join(KEYS.values())}, or use --stand-in.", file=sys.stderr)
@@ -176,7 +209,7 @@ def main(argv: list[str]) -> int:
     if alone:
         logger.warning("A stand-in takes the place of the agents: this program writes to nobody")
     try:
-        asyncio.run(_run(relay_key, alone))
+        asyncio.run(_run(relay_key, alone, only))
     except RelayAuthError as exc:
         print(exc, file=sys.stderr)
         return 1

@@ -42,8 +42,9 @@ class BudgetUsed(Exception):
 
 
 class Gateway:
-    def __init__(self, providers: dict[str, Provider], spend: Spend, *, timing: JobTiming = JOBS, pause: bool = True, clock: Callable[[], float] = time.monotonic):
-        self._providers, self.spend, self.timing, self._pause, self.clock = providers, spend, timing, pause, clock
+    def __init__(self, providers: dict[str, Provider], spend: Spend, *, timing: JobTiming = JOBS, pause: bool = True, clock: Callable[[], float] = time.monotonic, only: str | None = None):
+        """`only`: one provider alone. Then its own list in the registry counts, and no other."""
+        self._providers, self.spend, self.timing, self._pause, self.clock, self._list = providers, spend, timing, pause, clock, f"{only}_only" if only else "candidates"
         self._turns: dict[str, asyncio.Lock] = {}
         self._last: dict[str, float] = {}
         self._rests: dict[str, float] = {}  # model -> until when it stands at the end of the line
@@ -82,7 +83,7 @@ class Gateway:
 
     def _in_line(self, model_class: str) -> list[dict]:
         entry = self._office.live.get("model", model_class)
-        return sorted(entry["candidates"] if entry else (), key=lambda c: self._rests.get(f"{c['provider']}/{c['model']}", 0) > self.clock())
+        return sorted(entry.get(self._list, ()) if entry else (), key=lambda c: self._rests.get(f"{c['provider']}/{c['model']}", 0) > self.clock())
 
     def _out(self, candidate: dict, id: str) -> str | None:
         return "we have no key for it" if candidate["provider"] not in self._providers else "its limit of the day is used up" if self.spend.used_up(id) else None
