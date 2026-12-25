@@ -55,7 +55,10 @@ class Halted(NotTaken):
 class WorldClient:
     def __init__(self, url: str, token: str, *, transport: httpx.AsyncBaseTransport | None = None, timing: WorldTiming = WorldTiming()) -> None:
         remember_secret(token)
-        self._client = MCPHttpClient(url, bearer_token=token, transport=transport)
+        # The line stays open longer than our own limits, so that it is always we who give up. Until then the client may
+        # repeat a call by itself after a broken line or a 503, with the same arguments and so with the same key; a question never.
+        patience = httpx.Timeout(connect=5, read=timing.question_gives_up_s + 30, write=15, pool=15)
+        self._client = MCPHttpClient(url, bearer_token=token, transport=transport, timeout=patience)
         self._timing = timing
         self._turn = asyncio.Condition()
         self._waiting = self._running = 0  # calls that are no question
@@ -129,6 +132,11 @@ class WorldClient:
     async def _tell(self) -> None:
         async with self._turn:
             self._turn.notify_all()
+
+    async def quiet(self) -> None:
+        """Until no call is under way. After a halt this takes no longer than the limit of one call."""
+        async with self._turn:
+            await self._turn.wait_for(lambda: not (self._running or self._asking))
 
     @property
     def halted(self) -> bool:

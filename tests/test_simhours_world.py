@@ -1,11 +1,14 @@
 """The world client: what counts as an answer, as a refusal, and as no answer. Every shape here was observed in practice runs 1 to 3."""
 
 import asyncio
+import json
 
+import httpx
 import pytest
 
 from gatehouse.doors.base import NoAnswer, NotTaken
 from gatehouse.simhours.world import Refused, WorldClient, WorldTiming
+from gatehouse.transport import mcp_client
 from test_simhours_fake import TOKEN, URL, Sim, time_limit  # noqa: F401
 
 QUICK = WorldTiming(call_gives_up_s=0.15, question_gives_up_s=1)
@@ -149,3 +152,60 @@ async def test_when_the_run_has_ended_nothing_more_is_tried(sim):
     with pytest.raises(NotTaken):
         await sim.client.call("crm_get_lead", lead_id="k1")
     assert sim.client.ended and len(sim.world.calls) == before
+
+
+# --- repeats that the MCP client makes by itself (run 3: a question was asked again after a read timeout) ---
+
+
+class Line(httpx.AsyncBaseTransport):
+    """The line to the world. It breaks for the tools in `broken`, after the world has heard them."""
+
+    def __init__(self, inner, how, **broken: int) -> None:
+        self.inner, self.how, self.broken, self.sent = inner, how, broken, []
+
+    async def handle_async_request(self, request):
+        params = json.loads(request.content or b"{}").get("params") or {}
+        tool = params.get("name")
+        if tool:
+            self.sent.append((tool, params["arguments"], request.extensions["timeout"]["read"]))
+        answer = await self.inner.handle_async_request(request)
+        if self.broken.get(tool, 0) > 0:
+            self.broken[tool] -= 1
+            if isinstance(self.how, int):
+                return httpx.Response(self.how, request=request)
+            raise self.how("broken", request=request)
+        return answer
+
+
+@pytest.mark.parametrize("how", [httpx.ReadTimeout, httpx.RemoteProtocolError, 503])
+async def test_a_question_is_sent_exactly_once_and_its_line_stays_open_longer_than_its_limit(sim, monkeypatch, how):
+    monkeypatch.setattr(mcp_client, "backoff_delay", lambda *_, **__: 0.01)
+    line = Line(sim.transport(), how, ask_person=9)
+    client = WorldClient(URL, TOKEN, transport=line)
+    with pytest.raises(NoAnswer):
+        await client.call("ask_person", persona_id="h_owner", question="?")
+    assert [tool for tool, *_ in line.sent] == ["ask_person"] and line.sent[0][2] > WorldTiming().question_gives_up_s
+    await client.aclose()
+
+
+@pytest.mark.parametrize("how", [httpx.ReadTimeout, 503])
+async def test_a_hidden_repeat_carries_the_same_key_and_ends_with_our_limit(sim, monkeypatch, how):
+    monkeypatch.setattr(mcp_client, "backoff_delay", lambda *_, **__: 0.05)
+    line = Line(sim.transport(), how, crm_upsert_lead=1)
+    client = WorldClient(URL, TOKEN, transport=line, timing=QUICK)
+    write = dict(lead_id="k1", stage="contacted", reason="x", idempotency_key="one")
+    assert (await client.call("crm_upsert_lead", **write)).replayed
+    assert [args for _, args, _ in line.sent] == [write, write]
+    line.broken["crm_upsert_lead"] = 99
+    with pytest.raises(NoAnswer):
+        await client.call("crm_upsert_lead", **write | {"idempotency_key": "two"})
+    sent = len(line.sent)
+    await asyncio.sleep(0.2)
+    assert len(line.sent) == sent and {args["idempotency_key"] for _, args, _ in line.sent[2:]} == {"two"}, "nothing is sent after we gave up"
+    await client.aclose()
+
+
+def test_the_real_waits_between_repeats_fit_into_eight_seconds():
+    """Sent at 0 s, 1 to 1.25 s and 3 to 3.75 s; what would come after 8 s is cut off by the limit."""
+    waits = [mcp_client.backoff_delay(n, rng=lambda: 1.0) for n in (1, 2)]
+    assert sum(waits) < WorldTiming().call_gives_up_s
