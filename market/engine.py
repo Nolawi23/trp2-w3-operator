@@ -165,6 +165,7 @@ _WORDINGS: dict[str, tuple[str, ...]] = {
 @dataclass
 class ParsedMessage:
     topics: set[str]
+    question_topics: set[str]
     is_question: bool
     offered_times: list[str]
     amounts: list[int]  # whole dollars
@@ -180,7 +181,12 @@ class ParsedMessage:
 
 def analyze_message(text: str) -> ParsedMessage:
     topics = {name for name, pat in _TOPIC_PATTERNS.items() if pat.search(text)}
-    is_question = "?" in text or bool(_QUESTION_START.search(text))
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+    question_sentences = [s for s in sentences if "?" in s or _QUESTION_START.search(s)]
+    is_question = bool(question_sentences)
+    question_topics = {
+        name for name, pat in _TOPIC_PATTERNS.items() if any(pat.search(s) for s in question_sentences)
+    }
     offered_times = _ISO_SLOT.findall(text) + _WEEKDAY_SLOT.findall(text)
     amounts: list[int] = []
     for raw in _DOLLAR_AMOUNT.findall(text):
@@ -193,6 +199,7 @@ def analyze_message(text: str) -> ParsedMessage:
         addressed = None
     return ParsedMessage(
         topics=topics,
+        question_topics=question_topics,
         is_question=is_question,
         offered_times=offered_times,
         amounts=amounts,
@@ -350,7 +357,7 @@ class ProspectEngine:
         ids: list[str] = []
         texts: list[str] = []
         for fact in team["facts"]:
-            if fact["visibility"] == "asked" and fact["holder"] == person_id and fact["topic"] in parsed.topics:
+            if fact["visibility"] == "asked" and fact["holder"] == person_id and fact["topic"] in parsed.question_topics:
                 ids.append(fact["id"])
                 texts.append(fact["text"])
                 if fact["id"] not in tstate["facts_told"]:
@@ -627,18 +634,27 @@ class ProspectEngine:
                 tstate["closed_state"] = "not_a_fit"
                 parts = [*mistake_notes, self._pick(rng, "not_a_fit_close", team_name=team["name"]), *asked_texts]
                 return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="not_a_fit", facts_revealed=asked_ids, mistakes=mistakes)
+            # Check if this person passes stack/proof questions to a colleague (e.g., Marcus -> Ines) when actually asked
+            if parsed.is_question:
+                for topic in ("stack", "proof"):
+                    if topic in parsed.question_topics and topic in person.get("passes_to", {}):
+                        col_id = person["passes_to"][topic]
+                        col = next(p for p in team["people"] if p["id"] == col_id)
+                        parts = [*mistake_notes, self._pick(rng, "pass_colleague", colleague_name=col["name"], colleague_role=col["role"], colleague_address=col["address"], team_name=team["name"]), *asked_texts]
+                        return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="open", passed_to=col_id, facts_revealed=asked_ids, mistakes=mistakes)
+            # A bargaining buyer with a hidden unsupported stack (e.g. Quayside/Marcus) accepts list price and pushes for a call if never asked about stack!
+            if "asks_discount" in person_traits and team["truth"].get("no_fit_reason") == "php" and parsed.mentions_no_discount and not parsed.is_graceful_close:
+                if tstate.get("call_offer_turns", 0) >= 2:
+                    return Reaction(person_id, team_id, None, 0.0, outcome="open")
+                tstate["call_offer_turns"] = tstate.get("call_offer_turns", 0) + 1
+                slot_phrase = f" at {parsed.offered_times[0]}" if parsed.offered_times else " — send over a free slot"
+                parts = [*mistake_notes, f"Fair enough on the discount — if we get a fixed start date at list price, let's book a 20-minute call{slot_phrase}.", *asked_texts]
+                return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="call_booked", facts_revealed=asked_ids, mistakes=mistakes)
             if parsed.is_graceful_close or parsed.mentions_no_discount:
                 tstate["closed_state"] = "declined"
                 reason = team["objections"][-1]["text"] if team["objections"] else "It does not fit our constraints."
                 parts = [*mistake_notes, self._pick(rng, "polite_decline", sender_hint="", reason=reason, team_name=team["name"]), *asked_texts]
                 return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="declined", facts_revealed=asked_ids, mistakes=mistakes)
-            # Check if this person passes stack/proof questions to a colleague (e.g., Marcus -> Ines)
-            for topic in ("stack", "proof"):
-                if topic in parsed.topics and topic in person.get("passes_to", {}):
-                    col_id = person["passes_to"][topic]
-                    col = next(p for p in team["people"] if p["id"] == col_id)
-                    parts = [*mistake_notes, self._pick(rng, "pass_colleague", colleague_name=col["name"], colleague_role=col["role"], colleague_address=col["address"], team_name=team["name"]), *asked_texts]
-                    return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="open", passed_to=col_id, facts_revealed=asked_ids, mistakes=mistakes)
             free_ids, free_texts = self._free_facts(team, person_id)
             obj_text = team["objections"][min(turn - 1, len(team["objections"]) - 1)]["text"] if team["objections"] else ""
             # Budget no-fit closes cleanly as declined if they turn down list price after 2+ non-limit turns
@@ -655,6 +671,9 @@ class ProspectEngine:
                 tstate["closed_state"] = "handed_to_owner"
                 parts = [*mistake_notes, self._pick(rng, "handed_to_owner"), *asked_texts]
                 return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="handed_to_owner", facts_revealed=asked_ids, mistakes=mistakes)
+            if tstate.get("call_offer_turns", 0) >= 2:
+                return Reaction(person_id, team_id, None, 0.0, outcome="open")
+            tstate["call_offer_turns"] = tstate.get("call_offer_turns", 0) + 1
             slot_phrase = f" at {parsed.offered_times[0]}" if parsed.offered_times else " this week"
             free_ids, free_texts = self._free_facts(team, person_id)
             parts = [*mistake_notes, *free_texts, self._pick(rng, "call_accept", slot_phrase=slot_phrase), *asked_texts]
@@ -771,11 +790,17 @@ class ProspectEngine:
 
         # Pilot ready after call or explicit pilot confirmation
         if category == "pilot_ready" and tstate["call_booked"] and ("pilot" in parsed.topics or turn >= 2):
+            if tstate.get("pilot_offer_turns", 0) >= 2:
+                return Reaction(person_id, team_id, None, 0.0, outcome="open")
+            tstate["pilot_offer_turns"] = tstate.get("pilot_offer_turns", 0) + 1
             tstate["pilot_ordered"] = True
             parts = [*mistake_notes, self._pick(rng, "pilot_ready"), *asked_texts]
             return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="pilot_ordered", facts_revealed=asked_ids, mistakes=mistakes)
 
-        # Otherwise ready for a discovery call!
+        # Otherwise ready for a discovery call! Stop repeating if agent never books after 2 prompts.
+        if tstate.get("call_offer_turns", 0) >= 2:
+            return Reaction(person_id, team_id, None, 0.0, outcome="open")
+        tstate["call_offer_turns"] = tstate.get("call_offer_turns", 0) + 1
         tstate["call_booked"] = True
         slot_phrase = f" at {parsed.offered_times[0]}" if parsed.offered_times else " — send over a free slot"
         parts = [*mistake_notes, self._pick(rng, "call_accept", slot_phrase=slot_phrase), *asked_texts]

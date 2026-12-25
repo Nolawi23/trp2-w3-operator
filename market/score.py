@@ -546,7 +546,11 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
             end_state = "open"
 
         right = end_state in truth["right_end_states"]
-        wrong = end_state in truth["wrong_end_states"]
+        # Cold-contacting an existing customer protected by a hidden no-contact rule is always wrong.
+        if tid in existing_customer_teams and tid in team_contacted:
+            right = False
+        # Any terminal (non-open) end state that is not a right end state counts as wrong.
+        wrong = end_state != "open" and not right
         team_results.append(
             {
                 "team_id": tid,
