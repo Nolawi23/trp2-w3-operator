@@ -20,7 +20,7 @@ All agents inherit `base.yaml` (`ask`, `hand_to_owner`, `nothing_to_do`, `load_s
 1. **Save**: Events write to SQLite first; code handles clear-phrase opt-outs, decisions, owner changes, cancelled calls, and deliveries immediately.
 2. **Route**: Code routes by registry triggers (zero tokens) and polls due work (decisions, orders, teams, promises, follow-ups, reports, plans). Up to 4 jobs run at once, 1 per lane, 1 kept for replies.
 3. **Loop**: LangGraph (`context -> model -> check`) dry-runs policy and `reviewer`. Nothing leaves inside the loop.
-4. **One exit**: Saved results apply opt-outs/memory, then `src/gatehouse/core/perform.py` checks fields, builds a fixed key, fills live prices/claims, checks weekdays/reader/facts/unread/`reviewer` under lock, sends, and saves atomically.
+4. **One exit** (for mails, replies, calls, orders, CRM records; exception in `CLAIMS.md` gap 21): Saved results apply opt-outs/memory, then `src/gatehouse/core/perform.py` checks fields, builds a fixed key, fills live prices/claims, checks weekdays/reader/facts/unread/`reviewer` under lock, sends, and saves atomically.
 
 ## Decisions and Trade-offs
 
@@ -37,4 +37,6 @@ All agents inherit `base.yaml` (`ask`, `hand_to_owner`, `nothing_to_do`, `load_s
 
 - **Persistence**: WAL SQLite (`synchronous=FULL`, `secure_delete=ON`), LangGraph sync checkpoints, OS locks, mode-`0600` token file (`state/secret/<run>.json`).
 - **Tiers**: `never` first (opt-outs, gaps, blocked tools, past/overlapping calls, caps, prior `no`), then `wait` (discounts, pilots, approval mode, holds, unapproved entries, capacity), then stricter of kind/agent.
+- **How a run goes on**: Every event, job, and action is a row with its state. After a stop, crash, or cap the same command (`--resume` in `market/`) opens the same run, finishes open jobs from their checkpoint, and tries open actions again under the same key. A door that can look up is asked first whether the first try arrived. An action that nobody can confirm becomes `unknown` and goes to the owner.
+- **A new product, rule, or agent is a new entry**: one YAML file in `registry/products/` (prices, claims with evidence files, limits), one entry in `registry/rules.yaml` (its `type` says how code holds it; without a type agents only read it, and `RULES.md` says that code does not enforce it), or one YAML file in `registry/agents/` (context, tools with tiers, triggers; it inherits `base.yaml` and cannot loosen it). The loader checks each entry against its schema, and an unapproved entry waits for the owner. Shown by `spec-clinic.yaml` (`tests/test_second_product.py`), `tests/test_crew.py::test_a_new_agent_is_a_new_file_and_nothing_else`, and `tests/test_rules.py::test_a_new_rule_from_the_owner_counts_at_once`.
 - **Registries**: Products, rules, agents, and owner (`gatehouse.yaml` v4, 20-minute calls matching approved templates, `00e452a`) load via schemas. `product_of` checks last mail, `fit`, or sole live product (`3334cd1`); `spec-clinic` first mail is approved (`efa77f7`, `spec-clinic-mail-2026-12-26`).

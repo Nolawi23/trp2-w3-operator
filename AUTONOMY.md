@@ -1,6 +1,6 @@
 # Autonomy Boundaries
 
-All writes leave via `src/gatehouse/core/perform.py`; tiers (`act`, `act_and_tell`, `wait`, `never`) hold in `src/gatehouse/core/policy.py`. Traces below come from `traces/real-30x28-b.jsonl` (`192633e`) and `traces/real-30x28-c.jsonl` (`b82a053`).
+Every mail, reply, call, order, and CRM record leaves via `src/gatehouse/core/perform.py` (exception: code's own start questions in Sim Hours, `CLAIMS.md` gap 21); tiers (`act`, `act_and_tell`, `wait`, `never`) hold in `src/gatehouse/core/policy.py`. Traces below come from `traces/real-30x28-b.jsonl` (`192633e`) and `traces/real-30x28-c.jsonl` (`b82a053`).
 
 ## Alone (`act` / `act_and_tell`)
 
