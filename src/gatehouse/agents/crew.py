@@ -344,9 +344,14 @@ class Crew:
         self._run.memory.remember(scope, subject, key, value, source=job.trigger, source_time=event["at"] if event else None)
 
     def _note_fit(self, job: Job, one: dict) -> None:
-        self._remember(job, "prospect", job.team, "fit", f"{one['fits']}. {one['why']}")
+        several = len(self.files.products) > 1
+        self._remember(job, "prospect", job.team, "fit", f"{one['fits']}{', ' + one['product'] if several and one.get('product') else ''}. {one['why']}")
         for fact in one["facts"]:
             self._remember(job, "prospect", job.team, " ".join(fact["key"].lower().split()), fact["value"])
+        if several and one.get("product"):
+            self._remember(job, "prospect", job.team, "product", one["product"])
+        if several and one["fits"] != "no" and (why := self.files.no_first_mail(job.team)):
+            self._exit.item(job.id, f"No first mail can start: {why}. Their need, as far as we know: {one['why']} Please decide it.", once="which product")
 
     def _note_forecast(self, job: Job, one: dict) -> None:
         self._store.run(

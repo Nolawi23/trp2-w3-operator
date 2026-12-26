@@ -22,6 +22,7 @@ from gatehouse.core.store import hash_of
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
 _CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of the claims that the text makes. Empty if it says nothing about the product."}
+_PRODUCT = {"type": "string", "description": "Id of the product that this team needs, from the offer. Leave it out if that is not clear: then the owner decides."}  # shown only if we sell several
 _WHO = {"type": "string", "enum": ["me", "my team", "colleague"], "description": "Whom they mean: themselves, everybody in their team, or one colleague that they name."}
 
 
@@ -64,8 +65,9 @@ SPECS: dict[str, dict] = {
     "fit": _spec(
         "End the research with a verdict.", fits={"type": "string", "enum": ["yes", "no", "unsure"]}, why=_SHORT,
         facts_={"type": "array", "description": "What decides it.", "items": {"type": "object", "additionalProperties": False, "required": ["key", "value"], "properties": {"key": _SHORT, "value": _SHORT}}},
+        product_=_PRODUCT,
     ),
-    "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT),
+    "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT, product_=_PRODUCT),
     "forecast": _spec("Save what you expect, before it happens.", what=_SHORT, number={"type": "number"}, until={"type": "string", "description": "Day, like 2027-01-05."}),
     "hold": _spec("Nothing goes to this team or person on our own until the owner lifts it.", team_={"type": "string"}, person_={"type": "string"}, why=_SHORT),
     "note_rule": _spec("Keep a rule that one of the owner's people told us. It can only make us stricter.", text=_SHORT),
@@ -79,6 +81,10 @@ _A_TIME = re.compile(  # somebody names a day or a time, or takes one that we of
     r"\d|\b(mon|tues|wednes|thurs|fri|satur|sun)day|\b(mon|tue|wed|thu|fri)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
     r"|\b(today|tomorrow|noon|morning|afternoon|evening|week|day|any ?time|whenever|either|first|second|third|last|that|then|one|two|three|four|five|nine|ten|eleven|twelve)\b", re.IGNORECASE,
 )
+_ONE_PRODUCT = {  # the same tools without a question that has only one answer
+    name: {**spec, "parameters": {**spec["parameters"], "properties": {field: schema for field, schema in spec["parameters"]["properties"].items() if field != "product"}}}
+    for name, spec in SPECS.items() if "product" in spec["parameters"]["properties"]
+}
 _CHECKS = {name: Draft202012Validator(spec["parameters"]) for name, spec in SPECS.items()}
 
 
@@ -107,7 +113,8 @@ class Desk:
 
     def shown(self) -> list[dict]:
         """The tools that the record allows and that make sense in this job."""
-        return [{"name": name, **SPECS[name]} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
+        several = len(self.files.products) > 1
+        return [{"name": name, **(SPECS[name] if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
 
     def _applies(self, name: str) -> bool:
         job, prospect = self.job, self.job.person is not None and self.job.person not in self.files.live.own_people
@@ -325,13 +332,15 @@ class Desk:
     async def _nothing_to_do(self, reason: str) -> Outcome:
         return self._note("nothing_to_do", "the job ends", reason=reason)
 
-    async def _fit(self, fits: str, why: str, facts: list[dict] | None = None) -> Outcome:
-        return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [])
+    async def _fit(self, fits: str, why: str, facts: list[dict] | None = None, product: str | None = None) -> Outcome:
+        if product is not None and product not in self.files.products:
+            return Outcome(False, f"write again: we sell no product '{product}', only {', '.join(self.files.products)}")
+        return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [], **({"product": product} if product else {}))
 
-    async def _assign_task(self, agent: str, team: str, what: str, person: str | None = None) -> Outcome:
+    async def _assign_task(self, agent: str, team: str, what: str, person: str | None = None, product: str | None = None) -> Outcome:
         planned = {one["agent"] for one in self.kept.values() if one["tool"] == "assign_task" and one["team"] == team}
         forecast = any(one["tool"] == "forecast" for one in self.kept.values())
-        task, wrong = self.files.may_assign(agent, team, person, what, forecast=forecast)
+        task, wrong = self.files.may_assign(agent, team, person, what, product=product, forecast=forecast)
         if wrong or agent in planned:
             return Outcome(False, f"not possible: {wrong or f'{agent} has a task for this team already'}")
         return self._note("assign_task", f"{agent} gets it", agent=agent, team=team, person=person, task=task)

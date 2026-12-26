@@ -243,12 +243,17 @@ def slot_time(slot: str):
 
 
 def product_of(store: Store, live, team: str | None, *, sells_orders: bool = False) -> str | None:
-    """The product of our last mail to this team or, before any mail, the only product there is."""
-    products = [id for id, p in live.all("product").items() if p["status"] == "live" and (p.get("capacity") or not sells_orders)]
+    """The product that this team hears about: that of our last mail, else the one noted as what they need, else the only one there is.
+
+    None if it is not clear. Then the owner has to say it. An order is never for another product than the one that they heard about.
+    """
+    products = {id: p for id, p in live.all("product").items() if p["status"] == "live"}
     last = store.one("SELECT product FROM actions WHERE kind = 'mail' AND state = 'done' AND team = ? ORDER BY id DESC LIMIT 1", team)
-    if last and last["product"] in products:
-        return last["product"]
-    return products[0] if len(products) == 1 else None
+    noted = store.one("SELECT value AS product FROM memory WHERE scope = 'prospect' AND subject = ? AND key = 'product' AND replaced_by IS NULL AND forgotten_at IS NULL", team)
+    if known := next((row["product"] for row in (last, noted) if row and row["product"] in products), None):
+        return known if products[known].get("capacity") or not sells_orders else None
+    left = [id for id, p in products.items() if p.get("capacity") or not sells_orders]
+    return left[0] if len(left) == 1 else None
 
 
 def _known(contacts: Contacts, kind: str, id: str) -> dict:

@@ -66,6 +66,11 @@ class Files:
 
     # --- offers and orders ---
 
+    @property
+    def products(self) -> list[str]:
+        """What we sell now. Only with more than one is there a question which one a team needs."""
+        return [id for id, product in self.live.all("product").items() if product["status"] == "live"]
+
     def templates(self, job: Job) -> dict[str, dict]:
         """The mails of this step for the product that this team hears about."""
         product = job.task.get("product") or product_of(self.store, self.live, job.team)
@@ -116,7 +121,17 @@ class Files:
 
     # --- tasks ---
 
-    def may_assign(self, agent: str, team: str, person: str | None, what: str, *, forecast: bool) -> tuple[dict, str | None]:
+    def no_first_mail(self, team: str, product: str | None = None) -> str | None:
+        """Why no first mail can start here, if that is because of the product. Only the owner can change it."""
+        product = product or product_of(self.store, self.live, team)
+        name = self.contacts.name("team", team)
+        if product is None:
+            return f"it is not clear which of our products {name} needs: {' or '.join(self.products) or 'we sell none'}"
+        if not any(t["kind"] == "mail" and t["step"] == 1 and t["product"] == product for t in self.live.all("template").values()):
+            return f"there is no approved first mail about '{product}' for {name}"
+        return None
+
+    def may_assign(self, agent: str, team: str, person: str | None, what: str, *, product: str | None = None, forecast: bool) -> tuple[dict, str | None]:
         """Whether an agent may get this team. Gives the task, or why not."""
         record, known = self.live.get("agent", agent), self.contacts.get("team", team)
         if record is None or not any(trigger.get("task") for trigger in record["triggers"]):
@@ -126,6 +141,8 @@ class Files:
             return {}, f"there is no team '{team}'"
         if quiet := self.contacts.left_alone(person, team):
             return {}, quiet
+        if product is not None and product not in self.products:
+            return {}, f"we sell no product '{product}', only {', '.join(self.products)}"
         for mark in ("hold", "handed", "declined"):
             if found := self.contacts.marked(mark, person, team):
                 return {}, f"{known['name']} is left out: {found['because']}"
@@ -138,7 +155,9 @@ class Files:
             return {}, f"a mail needs one person of the team. We know {', '.join(f'{id} ({name})' for id, name in self.people_of(team).items()) or 'nobody there'}"
         if not forecast and not self.store.one("SELECT 1 FROM forecasts WHERE campaign = ?", self.campaign):
             return {}, "save with `forecast` first what you expect from this campaign"
-        task = {"what": what, "step": 1}
+        if len(self.products) > 1 and (why := self.no_first_mail(team, product)):
+            return {}, f"{why}. The owner is asked. Name one with `product` as soon as you know it"
+        task = {"what": what, "step": 1} | ({"product": product} if product else {})
         refused = self.dry_run(Job("", agent, "task", person=person, team=team, task=task))
         return task, refused
 
