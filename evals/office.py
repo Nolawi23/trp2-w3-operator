@@ -32,20 +32,35 @@ _SKIP_DUE = ("ask_first", "plan")
 class Counted:
     """Every question to a model, over all evals together, in one small file. When all are used up, no model answers any more."""
 
-    def __init__(self, provider, path: Path = RESULTS / "calls.db"):
+    def __init__(self, provider, path: Path = RESULTS / "calls.db", *, max_calls: int = MOST_CALLS, free_only: bool = False):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._provider, self._db = provider, sqlite3.connect(path, timeout=10, isolation_level=None)
+        self._max_calls, self._free_only = max_calls, free_only
         self._db.execute("CREATE TABLE IF NOT EXISTS calls (n INTEGER PRIMARY KEY, agent TEXT, model TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP)")
 
     async def answer(self, candidate, request):
-        if self.count >= MOST_CALLS:
-            raise Fault(f"the {MOST_CALLS} calls for the evals are used up")
+        if self._free_only and candidate.get("paid"):
+            raise Fault("paid model blocked in --free-only mode")
+        if self.count >= self._max_calls:
+            raise Fault(f"the {self._max_calls} calls for the evals are used up")
         self._db.execute("INSERT INTO calls (agent, model) VALUES (?, ?)", (request.agent, candidate["model"]))
         return await self._provider.answer(candidate, request)
 
     @property
     def count(self) -> int:
         return self._db.execute("SELECT count(*) FROM calls").fetchone()[0]
+
+    def close(self) -> None:
+        self._db.close()
+
+
+def call_count(path: Path = RESULTS / "calls.db") -> int:
+    """How many model calls are recorded in `path` so far."""
+    counter = Counted(None, path=path)
+    try:
+        return counter.count
+    finally:
+        counter.close()
 
 
 def key_of(name: str) -> str | None:
@@ -55,13 +70,52 @@ def key_of(name: str) -> str | None:
         return None
 
 
-def gateway(like: Gateway | None = None, **options) -> Gateway:
+def _free_providers() -> set[str]:
+    found = registry.load(REGISTRY_DIR)
+    return {
+        candidate["provider"]
+        for entry in found.all("model").values()
+        for candidate in entry.get("candidates", ())
+        if not candidate.get("paid")
+    }
+
+
+def gateway(
+    like: Gateway | None = None,
+    *,
+    free_only: bool = False,
+    max_calls: int = MOST_CALLS,
+    calls_db: Path = RESULTS / "calls.db",
+    **options,
+) -> Gateway:
     """`like`: another gateway of this program. Both then wait for each other, because the limits of a provider count for all."""
     if like:
         one = Gateway(like._providers, like.spend, **options)
         one._turns, one._last, one._rests = like._turns, like._last, like._rests
         return one
-    return Gateway({name: Counted(provider) for name, provider in connect(key_of).items()}, Spend(SPEND_FILE, PAID_CAP_USD, time.time), **options)
+    allowed = _free_providers() if free_only else None
+    providers = {
+        name: Counted(provider, path=calls_db, max_calls=max_calls, free_only=free_only)
+        for name, provider in connect(key_of).items()
+        if allowed is None or name in allowed
+    }
+    cap = 0.0 if free_only else PAID_CAP_USD
+    return Gateway(providers, Spend(SPEND_FILE, cap, time.time), **options)
+
+
+def free_only_models(files: registry.Registry) -> registry.Registry:
+    """Remove every paid candidate from all model classes so no paid call can ever be attempted."""
+    for id, record in list(files.entries["model"].items()):
+        updated = dict(record)
+        free = [c for c in record.get("candidates", ()) if not c.get("paid")]
+        if not free:
+            raise ValueError(f"model class '{id}' has no free candidates")
+        updated["candidates"] = free
+        for key, value in list(updated.items()):
+            if key.endswith("_only") and isinstance(value, list):
+                updated[key] = [c for c in value if not c.get("paid")]
+        files.entries["model"][id] = updated
+    return files
 
 
 def only_events(files: registry.Registry) -> registry.Registry:
@@ -81,11 +135,19 @@ def agents_dir_for(setup: str = "multi", agents_dir: Path | None = None) -> Path
     return SETUPS[setup]
 
 
-def load_files(setup: str = "multi", agents_dir: Path | None = None, *, events_only: bool = True) -> registry.Registry:
+def load_files(
+    setup: str = "multi",
+    agents_dir: Path | None = None,
+    *,
+    events_only: bool = True,
+    free_only: bool = False,
+) -> registry.Registry:
     """Load the registry, optionally swapping only the agent records from `agents_dir` (or named `setup`)."""
     found = registry.load(REGISTRY_DIR, agents_dir=agents_dir_for(setup, agents_dir))
     if found.problems:
         raise ValueError("registry problems: " + "; ".join(found.problems))
+    if free_only:
+        found = free_only_models(found)
     return only_events(found) if events_only else found
 
 

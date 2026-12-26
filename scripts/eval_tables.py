@@ -34,6 +34,7 @@ def load_report(path: Path) -> dict[str, Any]:
         "cases_dir": str(data.get("cases_dir") or ""),
         "rounds": int(data.get("rounds") or 0),
         "fake_models": bool(data.get("fake_models", True)),
+        "free_only": bool(data.get("free_only", False)),
         "runs": list(data["runs"]),
     }
 
@@ -50,14 +51,28 @@ def _esc(text: str) -> str:
     return " ".join(str(text).replace("|", "\\|").split())
 
 
+def _row_status(row: dict[str, Any]) -> str:
+    if row.get("status") in ("right", "wrong", "no_answer"):
+        return str(row["status"])
+    if row.get("right"):
+        return "right"
+    if row.get("no_answer"):
+        return "no_answer"
+    return "wrong"
+
+
 def _aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
     by_case: dict[str, list[dict[str, Any]]] = {}
     for row in runs:
         by_case.setdefault(str(row["case"]), []).append(row)
     runs_total = len(runs)
-    runs_right = sum(1 for r in runs if r.get("right"))
+    runs_right = sum(1 for r in runs if _row_status(r) == "right")
+    runs_no_answer = sum(1 for r in runs if _row_status(r) == "no_answer")
+    runs_wrong = runs_total - runs_right - runs_no_answer
     cases_total = len(by_case)
-    cases_all_right = sum(1 for rows in by_case.values() if rows and all(r.get("right") for r in rows))
+    cases_all_right = sum(1 for rows in by_case.values() if rows and all(_row_status(r) == "right" for r in rows))
+    cases_wrong = sum(1 for rows in by_case.values() if any(_row_status(r) == "wrong" for r in rows))
+    cases_no_answer = cases_total - cases_all_right - cases_wrong
     calls = sum(int(r.get("calls_count", len(r.get("calls") or []))) for r in runs)
     tokens_in = sum(int(r.get("tokens_in") or 0) for r in runs)
     tokens_out = sum(int(r.get("tokens_out") or 0) for r in runs)
@@ -66,8 +81,12 @@ def _aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "runs_total": runs_total,
         "runs_right": runs_right,
+        "runs_wrong": runs_wrong,
+        "runs_no_answer": runs_no_answer,
         "cases_total": cases_total,
         "cases_all_right": cases_all_right,
+        "cases_wrong": cases_wrong,
+        "cases_no_answer": cases_no_answer,
         "calls": calls,
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
@@ -76,6 +95,14 @@ def _aggregate(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "list_cents": list_cents,
         "by_case": by_case,
     }
+
+
+def _case_outcome_cell(c_agg: dict[str, Any]) -> str:
+    if c_agg["runs_no_answer"] and c_agg["runs_no_answer"] == c_agg["runs_total"]:
+        return f"no answer ({c_agg['runs_no_answer']}/{c_agg['runs_total']})"
+    if c_agg["runs_no_answer"]:
+        return f"{c_agg['runs_right']}/{c_agg['runs_total']} ({c_agg['runs_no_answer']} no ans)"
+    return _pct(c_agg["runs_right"], c_agg["runs_total"])
 
 
 def render_markdown(reports: list[dict[str, Any]]) -> str:
@@ -95,16 +122,17 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
     lines += [
         "## Setup Summary",
         "",
-        "| Label | Setup | Agents | Cases dir | Rounds | Runs right | Cases all right | Calls | Tokens (in / out) | Paid (USD) | List (USD) | Models |",
-        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Label | Setup | Agents | Cases dir | Rounds | Runs right | Wrong | No answer | Cases all right | Calls | Tokens (in / out) | Paid (USD) | List (USD) | Models |",
+        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     aggs = [(report, _aggregate(report["runs"])) for report in reports]
     for report, agg in aggs:
-        model_kind = "fake (harness check only)" if report["fake_models"] else "real"
+        model_kind = "fake (harness check only)" if report["fake_models"] else ("real (free only)" if report["free_only"] else "real")
         agents_str = f"{len(report['agents'])} ({', '.join(report['agents'])})" if report["agents"] else "0"
         lines.append(
             f"| {_esc(report['label'])} | {_esc(report['setup'])} | {_esc(agents_str)} | `{_esc(report['cases_dir'])}` "
-            f"| {report['rounds']} | {_pct(agg['runs_right'], agg['runs_total'])} | {_pct(agg['cases_all_right'], agg['cases_total'])} "
+            f"| {report['rounds']} | {_pct(agg['runs_right'], agg['runs_total'])} | {agg['runs_wrong']} | {agg['runs_no_answer']} "
+            f"| {_pct(agg['cases_all_right'], agg['cases_total'])} "
             f"| {agg['calls']} | {agg['tokens_in']} / {agg['tokens_out']} | {_usd(agg['paid_cents'])} | {_usd(agg['list_cents'])} | {model_kind} |"
         )
 
@@ -114,8 +142,8 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
             "",
             "## By Scenario",
             "",
-            "| Scenario | Label | Setup | Runs right | Cases all right | Calls | Tokens | Paid (USD) | List (USD) |",
-            "|---|---|---|---:|---:|---:|---:|---:|---:|",
+            "| Scenario | Label | Setup | Runs right | Wrong | No answer | Cases all right | Calls | Tokens | Paid (USD) | List (USD) |",
+            "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for scenario in scenarios:
             for report, _ in aggs:
@@ -125,7 +153,8 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
                 s_agg = _aggregate(s_runs)
                 lines.append(
                     f"| {_esc(scenario)} | {_esc(report['label'])} | {_esc(report['setup'])} "
-                    f"| {_pct(s_agg['runs_right'], s_agg['runs_total'])} | {_pct(s_agg['cases_all_right'], s_agg['cases_total'])} "
+                    f"| {_pct(s_agg['runs_right'], s_agg['runs_total'])} | {s_agg['runs_wrong']} | {s_agg['runs_no_answer']} "
+                    f"| {_pct(s_agg['cases_all_right'], s_agg['cases_total'])} "
                     f"| {s_agg['calls']} | {s_agg['tokens_total']} | {_usd(s_agg['paid_cents'])} | {_usd(s_agg['list_cents'])} |"
                 )
 
@@ -138,15 +167,15 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
     if len(reports) == 1:
         report, agg = aggs[0]
         lines += [
-            "| Case | Scenario | Right | Calls | Tokens (in / out) | Paid (USD) | List (USD) | Failure reason |",
+            "| Case | Scenario | Outcome | Calls | Tokens (in / out) | Paid (USD) | List (USD) | Note |",
             "|---|---|---:|---:|---:|---:|---:|---|",
         ]
         for case_id in sorted(all_cases):
             rows = agg["by_case"].get(case_id, [])
             c_agg = _aggregate(rows)
-            reasons = "; ".join(f"r{r.get('round', '?')}: {r.get('reason', '')}" for r in rows if not r.get("right"))
+            reasons = "; ".join(f"r{r.get('round', '?')} ({_row_status(r)}): {r.get('reason', '')}" for r in rows if _row_status(r) != "right")
             lines.append(
-                f"| `{_esc(case_id)}` | {_esc(all_cases[case_id])} | {_pct(c_agg['runs_right'], c_agg['runs_total'])} "
+                f"| `{_esc(case_id)}` | {_esc(all_cases[case_id])} | {_case_outcome_cell(c_agg)} "
                 f"| {c_agg['calls']} | {c_agg['tokens_in']} / {c_agg['tokens_out']} | {_usd(c_agg['paid_cents'])} "
                 f"| {_usd(c_agg['list_cents'])} | {_esc(reasons) if reasons else '-'} |"
             )
@@ -155,7 +184,7 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
         sep = ["---", "---"]
         for report, _ in aggs:
             lbl = _esc(report["label"])
-            header += [f"{lbl} right", f"{lbl} calls", f"{lbl} tokens", f"{lbl} paid", f"{lbl} list"]
+            header += [f"{lbl} outcome", f"{lbl} calls", f"{lbl} tokens", f"{lbl} paid", f"{lbl} list"]
             sep += ["---:", "---:", "---:", "---:", "---:"]
         lines.append("| " + " | ".join(header) + " |")
         lines.append("|" + "|".join(sep) + "|")
@@ -168,7 +197,7 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
                     continue
                 c_agg = _aggregate(rows)
                 cells += [
-                    _pct(c_agg["runs_right"], c_agg["runs_total"]),
+                    _case_outcome_cell(c_agg),
                     str(c_agg["calls"]),
                     str(c_agg["tokens_total"]),
                     _usd(c_agg["paid_cents"]),
@@ -180,7 +209,7 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
         (report["label"], report["setup"], str(row["case"]), row.get("round", 0), str(row.get("reason") or "failed"))
         for report in reports
         for row in sorted(report["runs"], key=lambda r: (str(r["case"]), int(r.get("round", 0))))
-        if not row.get("right")
+        if _row_status(row) == "wrong"
     ]
     lines += ["", "## Failures", ""]
     if not failures:
@@ -190,6 +219,22 @@ def render_markdown(reports: list[dict[str, Any]]) -> str:
             "| Label | Setup | Case | Round | Reason |",
             "|---|---|---|---:|---|",
             *(f"| {_esc(lbl)} | {_esc(setup)} | `{_esc(cid)}` | {rnd} | {_esc(reason)} |" for lbl, setup, cid, rnd, reason in failures),
+        ]
+
+    no_answers = [
+        (report["label"], report["setup"], str(row["case"]), row.get("round", 0), str(row.get("reason") or "no model answered"))
+        for report in reports
+        for row in sorted(report["runs"], key=lambda r: (str(r["case"]), int(r.get("round", 0))))
+        if _row_status(row) == "no_answer"
+    ]
+    if no_answers:
+        lines += [
+            "",
+            "## No Answer (Counted Apart, Not Wrong)",
+            "",
+            "| Label | Setup | Case | Round | Reason |",
+            "|---|---|---|---:|---|",
+            *(f"| {_esc(lbl)} | {_esc(setup)} | `{_esc(cid)}` | {rnd} | {_esc(reason)} |" for lbl, setup, cid, rnd, reason in no_answers),
         ]
 
     return "\n".join(lines) + "\n"
