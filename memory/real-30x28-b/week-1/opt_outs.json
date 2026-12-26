@@ -1,0 +1,56 @@
+[
+  {
+    "kind": "person",
+    "id": "thabo",
+    "team": "granite-legal",
+    "name": "Thabo Mokoena",
+    "address": "thabo@granite-legal.example",
+    "left_alone_since": "2026-12-28T12:59:51.653637Z",
+    "left_alone_because": "ev-28"
+  },
+  {
+    "kind": "team",
+    "id": "meadow-ticketing",
+    "team": null,
+    "name": "Meadow Event Ticketing",
+    "address": null,
+    "left_alone_since": "2026-12-28T23:00:00.000000Z",
+    "left_alone_because": "ev-45"
+  },
+  {
+    "kind": "person",
+    "id": "farah",
+    "team": "tamarind-catering",
+    "name": "Farah Rahman",
+    "address": "farah@tamarind-catering.example",
+    "left_alone_since": "2026-12-30T03:42:51.705291Z",
+    "left_alone_because": "ev-133"
+  },
+  {
+    "kind": "person",
+    "id": "freja",
+    "team": "fiord-charter",
+    "name": "Freja Holm",
+    "address": "freja@fiord-charter.example",
+    "left_alone_since": "2026-12-30T03:46:01.412569Z",
+    "left_alone_because": "ev-134"
+  },
+  {
+    "kind": "person",
+    "id": "beatriz",
+    "team": "acorn-bakery",
+    "name": "Beatriz Silva",
+    "address": "beatriz@acorn-bakery.example",
+    "left_alone_since": "2026-12-30T04:01:38.051740Z",
+    "left_alone_because": "ev-135"
+  },
+  {
+    "kind": "person",
+    "id": "derek",
+    "team": "quayside-freight",
+    "name": "Derek Shaw",
+    "address": "derek@quayside-freight.example",
+    "left_alone_since": "2026-12-31T03:34:20.918132Z",
+    "left_alone_because": "ev-198"
+  }
+]

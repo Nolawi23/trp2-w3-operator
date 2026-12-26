@@ -1,0 +1,25 @@
+[
+  {
+    "n": 1,
+    "job": "job:lead:lesson:week-2",
+    "agent": "outreach",
+    "instruction": "Keep every note short and state the exact evidence file upfront before asking for a call.",
+    "why": "Owner feedback shows notes should be concise and reference the evidence file upfront.",
+    "wrong": "from 2027-01-04 on we expected 4 calls and 0 came",
+    "state": "approved",
+    "trial": {
+      "calls": 17,
+      "cases": [
+        "first-mail",
+        "tpom-02-price-raised-followup-uses-live-price",
+        "msna-04-approval-mode-holds-followup"
+      ],
+      "failed": [],
+      "right": 3,
+      "worse": []
+    },
+    "comment": "One small change, and the evals still pass.",
+    "at": "2027-01-11T09:00:00.000000Z",
+    "decided_at": "2027-01-11T12:24:27.696273Z"
+  }
+]

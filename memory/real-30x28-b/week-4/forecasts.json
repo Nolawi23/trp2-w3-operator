@@ -1,0 +1,112 @@
+[
+  {
+    "id": "forecast:2774d229f7d6",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-28",
+    "at": "2026-12-28T09:40:48.000000Z",
+    "came_true": 6.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:8aa443d97e83",
+    "what": "answers",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-29",
+    "at": "2026-12-29T00:43:31.641334Z",
+    "came_true": 2.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:cd6d32978e05",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-30",
+    "at": "2026-12-30T01:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:6d11566069a9",
+    "what": "answers",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-31",
+    "at": "2026-12-31T00:13:35.598090Z",
+    "came_true": 2.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:866f60404fd7",
+    "what": "answers",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2027-01-01",
+    "at": "2027-01-01T01:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:7cd72c3f0e61",
+    "what": "answers",
+    "number": 1.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2027-01-02",
+    "at": "2027-01-02T05:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:74600b5ada35",
+    "what": "calls",
+    "number": 4.0,
+    "until": "2027-01-11",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-1",
+    "at": "2027-01-04T09:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-11T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:93a342ee7848",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-18",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-2",
+    "at": "2027-01-11T09:00:00.000000Z",
+    "came_true": 2.0,
+    "scored_at": "2027-01-18T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:9c50abc90a5b",
+    "what": "answers",
+    "number": 0.0,
+    "until": "2027-01-18",
+    "campaign": "1",
+    "job": "job:lead:plan:2027-01-17",
+    "at": "2027-01-17T06:35:14.997789Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-18T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:19ef121dd152",
+    "what": "calls",
+    "number": 1.0,
+    "until": "2027-01-25",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-3",
+    "at": "2027-01-18T09:00:00.000000Z",
+    "came_true": 1.0,
+    "scored_at": "2027-01-25T09:00:00.000000Z"
+  }
+]

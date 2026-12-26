@@ -1,0 +1,22 @@
+[
+  {
+    "action_key": "reply:own-rachel_b-1",
+    "n": 1,
+    "person": "rachel_b",
+    "team": "maple-transit",
+    "text": "We will write to you again on 14 January.",
+    "due": "2027-01-14",
+    "made_at": "2026-12-28T23:00:00.000000Z",
+    "kept_at": null
+  },
+  {
+    "action_key": "reply:return-elena_r-103",
+    "n": 1,
+    "person": "elena_r",
+    "team": "bramble-pathology",
+    "text": "20-minute call on Thursday 2026-12-31 at 14:00 UTC",
+    "due": "2026-12-31",
+    "made_at": "2026-12-30T14:10:44.450185Z",
+    "kept_at": "2026-12-31T00:13:35.598090Z"
+  }
+]

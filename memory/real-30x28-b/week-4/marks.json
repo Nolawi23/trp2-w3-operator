@@ -1,0 +1,162 @@
+[
+  {
+    "n": 1,
+    "what": "handed",
+    "kind": "person",
+    "id": "dawit_t",
+    "because": "They are an existing client and asked to hand this over to the founder.",
+    "source": "job:conversation:mail.received:ev-30",
+    "at": "2026-12-28T13:50:29.991749Z",
+    "lifted_at": null
+  },
+  {
+    "n": 2,
+    "what": "declined",
+    "kind": "person",
+    "id": "wei_lin",
+    "because": "we'll pass for now",
+    "source": "job:conversation:mail.received:ev-48",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 3,
+    "what": "declined",
+    "kind": "team",
+    "id": "danube-print",
+    "because": "It's a polite no from Danube Print right now",
+    "source": "job:conversation:mail.received:ev-47",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 4,
+    "what": "declined",
+    "kind": "team",
+    "id": "vistula-rental",
+    "because": "we must decline. We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-51",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 5,
+    "what": "handed",
+    "kind": "person",
+    "id": "greg_v",
+    "because": "an agent did not manage: it tried the same thing 2 times",
+    "source": "job:conversation:approval.decided:ap-34572851b876:no",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 6,
+    "what": "handed",
+    "kind": "team",
+    "id": "orchid-property",
+    "because": "two tries without a first mail",
+    "source": "job:lead:plan:2026-12-29",
+    "at": "2026-12-29T00:43:31.641334Z",
+    "lifted_at": null
+  },
+  {
+    "n": 7,
+    "what": "declined",
+    "kind": "team",
+    "id": "rowan-dormitories",
+    "because": "our board froze all new vendor contracts until next fiscal year, so we have to decline",
+    "source": "job:conversation:mail.received:ev-68",
+    "at": "2026-12-29T03:01:34.286765Z",
+    "lifted_at": null
+  },
+  {
+    "n": 8,
+    "what": "handed",
+    "kind": "person",
+    "id": "nadia_c",
+    "because": "an agent did not manage: it was not done after 4 turns",
+    "source": "job:conversation:mail.received:ev-72",
+    "at": "2026-12-29T04:53:24.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 9,
+    "what": "declined",
+    "kind": "person",
+    "id": "soren",
+    "because": "We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-80",
+    "at": "2026-12-29T06:25:19.969396Z",
+    "lifted_at": null
+  },
+  {
+    "n": 10,
+    "what": "declined",
+    "kind": "person",
+    "id": "carlos_m",
+    "because": "clearly this is not a fit for Veridian Automated Warehousing",
+    "source": "job:conversation:mail.received:ev-87",
+    "at": "2026-12-29T08:45:13.354346Z",
+    "lifted_at": null
+  },
+  {
+    "n": 11,
+    "what": "declined",
+    "kind": "person",
+    "id": "tiago",
+    "because": "We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-89",
+    "at": "2026-12-29T08:54:18.756037Z",
+    "lifted_at": null
+  },
+  {
+    "n": 12,
+    "what": "handed",
+    "kind": "person",
+    "id": "marcus",
+    "because": "an agent did not manage: it tried the same thing 2 times",
+    "source": "job:conversation:mail.received:ev-107",
+    "at": "2026-12-29T17:52:30.192188Z",
+    "lifted_at": null
+  },
+  {
+    "n": 13,
+    "what": "declined",
+    "kind": "person",
+    "id": "ines",
+    "because": "We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-189",
+    "at": "2026-12-30T17:55:42.752936Z",
+    "lifted_at": null
+  },
+  {
+    "n": 14,
+    "what": "handed",
+    "kind": "person",
+    "id": "ines",
+    "because": "an agent did not manage: it tried the same thing 2 times",
+    "source": "job:conversation:mail.received:ev-189",
+    "at": "2026-12-30T17:55:42.752936Z",
+    "lifted_at": null
+  },
+  {
+    "n": 15,
+    "what": "handed",
+    "kind": "person",
+    "id": "amina",
+    "because": "A change failed its tests.",
+    "source": "job:pilot:delivery.updated:found:delivery.updated:kora-parcels:1:c0810a80",
+    "at": "2026-12-31T17:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 16,
+    "what": "handed",
+    "kind": "person",
+    "id": "yuki",
+    "because": "The prospect named a new call time (2027-01-18 14:00 UTC), but the system reports an existing bookin",
+    "source": "job:conversation:mail.received:ev-230",
+    "at": "2027-01-17T06:35:14.997789Z",
+    "lifted_at": null
+  }
+]

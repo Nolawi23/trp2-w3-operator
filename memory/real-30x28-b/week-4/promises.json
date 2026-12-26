@@ -1,0 +1,152 @@
+[
+  {
+    "action_key": "reply:in-yuki-166",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Monday, January 18 at 10:00 UTC.",
+    "due": "2027-01-18",
+    "made_at": "2027-01-15T17:41:50.997789Z",
+    "kept_at": "2027-01-18T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-176",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Wednesday, January 20 at 10:00 UTC.",
+    "due": "2027-01-20",
+    "made_at": "2027-01-20T06:03:00.000000Z",
+    "kept_at": "2027-01-20T06:03:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-181",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Would Thursday, January 21 at 14:00 UTC or Friday, January 22 at 10:00 UTC suit you?",
+    "due": "2027-01-21",
+    "made_at": "2027-01-21T09:29:24.000000Z",
+    "kept_at": "2027-01-21T09:29:24.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-183",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Would Friday, January 22 at 10:00 UTC or Monday, January 25 at 10:00 UTC suit you?",
+    "due": "2027-01-22",
+    "made_at": "2027-01-21T19:09:36.000000Z",
+    "kept_at": "2027-01-22T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-184",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Would Friday, January 22 at 10:00 UTC or Monday, January 25 at 10:00 UTC suit you?",
+    "due": "2027-01-22",
+    "made_at": "2027-01-21T19:06:36.000000Z",
+    "kept_at": "2027-01-22T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-186",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Looking forward to speaking at 10:00 UTC today.",
+    "due": "2027-01-22",
+    "made_at": "2027-01-22T04:58:12.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-187",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Friday, January 22 at 10:00 UTC.",
+    "due": "2027-01-22",
+    "made_at": "2027-01-22T04:42:36.000000Z",
+    "kept_at": "2027-01-22T04:42:36.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-192",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Would Monday, January 25 at 14:00 UTC or Tuesday, January 26 at 14:00 UTC suit you?",
+    "due": "2027-01-25",
+    "made_at": "2027-01-22T12:57:36.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-194",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Monday, January 25 at 10:00 UTC.",
+    "due": "2027-01-25",
+    "made_at": "2027-01-22T22:18:36.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-195",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Monday, January 25 at 10:00 UTC.",
+    "due": "2027-01-25",
+    "made_at": "2027-01-22T22:54:36.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-197",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "Looking forward to Monday, January 25 at 10:00 UTC.",
+    "due": "2027-01-25",
+    "made_at": "2027-01-23T06:49:48.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-199",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you then.",
+    "due": "2027-01-25",
+    "made_at": "2027-01-23T17:04:12.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:in-yuki-200",
+    "n": 1,
+    "person": "yuki",
+    "team": "loomtide",
+    "text": "See you on Monday, January 25 at 10:00 UTC.",
+    "due": "2027-01-25",
+    "made_at": "2027-01-24T05:20:24.000000Z",
+    "kept_at": "2027-01-25T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:own-rachel_b-1",
+    "n": 1,
+    "person": "rachel_b",
+    "team": "maple-transit",
+    "text": "We will write to you again on 14 January.",
+    "due": "2027-01-14",
+    "made_at": "2026-12-28T23:00:00.000000Z",
+    "kept_at": "2027-01-14T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:return-elena_r-103",
+    "n": 1,
+    "person": "elena_r",
+    "team": "bramble-pathology",
+    "text": "20-minute call on Thursday 2026-12-31 at 14:00 UTC",
+    "due": "2026-12-31",
+    "made_at": "2026-12-30T14:10:44.450185Z",
+    "kept_at": "2026-12-31T00:13:35.598090Z"
+  }
+]
