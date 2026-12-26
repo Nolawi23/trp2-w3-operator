@@ -22,7 +22,7 @@ from gatehouse.agents.providers import KEYS, Answer, Fault, Provider, Request, c
 from gatehouse.agents.spend import Spend
 from gatehouse.config import JOBS, KEYS_FILE, PAID_CAP_USD, SPEND_FILE, ConfigError, JobTiming, read_key
 
-MODELS = {"fake": (), "gemini": ("gemini",), "free": ("gemini", "groq"), "openrouter": ("openrouter",), "all": ("gemini", "groq", "openrouter")}
+MODELS = {"fake": (), "fake-hard": (), "gemini": ("gemini",), "free": ("gemini", "groq"), "openrouter": ("openrouter",), "all": ("gemini", "groq", "openrouter")}
 CALM = replace(JOBS, slice_s=24 * 3600, start_slice_s=24 * 3600)  # Sim Hours waits for us no longer than a minute or two. Our own market does
 WAITS_S = (15.0, 30.0, 60.0, 120.0, 240.0)  # when no model answers. After the last one the run pauses
 _OUTAGE = re.compile(r"HTTP (?:429|5\d\d)|no connection|no answer in [\d.]+ s")  # the service, not this one question
@@ -188,12 +188,12 @@ def _key_of(name: str) -> str | None:
 def open_desk(models: str, out: Path, *, calls: int, usd: float) -> Desk:
     """The gateway for `--models`. The key of a provider that was not chosen is not even read."""
     caps = Caps(out / "caps.db", calls, usd)
-    if models == "fake":
+    if not MODELS[models]:
         try:
-            from .fake_model import FakeModel
+            from .fake_model import FakeModel, HardModel
         except ImportError:
-            from fake_model import FakeModel
-        return Desk({"gemini": FakeModel()}, CappedSpend(out / "fake-spend.db", 0, time.time, caps), caps, pause=False)
+            from fake_model import FakeModel, HardModel
+        return Desk({"gemini": HardModel() if models == "fake-hard" else FakeModel()}, CappedSpend(out / "fake-spend.db", 0, time.time, caps), caps, pause=False)
     chosen = MODELS[models]
     providers = connect(lambda entry: _key_of(entry) if entry in {KEYS[name] for name in chosen} else None)
     if missing := [KEYS[name] for name in chosen if name not in providers]:

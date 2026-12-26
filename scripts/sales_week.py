@@ -39,7 +39,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-trouble", action="store_true", help="Disable scripted service faults and restarts.")
     parser.add_argument("--stop-after-days", type=float, default=None, help="Pause cleanly after this many virtual days.")
     parser.add_argument("--resume", action="store_true", help="Resume a paused run in --out.")
-    parser.add_argument("--models", choices=tuple(market_desk.MODELS), default="fake", help="Who answers for the real agents. 'fake' asks no model. 'gemini' and 'free' cost nothing, 'openrouter' and 'all' cost real money.")
+    parser.add_argument("--models", choices=tuple(market_desk.MODELS), default="fake", help="Who answers for the real agents. 'fake' asks no model, and 'fake-hard' makes the mistakes of a small real one. 'gemini' and 'free' cost nothing, 'openrouter' and 'all' cost real money.")
     parser.add_argument("--max-calls", type=int, default=60, help="Most questions to models, all parts of this run together.")
     parser.add_argument("--max-usd", type=float, default=0.0, help="Most real money in dollars, all parts of this run together.")
     parser.add_argument("--run-id", type=str, default=None, help="Optional run id.")

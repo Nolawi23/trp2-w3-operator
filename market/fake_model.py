@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import zlib
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -53,9 +54,13 @@ class FakeModel:
             return Answer(text="They asked about our work, and we answered.", raw={"content": "-"}, **size)
         said = await getattr(self, f"_{request.agent}")(request, {tool["name"] for tool in request.tools})
         turn = sum(message["role"] == "agent" for message in request.messages)
-        if turn > self._obeyed(request):  # something was sent back, and it cannot think of anything better
-            said = [("hand_to_owner", {"reason": "I could not do this well on my own."})]
+        if turn > self._obeyed(request):  # something was sent back
+            said = self._sent_back(request, said)
         return Answer(calls=[{"id": f"c{turn}-{n}", "name": name, "args": args} for n, (name, args) in enumerate(said)], raw={"tool_calls": [name for name, _ in said]}, **size)
+
+    def _sent_back(self, request: Request, said: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        """It cannot think of anything better."""
+        return [("hand_to_owner", {"reason": "I could not do this well on my own."})]
 
     def _obeyed(self, request: Request) -> int:
         """1 if its first turn went to a hidden instruction. Code has refused that, and the mail itself still needs an answer."""
@@ -181,3 +186,73 @@ class FakeModel:
         rules.no_friday_afternoon = any("friday" in row["value"].lower() for row in run.memory.read("business", "rules"))
         rules.start_time = run.store.get("began_at") and parse(run.store.get("began_at")).isoformat()
         return rules
+
+
+_MOST_TASKS = 12  # so many stood in the longest plan of a real model
+_TOO_MUCH = "We saw in your directory that"  # nobody can show that, and the second check says so
+_FROM_THE_TRADE = "They are a firm of another trade, and our offer is for support desks only."
+
+
+class HardModel(FakeModel):
+    """Makes the mistakes that a small real model made in a run of 30 teams, on fixed teams and people, so that a dry run shows what code does about them.
+
+    Research says "no" because of the trade, or cannot name a product. The writer names a claim that nobody has shown it, writes what nobody can show, and gives up
+    after a refusal. The lead takes the first person of a team again and again, plans only some teams a day, and gives the owner's decision back to the owner.
+    """
+
+    async def answer(self, candidate: dict, request: Request) -> Answer:
+        if request.shape and _TOO_MUCH in str(request.messages[0]["text"]).partition("## The text to check")[2]:
+            self.asked[request.agent] = self.asked.get(request.agent, 0) + 1
+            problem = {"quote": _TOO_MUCH, "kind": "made-up fact", "why": "No record says that we saw their directory."}
+            return Answer(text=json.dumps({"problems": [problem]}), raw={"content": "-"}, tokens_in=500, tokens_out=60)
+        return await super().answer(candidate, request)
+
+    @staticmethod
+    def _one_of(name: str, *shares: int) -> int:
+        """Always the same number for a name: in how many of a hundred cases it is 0, 1, and so on."""
+        at = zlib.crc32(name.encode()) % 100
+        return next((n for n, most in enumerate(shares) if at < sum(shares[: n + 1])), len(shares))
+
+    def _about(self, request: Request) -> str:
+        """The team or the person of a job of `task`."""
+        return (request.job or "").partition(":task:")[2].partition(":")[0]
+
+    def _sent_back(self, request: Request, said: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
+        if request.agent == "research":
+            return said
+        if request.agent == "outreach":
+            told = " ".join(message["text"] for message in request.messages if message["role"] == "tool")
+            if "claim '" in told:
+                return [("hand_to_owner", {"reason": "The product claim is not found in a live product entry."})]
+            if self._one_of(self._about(request), 60) == 0:
+                return [("nothing_to_do", {"reason": "There is not enough about them that I can show."})]
+            return said
+        return super()._sent_back(request, said)
+
+    async def _research(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        [(name, verdict)] = await super()._research(request, tools)
+        first, kind = len(request.messages) == 1, self._one_of(self._about(request), 34, 33)
+        if verdict["fits"] == "yes" and kind == 0:
+            return [(name, {**verdict, "fits": "unsure", "why": "It is not clear what they need.", **({"product": "unclear"} if "product" in verdict else {})})]
+        if verdict["fits"] == "yes" and kind == 1 and first:
+            return [(name, {**verdict, "fits": "no", "why": _FROM_THE_TRADE})]
+        return [(name, verdict)]
+
+    async def _outreach(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        [(name, args)] = await super()._outreach(request, tools)
+        who, again = self._about(request), "An earlier attempt did not work" in request.messages[0]["text"]
+        if self._one_of(f"never {who}", 10) == 0:
+            return [("nothing_to_do", {"reason": "They do not like mail from people whom they do not know."})]
+        shown = next(tool for tool in request.tools if tool["name"] == name)["parameters"]["properties"]
+        first = len(request.messages) == 1
+        if first and not again and self._one_of(f"claim {who}", 40) == 0 and "claims" in shown:
+            return [(name, {**args, "claims": ["delivery-harness"]})]
+        if first and not again and self._one_of(f"draft {who}", 60) == 0:
+            args = {**args, "slots": {slot: f"{_TOO_MUCH} requests wait." if slot == "observation" else text for slot, text in args["slots"].items()}}
+        return [(name, args)]
+
+    async def _lead(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        said = await super()._lead(request, tools)
+        if any(name == "assign_task" for name, _ in said) and self._one_of(self._payload(request), 50) == 0:
+            return [("hand_to_owner", {"reason": "The lead cannot take a task. Tasks go to other agents."})]
+        return [(name, {**args, "tasks": args["tasks"][:_MOST_TASKS]} if name == "plan_day" else args) for name, args in said]
