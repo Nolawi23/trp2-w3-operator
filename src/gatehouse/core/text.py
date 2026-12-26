@@ -94,8 +94,9 @@ class _Writer:
         bare = _PLACEHOLDER.sub(_GAP, own_words)
         names = {name.strip() for name in _PLACEHOLDER.findall(own_words)}
         found_money = words.typed_money(bare, outside=not internal)
+        an_amount = any(re.search(r"\d", one) for one in found_money)
+        way_out = "" if an_amount else ". To name what they asked for, write \"your question about the price\""  # observed: without a way out an agent wrote the same words again and gave up
         for typed in found_money:
-            way_out = "" if any(re.search(r"\d", one) for one in found_money) else ". To name what they asked for, write \"your question about the price\""  # observed: without a way out an agent wrote the same words again and gave up
             self.problem(f"'{typed}' is typed by you. Never type an amount, a percentage or a discount word, use a placeholder{way_out}")
         for product in () if internal else self.products.values():
             for limit in product["limits"]:
@@ -270,7 +271,8 @@ def as_placeholders(live, text: str) -> str:
             if sentence and sentence.get("approved", {}).get("role") == "owner" and "{{" not in sentence["text"]:
                 whole = r"\s+".join(map(re.escape, words.clean(sentence["text"]).split()))
                 known = re.sub(rf"(?<![^\s\"“(]){whole}(?![^\s\"”)])", f"{{{{{limit['sentence']}}}}}", text)
-                text = text if words.listed(limit["words"], _PLACEHOLDER.sub(_GAP, known)) else known
+                if known != text and not words.listed(limit["words"], _PLACEHOLDER.sub(_GAP, known)):
+                    text = known
     return text
 
 
