@@ -7,9 +7,12 @@ A persistent multi-agent sales operator whose owner rules hold in code. Agents d
 Requires Python 3.11 (`>=3.11,<3.12` in `pyproject.toml`).
 
 ```bash
-# Create virtual environment and install dependencies (not run here; uses existing .venv)
+# Create virtual environment and install dependencies from PyPI (not run offline in sandbox)
 python3.11 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
+
+# Verified in a fresh local clone into an empty folder (offline editable package build):
+.venv/bin/pip install --no-build-isolation --no-deps -e .
 ```
 
 Verify the environment and regenerate `RULES.md` and `OFFER.md` from `registry/`:
@@ -25,6 +28,8 @@ Run the registry, second-product, and fake-model eval tests:
 ```bash
 .venv/bin/python -m pytest tests/test_registry.py tests/test_second_product.py tests/test_interim_evals.py -q
 ```
+
+Note on load-sensitive tests: timing assertions in `tests/test_text.py` (1 s limits), `tests/test_relay_timing.py` (0.5 s), and `tests/test_recovery.py` (two-copy lock check) can fail under heavy parallel load; run the suite without competing jobs.
 
 ## Simulated Sales Week (`market/`)
 
@@ -107,3 +112,4 @@ Render Markdown tables for `RESULTS.md` from one or more eval JSON files:
 - `src/gatehouse/agents/`: multi-agent crew, context builder, tool desk, heartbeat, reviewer, gateway, and spend tracking.
 - `src/gatehouse/doors/` and `src/gatehouse/simhours/`: local doors, Sim Hours doors, session persistence, brief parser, and Relay operator adapter.
 - `registry/`, `market/`, `evals/`, `scripts/`, `tests/`: owner/product/agent/rule/model entries, simulated sales market, interim and core eval suites, doc/table scripts, and tests.
+- Authorship: built with AI coding agents under Nolawi's plan, checks, and review.
