@@ -261,21 +261,35 @@ class Builder:
         return {"calls": calls, "target": goal["target"], "day": min(int(gone) + 1, days), "days": days, "gone": gone / days, "pace": round(calls / gone * days, 1) if gone >= 1 else float(calls)}
 
     def _stages(self) -> Part:
-        """Every team in one line, for the plan."""
+        """Every team in one line, for the plan. Whom it can choose stands first. The lines get shorter until all of them fit:
+        observed, the cut in the middle of a long list took out six teams, and two that fitted never got a mail."""
+        most = next(source["max_tokens"] for source in self.record["context"]["sources"] if source["id"] == "stages")
+        choices = self.files.openings() if self.job.kind == "plan" else {}
+        for width in (200, 120, 60, 0):
+            text = "\n".join(self._team_lines(choices, width))
+            if tokens_in(text) <= most:
+                break
+        return Part("The teams", text)
+
+    def _team_lines(self, openings: dict[str, list[str]], width: int) -> list[str]:
+        """`width`: how much of the directory stands in a line, and more or less how much of a reason."""
         store, contacts, lines = self.files.store, self.files.contacts, []
         stages = {row["person"]: row["stage"] for row in store.every("SELECT person, stage FROM stages")}
-        openings = self.files.openings() if self.job.kind == "plan" else {}
-        for team in store.every("SELECT id, name FROM contacts WHERE kind = 'team' ORDER BY rowid"):
+        teams = {row["id"]: row for row in store.every("SELECT id, name FROM contacts WHERE kind = 'team' ORDER BY rowid")}
+        for team in (teams[id] for id in dict.fromkeys([*openings, *teams])):
             quiet = contacts.left_alone(None, team["id"]) or next((f"{text}: {mark['because']}" for what, text in (("hold", "on hold"), ("handed", "the owner has it"), ("declined", "said no")) if (mark := contacts.marked(what, None, team["id"]))), None)
-            people = [f"{harmless(name)} (id {id}): {stages.get(id, 'new')}" + (", never write there" if contacts.left_alone(id, None) else "") for id, name in self.files.people_of(team["id"]).items()]
+            names = self.files.people_of(team["id"])
+            known_people = {id: names[id] for id in dict.fromkeys([*openings.get(team["id"], ()), *names])}  # in the order in which the plan can choose them
+            people = [f"{harmless(name)} (id {id}): {stages.get(id, 'new')}" + (", never write there" if contacts.left_alone(id, None) else "") for id, name in known_people.items()]
             known = self.files.memory.read("prospect", team["id"], "fit")
             asked = store.one("SELECT 1 FROM jobs WHERE team = ? AND kind = 'task' AND state != 'done'", team["id"])
-            fields = "; ".join(f"{name} {value}" for name, value in (contacts.get("team", team["id"]) or {"fields": {}})["fields"].items() if isinstance(value, (str, int, float)))[:200]
+            fields = "; ".join(f"{name} {value}" for name, value in (contacts.get("team", team["id"]) or {"fields": {}})["fields"].items() if isinstance(value, (str, int, float)))[:width]
             can = f" Can get a first mail: {', '.join(f'{harmless(self.files.name(id))} (id {id})' for id in openings[team['id']])}." if team["id"] in openings else ""
             fit = harmless(known[0]["value"]) if known else "not looked at yet"
             state = quiet or (f"Closed: {fit}" if self.files.closed(team["id"]) else f"Fit: {fit}")
+            state = state if width == 200 or len(state) <= width + 80 else f"{state[:width + 80].rstrip()}..."
             lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''}{can} People: {'; '.join(people) or 'nobody known'}")
-        return Part("The teams", "\n".join(lines))
+        return lines
 
     # --- the offer ---
 
