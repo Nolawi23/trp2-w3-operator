@@ -29,8 +29,8 @@ All agents inherit `base.yaml` (`ask`, `hand_to_owner`, `nothing_to_do`, `load_s
 - **Separate `reviewer` (no `message`/`thread`)**: Injection cannot hit both models; sees decision/order/delivery (`d8931c4`). Cost: extra call, false alarms.
 - **LangGraph for resume only**: Approvals bind one price and start a new job (`3db1efc`). Cost: extra job/re-ask on price change.
 - **SQLite `sync` + fixed keys + `alike`**: Stops repeats, double sends, and duplicate staff questions (>=70% match, `9223136`). Cost: disk sync; reworded questions pass.
-- **Weekly learning loop (`5a79417`)**: Scores forecasts (weeks 1–3); if off by >=2 and >=50%, `lead` proposes 1 instruction edit tested by evals before owner approval (last 3 kept; never tools/limits/reviewer). Cost: 1 run/case.
-- **Two adapters (`market/`, `simhours/`)**: `build_market_adapter` runs step save/`--resume`, proactive mail (`a10efbf`), kill switch (`1d36f20`), heartbeat delivery polling (`28c5bbe`, `27d6483`). Unseen markets omit free times (`6560ff8`), book earliest undated slot (`e3f077a`), state only rules on rejected orders, and ask owner on uncertain discount replies (`5ce5ded`).
+- **Weekly learning loop (`5a79417`, `5246f68`)**: Scores forecasts (weeks 1–3); if off by >=2 and >=50%, `lead` proposes 1 instruction edit for an active agent, tested by evals (sharing run caps via `Desk.another`) before owner approval (last 3 kept; never tools/limits/reviewer). Cost: 1 run/case.
+- **Two adapters (`market/`, `simhours/`)**: `build_market_adapter` runs step save/`--resume`, proactive mail (`a10efbf`), kill switch (`1d36f20`), promise/compaction (`54b25e3`, `0a4f459`), heartbeat polling (`28c5bbe`, `27d6483`). Unseen markets omit free times (`6560ff8`), book earliest undated slot (`e3f077a`), state only rules on rejected orders, and ask owner on uncertain discounts (`5ce5ded`).
 
 ## Persistence, Tiers, and Registries
 

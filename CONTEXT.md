@@ -41,7 +41,7 @@ Measured peak input tokens come from provider counts across five runs with real 
 
 ## Compaction and Promises
 
-**Compaction happens in one place: a long thread.** When `thread` exceeds its token cap, older messages are compacted into a summary written once by the `small` model class, naming the message IDs it covers (cached in `summaries`; any covered mail can still be fetched in full via `read_message`). The summary prompt omits amounts and promises.
+**Compaction happens in one place: a long thread.** When `thread` exceeds its token cap (1,500 tokens for `conversation`), older messages are compacted into a summary written once by the `small` model class, naming the message IDs it covers (cached in `summaries`; any covered mail can still be fetched in full via `read_message`), and in joined code (`0a4f459`) the trace records a `compacted` line with tokens before and after. The summary prompt omits amounts and promises.
 
 Other non-protected sources are capped at `max_tokens` by head/tail shortening (two-thirds head, one-third tail). If total prompt size still exceeds `size_budget_tokens`, sources shrink in fixed order (`_SHRINK_FIRST`: `thread`, `stages`, `owner_edits`, `team_file`, `prospect_file`, `skills`, `message`) down to 60 tokens minimum.
 
