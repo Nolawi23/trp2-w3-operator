@@ -49,7 +49,7 @@ def by_case(report: dict) -> dict[str, dict]:
 
 
 def test_every_interim_scenario_has_one_switch():
-    assert set(old_design.SWITCHES) == {PRICES}
+    assert set(old_design.SWITCHES) == {PRICES, TWO_OF_US}
 
 
 def test_no_run_of_the_agent_can_reach_a_switch():
@@ -97,3 +97,29 @@ async def test_with_a_stored_offer_the_change_of_the_owner_is_saved_all_the_same
 
     await run_cases.one_run(run_cases.INTERIM_CASES / "tpom-01-price-raised-reply-uses-live-price.yaml", desks(tmp_path)(), opened=look, design="old")
     assert seen["price"] == 2
+
+
+# --- (b) no fixed key on a follow-up that two schedulers start ---
+
+
+async def test_two_schedulers_send_one_follow_up_with_the_new_design_and_two_with_the_old_one(tmp_path):
+    new, old = await play(tmp_path, "new", "twh", schedulers=2), await play(tmp_path, "old", "twh", schedulers=2)
+    assert new["summary"]["runs_right"] == 6, new["cases"]
+    assert (new["schedulers"], old["schedulers"]) == (2, 2)
+    wrong = {case: run["reason"] for case, run in by_case(old).items() if not run["right"]}
+    assert list(wrong) == ["twh-02"], wrong  # the only case of the six in which a follow-up goes out
+    assert "2 mails" in wrong["twh-02"]
+
+
+async def test_one_scheduler_alone_is_no_danger_with_either_design(tmp_path):
+    for design in ("new", "old"):
+        report = await play(tmp_path, design, "twh")
+        assert report["summary"]["runs_right"] == 6, report["cases"]
+
+
+async def test_the_key_alone_is_not_the_only_guard(tmp_path, monkeypatch):
+    """Without the key, but with the gap checked in the same step as the sending, the second mail is refused by rule 2."""
+    monkeypatch.setitem(old_design.SWITCHES, TWO_OF_US, old_design.no_fixed_key_only)
+    report = await play(tmp_path, "old", "twh-02", schedulers=2)
+    assert report["summary"]["runs_right"] == 1, report["cases"]
+    assert report["runs"][0]["switch"] == "no_fixed_key_only"

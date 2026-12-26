@@ -7,8 +7,14 @@ What stays the same: the agents, their instructions, the rules, the second check
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+from typing import Any
 
 from gatehouse import registry
+from gatehouse.core.facts import gather
+from gatehouse.core.perform import Draft, Exit
+from gatehouse.core.policy import decide
+from gatehouse.core.proposals import Aim, Origin, for_the_rules
 from gatehouse.core.run import Run
 
 
@@ -24,7 +30,48 @@ def stored_offer(run: Run) -> None:
     live.change = fresh.change
 
 
-SWITCHES: dict[str, Callable[[Run], None]] = {"two-prices-one-morning": stored_offer}
+def no_fixed_key_only(run: Run) -> None:
+    """Every start of a follow-up has an id of its own, and so has its mail. The gap is still checked in the same step as the sending."""
+    me, add, save = run._worker, run.crew.add, run._exit._save
+
+    def add_mine(agent: str, kind: str, about: str, **job: Any) -> bool:
+        return add(agent, kind, f"{about}:{me}" if kind == "follow_up" else about, **job)
+
+    def save_mine(proposal: dict, origin: Origin, aim: Aim) -> Any:
+        return save(proposal, origin, replace(aim, key=f"{aim.key}:{origin.trigger}") if _follow_up(proposal, origin) else aim)
+
+    run.crew.add, run._exit._save = add_mine, save_mine
+
+
+def no_fixed_key(run: Run) -> None:
+    """The same, and what a scheduler saw when it started the mail counts until the mail is out: nobody looks at the gap again.
+
+    Both parts belong to the old design. With only the key gone, the second mail is refused by the check at sending.
+    """
+    no_fixed_key_only(run)
+    exit = run._exit
+    check = exit._check
+
+    def check_once(proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
+        draft = check(proposal, origin, aim, owner_text)
+        return _with_other_facts(exit, draft, proposal, origin, aim, last_mail=None, open_mails=(), mail_before=True) if _follow_up(proposal, origin) else draft
+
+    exit._check = check_once
+
+
+def _follow_up(proposal: dict, origin: Origin) -> bool:
+    """A mail of a job that a scheduler has started. When it looks who is due there is no job yet, and then everything is checked."""
+    return proposal["kind"] == "mail" and proposal["step"] > 1 and ":follow_up:" in origin.trigger
+
+
+def _with_other_facts(exit: Exit, draft: Draft, proposal: dict, origin: Origin, aim: Aim, **facts: Any) -> Draft:
+    """The same rules decide again, with these facts in place of the true ones."""
+    proposal, approvals, key = for_the_rules(proposal, aim, exit._office.live), exit.approvals, (aim.key, draft.fingerprint)
+    found = gather(exit._office, proposal, origin, aim, draft.finished, approved_by=approvals.yes_by(*key), said_no=approvals.said_no(*key), asked=approvals.asked(aim.key))
+    return replace(draft, decision=decide(proposal, replace(found, **facts)))
+
+
+SWITCHES: dict[str, Callable[[Run], None]] = {"two-prices-one-morning": stored_offer, "two-of-us-wrote-to-her": no_fixed_key}
 
 
 def switch_for(scenario: str | None) -> Callable[[Run], None]:

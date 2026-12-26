@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 
@@ -99,7 +101,9 @@ class Office:
         self.reads = LocalReads(lambda: self.run.clock.now(), directory=directory, booked=self._booked)
         self.crew = Crew(desk, self.reads)
         self.run = Run("eval", files or registry.load(REGISTRY_DIR), self.doors, state_dir=folder / "state", traces_dir=folder / "traces", crew=self.crew)
-        self.folder, self._events = folder, 0
+        self.folder, self._events, self._desk = folder, 0, desk
+        self.schedulers = 1  # copies of the program that look for due work at the same moment
+        self.switch: Callable[[Run], None] | None = None  # an old design, for every copy
 
     def _booked(self):
         return [row["slot"] for row in self.run.store.every("SELECT json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND state NOT IN ('refused', 'replaced')")]
@@ -181,7 +185,20 @@ class Office:
 
     async def later(self, **time) -> None:
         self.run.clock.move_to(self.run.clock.now() + timedelta(**time))
-        await self.run.work_due()
+        others = [self._another_copy() for _ in range(self.schedulers - 1)]
+        try:
+            await asyncio.gather(*(one.work_due() for one in (self.run, *others)))
+        finally:
+            for one in others:
+                one.close()
+
+    def _another_copy(self) -> Run:
+        """A second copy of the program on the same store and the same doors. The lock that keeps one out at the start is left off here."""
+        desk = self._desk.another() if hasattr(self._desk, "another") else gateway(self._desk, timing=self._desk.timing, pause=self._desk._pause)
+        run = Run("eval", self.run.live.files, self.doors, state_dir=self.folder / "state", traces_dir=self.folder / "traces", crew=Crew(desk, self.reads), start_lock=False)
+        if self.switch:
+            self.switch(run)
+        return run
 
     def sent(self, door: str = "mail") -> list[dict]:
         return self.doors[door].taken()

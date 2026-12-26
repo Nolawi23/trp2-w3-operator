@@ -223,8 +223,9 @@ async def one_run(
     agents_dir: Path | None = None,
     opened: Callable[[Office], None] | None = None,
     design: str = "new",
+    schedulers: int = 1,
 ) -> dict:
-    """`design`: "old" brings back the fault that the scenario of this case is about (see `old_design.py`)."""
+    """`design`: "old" brings back the fault that the scenario of this case is about (see `old_design.py`). `schedulers`: how many look for due work at once."""
     case_path = Path(case_ref) if isinstance(case_ref, Path) else CASES / f"{case_ref}.yaml"
     case_id = case_path.stem
     case = yaml.safe_load(case_path.read_text(encoding="utf-8"))
@@ -233,6 +234,7 @@ async def one_run(
     switch = switch_for(case.get("scenario")) if design == "old" else None
     office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
+    office.schedulers, office.switch = schedulers, switch
     if switch:
         switch(office.run)
     if opened:
@@ -319,6 +321,7 @@ def summarize_report(
     finished_at: str,
     runs: list[dict],
     design: str = "new",
+    schedulers: int = 1,
 ) -> dict:
     """Build the single structured JSON report with per-case rollups and overall totals."""
     ordered = sorted(runs, key=lambda r: (r["case"], r["round"]))
@@ -355,6 +358,7 @@ def summarize_report(
         "label": label,
         "setup": setup,
         "design": design,
+        "schedulers": schedulers,
         "agents_dir": _rel(agents_dir or (REGISTRY_DIR / "agents")),
         "agents": sorted(agents),
         "cases_dir": _rel(cases_dir),
@@ -393,6 +397,7 @@ async def run_suite(
     fake_models: bool = False,
     quiet: bool = False,
     design: str = "new",
+    schedulers: int = 1,
 ) -> dict:
     if rounds < 1:
         raise ValueError("rounds must be >= 1")
@@ -421,7 +426,7 @@ async def run_suite(
             n, path = line.pop(0)
             desk = desk_factory() if desk_factory else gateway(first)
             run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
-            result = {"round": n, **await one_run(path, desk, files=run_files, design=design)}
+            result = {"round": n, **await one_run(path, desk, files=run_files, design=design, schedulers=schedulers)}
             runs.append(result)
             snapshot = summarize_report(
                 label=label,
@@ -435,6 +440,7 @@ async def run_suite(
                 finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 runs=runs,
                 design=design,
+                schedulers=schedulers,
             )
             target.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
             if not quiet:
@@ -454,6 +460,7 @@ async def run_suite(
         finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         runs=runs,
         design=design,
+        schedulers=schedulers,
     )
     target.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     if not quiet:
