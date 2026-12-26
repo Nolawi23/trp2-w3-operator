@@ -1,0 +1,41 @@
+id: spec-clinic
+version: 1
+status: live
+owner: Selam Tesfaye
+delivers: A written review of a team's written order for a change, returning the open questions and testable acceptance points.
+currency: USD
+offer:
+  version: 1
+  text: a written review of one change order that returns open questions and testable acceptance points
+  approved: &start {by: Selam Tesfaye, role: owner, id: spec-clinic-2026-12-26}
+prices:
+  - {id: spec_clinic, version: 1, cents: 12000, unit: spec clinic, changes: 0, approved: *start}
+repo: https://github.com/Nolawi23/trp2-w2-harness
+live_commit: &live e4a03cdc4bacecc47947cda8258b25acf82d9146
+claims:
+  - id: structured-open-questions
+    text: Our discovery process records open questions and explicit defaults with a reason and a risk-if-wrong note in typed Mold files.
+    evidence: [src/harness/discovery_mold.py, CLAIMS.md]
+    commit: *live
+    date: "2026-12-19"
+limits:
+  - id: standalone-delivery
+    text: That we have delivered a standalone spec clinic for an outside team. Our evidence covers discovery molds from our own harness runs only.
+    words: [past spec clinic, spec clinic clients, delivered spec clinics, guaranteed spec, guarantees a build]
+    sentence: limit_spec_clinic_standalone
+    evidence: [CLAIMS.md, DESIGN.md]
+  - id: spec-turnaround
+    text: Any fixed turnaround time or fixed session length for a standalone spec clinic. The repository holds no timing evidence for standalone reviews.
+    words: [90-minute, 90 minute, same-day spec, 24-hour spec, turnaround]
+    sentence: limit_spec_clinic_turnaround
+    evidence: [CLAIMS.md]
+channel:
+  name: written-review
+objections:
+  - they_say: Have you run a spec clinic for another team before?
+    answer_with: [limit_spec_clinic_standalone]
+  - they_say: How fast do we get the review back?
+    answer_with: [limit_spec_clinic_turnaround]
+lineage:
+  from: Week 2 discovery mold workflow (trp2-w2-harness e4a03cd)
+  change: Added as a second product through a registry entry alone, with no code change.

@@ -35,3 +35,28 @@ All files are at commit [e4a03cd](https://github.com/Nolawi23/trp2-w2-harness/tr
 - Any Sim Hours score as proven by the repository. The repository stores none. Source: [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md), [RESULTS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/RESULTS.md).
 
 Owner of this entry: Selam Tesfaye. Where it comes from: Interim world 1.0.3, kb-product-delivery-harness, v3 (2026-12-20).
+
+## spec-clinic (version 1)
+
+**The offer:** a written review of one change order that returns open questions and testable acceptance points.
+
+A written review of a team's written order for a change, returning the open questions and testable acceptance points.
+
+| Price | For | Changes in it | Id | Version, approval |
+|---|---|---|---|---|
+| $120 | spec clinic | 0 | `spec_clinic` | v1, Selam Tesfaye |
+
+Delivered through `written-review`.
+
+### What we can show
+
+All files are at commit [e4a03cd](https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146).
+
+- **structured-open-questions:** Our discovery process records open questions and explicit defaults with a reason and a risk-if-wrong note in typed Mold files. Evidence (2026-12-19): [src/harness/discovery_mold.py](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/src/harness/discovery_mold.py), [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md).
+
+### What we do not claim
+
+- That we have delivered a standalone spec clinic for an outside team. Our evidence covers discovery molds from our own harness runs only. Source: [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md), [DESIGN.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/DESIGN.md).
+- Any fixed turnaround time or fixed session length for a standalone spec clinic. The repository holds no timing evidence for standalone reviews. Source: [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md).
+
+Owner of this entry: Selam Tesfaye. Where it comes from: Week 2 discovery mold workflow (trp2-w2-harness e4a03cd).

@@ -43,3 +43,13 @@
   kind: sentence
   text: Our repository holds no outside score, so I cannot give you one.
   approved: *start
+- id: limit_spec_clinic_standalone
+  version: 1
+  kind: sentence
+  text: Our evidence covers discovery molds from our own harness runs only. We have not yet delivered a standalone spec clinic for an outside team.
+  approved: &clinic {by: Selam Tesfaye, role: owner, id: spec-clinic-2026-12-26}
+- id: limit_spec_clinic_turnaround
+  version: 1
+  kind: sentence
+  text: We have no recorded turnaround time for a standalone spec clinic, so I cannot promise one.
+  approved: *clinic
