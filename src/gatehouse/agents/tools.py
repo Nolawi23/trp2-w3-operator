@@ -25,6 +25,7 @@ from gatehouse.core import weekdays, words
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import parse
 from gatehouse.core.store import hash_of
+from gatehouse.core.text import as_placeholders
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
 _CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of the claims that the text makes. Empty if it says nothing about the product."}
@@ -333,6 +334,8 @@ class Desk:
             limits = {name for product in self.files.live.all("product").values() for limit in product["limits"] for name in (limit["id"], limit["sentence"])}
             proposal["claims"] = [id for id in proposal["claims"] if id.strip("{}") not in limits]
         kind = proposal["kind"]
+        if kind in ("reply", "owed"):
+            proposal["text"] = as_placeholders(self.files.live, proposal["text"])
         if kind in ("reply", "owed", "call", "pilot") and (silent := self._asked_for_silence()):
             return Outcome(True, f"left out: {silent}. No answer, no apology, no last message")
         result = self.files.try_out(proposal, self.job)

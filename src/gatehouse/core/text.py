@@ -90,7 +90,7 @@ class _Writer:
 
     def agent(self, own_words: str, *, internal: bool = False) -> None:
         """Words that an agent wrote: no amounts, no discounts and, outside our own house, nothing that touches a limit."""
-        own_words = words.clean(own_words)
+        own_words = as_placeholders(self.live, words.clean(own_words))
         bare = _PLACEHOLDER.sub(_GAP, own_words)
         names = {name.strip() for name in _PLACEHOLDER.findall(own_words)}
         for typed in words.typed_money(bare, outside=not internal):
@@ -254,6 +254,19 @@ def try_out(live, entry: dict, field_name: str) -> list[str]:
     writer.slots = {name: "x" for name in slots_in(entry)}
     writer.write(entry[field_name], "sentence" if entry["kind"] == "sentence" else "owner")
     return writer.finish().problems
+
+
+def as_placeholders(live, text: str) -> str:
+    """An approved limit sentence that stands there word for word becomes its placeholder, so the model may write either. One word more or less, and it stays.
+    It also stays if the other words touch the same limit: those have to be found."""
+    for product in live.all("product").values():
+        for limit in product["limits"] if product["status"] == "live" else ():
+            sentence = live.get("template", limit["sentence"])
+            if sentence and sentence.get("approved", {}).get("role") == "owner" and "{{" not in sentence["text"]:
+                whole = r"\s+".join(map(re.escape, words.clean(sentence["text"]).split()))
+                known = re.sub(rf"(?<![^\s\"“(]){whole}(?![^\s\"”)])", f"{{{{{limit['sentence']}}}}}", text)
+                text = text if words.listed(limit["words"], _PLACEHOLDER.sub(_GAP, known)) else known
+    return text
 
 
 def _are(ids: list[str]) -> str:
