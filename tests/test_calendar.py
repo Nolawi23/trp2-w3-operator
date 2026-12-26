@@ -6,12 +6,12 @@ import pytest
 
 from market import call
 
-AT_TWO = "2026-12-30 14:00 to 14:30 UTC"  # the time of every call that names no slot
+AT_TWO = "2026-12-30 14:00 to 14:20 UTC"  # the time of every call that names no slot
 
 
 @pytest.mark.parametrize("slot, free", [
-    ("2026-12-30T14:00Z", False), ("2026-12-30T17:29+03:00", False), ("2026-12-30T13:31Z", False),
-    ("2026-12-30T13:30Z", True), ("2026-12-30T14:30Z", True), ("2026-12-31T14:00Z", True),
+    ("2026-12-30T14:00Z", False), ("2026-12-30T17:19+03:00", False), ("2026-12-30T13:41Z", False),
+    ("2026-12-30T13:40Z", True), ("2026-12-30T14:20Z", True), ("2026-12-31T14:00Z", True),
 ])
 async def test_two_calls_never_overlap(market, slot, free):
     assert (await market.write(call("hanna"))).status == "done"
