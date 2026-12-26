@@ -93,7 +93,7 @@ class Builder:
             elif sent := [one for one in files.wrote(job.person) if one["proposal"].get("event") == job.event]:
                 lines.append(f"Your answer to this mail has gone out already: \"{' '.join(sent[0]['text'].split())[:300]}\" Do only what is still missing.")
         if "step" in job.task:
-            lines.append(f"Write mail {job.task['step']} of the sequence to {who}.")
+            lines.append(f"Write mail {job.task['step']} of the sequence to {who}." + (f" It is about {job.task['product']}, that is decided." if job.task.get("product") else ""))
         if answers := job.task.get("answers"):
             lines.append({"promise": "Something that we promised is due. Write the one message that keeps the promise.", "decision": "The owner has decided. Write the one message that tells them.", "delivery": "There is news about their order. Write the one message that tells them."}[answers.partition(":")[0]])
         if answers and answers.startswith("promise:"):
@@ -220,6 +220,16 @@ class Builder:
         people = [f"- {person['name']} (id {person['id']}), {role}" for person, role in ((owner["owner"], "the owner"), (owner.get("stand_in"), "stands in while the owner is away"), *((one, "staff") for one in owner["staff"])) if person]
         lines = [f"{owner['business']}. {owner.get('about', '')}".strip(), f"Tone: {owner['tone']}", f"A call lasts {owner['call_minutes']} minutes.", "Our own people:", *people]
         return Part("The owner", "\n".join(lines), owner["version"])
+
+    def _asked(self) -> Part | None:
+        """Without it an agent asks the same again: it never sees its earlier jobs."""
+        if self.job.kind == "plan":
+            return None
+        asked: dict[tuple[str, str], dict[str, None]] = {}
+        for one in self.files.asked():
+            asked.setdefault((one["person"], "answered" if one["answered"] else "no answer yet"), {})[one["question"]] = None
+        lines = [f"- {self.files.name(person)}, {state}: {' | '.join(map(harmless, all_of))}" for (person, state), all_of in asked.items()]
+        return Part("What we asked the owner's own people already. Ask nobody the same again", "\n".join(lines))
 
     def _owner_rules(self) -> Part:
         live = self.files.live

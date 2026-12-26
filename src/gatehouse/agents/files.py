@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
+from datetime import timedelta
 from typing import Any
 
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
+from gatehouse.core.clock import parse
 from gatehouse.core.memory import Memory
 from gatehouse.core.optout import written_by_them
 from gatehouse.core.office import Office
@@ -16,6 +19,7 @@ from gatehouse.core.proposals import Origin, Result, product_of
 from gatehouse.core.text import money
 from gatehouse.reads import Reads
 
+_ANSWER_COMES = timedelta(days=1)  # so long a question to our own people is open
 _COUNTED = {"pilot": "pilot", "discount_request": "discount"}  # kind -> first part of its key
 
 
@@ -67,6 +71,16 @@ class Files:
             if wanted and (rows := self.store.every("SELECT id FROM contacts WHERE kind = ? AND (id = ? OR lower(name) = lower(?))", kind, wanted, wanted.strip())):
                 return {kind: rows[0]["id"]} if len(rows) == 1 else None
         return None
+
+    def asked(self, person: str | None = None) -> list[dict]:
+        """What our agents asked the owner's own people, and whether an answer came. Without one it may be asked again after a day."""
+        rows = self.store.every(
+            "SELECT person, text, saved_at, EXISTS (SELECT 1 FROM events WHERE kind IN ('mail.received', 'chat.message') AND events.person = actions.person AND at >= saved_at "
+            "AND n > coalesce((SELECT n FROM events WHERE id = json_extract(origin, '$.trigger')), 0)) AS answered "  # not the mail that made us ask
+            "FROM actions WHERE kind = 'ask' AND json_extract(origin, '$.agent') IS NOT NULL AND state NOT IN ('refused', 'replaced') AND (? IS NULL OR person = ?) ORDER BY id", person, person,
+        )
+        late = self.clock.now() - _ANSWER_COMES
+        return [{"person": row["person"], "question": question, "answered": bool(row["answered"]), "open": not row["answered"] and parse(row["saved_at"]) > late} for row in rows for question in questions(row["text"] or "")]
 
     # --- offers and orders ---
 
@@ -192,6 +206,11 @@ class Files:
         template = next(iter(templates.values()))
         result = self.try_out({"kind": "mail", "person": job.person, "step": job.task["step"], "template": template["id"], "slots": {name: "x" for name in template["slots"]}}, job)
         return None if result.status in ("fits", "waiting") else result.reason
+
+
+def questions(text: str) -> list[str]:
+    """Every question in a text, one by one."""
+    return [one.strip(" -*•") for one in re.split(r"(?<=[.?!])\s+|\n+", text) if one.strip().endswith("?")]
 
 
 def _text(value: Any) -> str:

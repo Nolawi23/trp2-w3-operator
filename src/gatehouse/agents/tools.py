@@ -15,8 +15,9 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from gatehouse import vocabulary
-from gatehouse.agents.files import Files, in_lines, outside
+from gatehouse.agents.files import Files, in_lines, outside, questions
 from gatehouse.agents.job import Job
+from gatehouse.core.alike import alike
 from gatehouse.core.clock import parse
 from gatehouse.core.store import hash_of
 
@@ -321,6 +322,13 @@ class Desk:
         found = [id for id, name in own.items() if person.strip().lower() in (id.lower(), name.lower(), name.split()[0].lower())]
         if not found:
             return Outcome(False, f"write again: '{person}' is none of the owner's people. They are {', '.join(f'{id} ({name})' for id, name in own.items())}")
+        name, before = own[found[0]], [one for one in self.files.asked(found[0]) if one["answered"] or one["open"]]
+        old = {question: known for question in questions(text) if (known := next((one for one in before if alike(question, one["question"])), None))}
+        if old:
+            text = "\n".join(filter(None, (" ".join(part for part in re.split(r"(?<=[.?!])\s+", line) if part.strip(" -*•") not in old) for line in text.split("\n")))).strip()
+            if not questions(text) and not (text and "?" in str(self.message.get("text") or "")):  # what is left is no question, and nobody waits for an answer
+                why = f"{name} {'has answered that already' if all(one['answered'] for one in old.values()) else 'was asked that already'}"
+                return Outcome(True, f"left out: {why}", {"key": f"ask:{hash_of([found[0], *old])[:12]}", "tool": "nothing_to_do", "reason": why})
         return self._propose({"kind": "ask", "person": found[0], "text": text}, "your message")
 
     # --- what the job notes ---

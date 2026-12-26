@@ -9,7 +9,7 @@ DUE = ("ask_first", "follow_up", "owed", "plan")  # what code finds when it look
 
 SOURCES = (  # what a context can hold
     "task", "message", "thread", "prospect_file", "team_file", "promises", "decision", "owner_profile", "owner_rules", "owner_edits",
-    "offer", "claims", "limits", "template", "approved_order", "delivery", "stages", "goal", "skills", "calendar",
+    "offer", "claims", "limits", "template", "approved_order", "delivery", "stages", "goal", "skills", "calendar", "asked",
 )
 
 KIND_TOOLS = ("mail", "reply", "owed", "call", "pilot", "discount_request", "ask")  # they end in an action of the core

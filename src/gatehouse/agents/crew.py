@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
@@ -18,13 +19,17 @@ from gatehouse.agents.heartbeat import Heartbeat
 from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.reviewer import Reviewer
+from gatehouse.core.alike import alike
 from gatehouse.core.clock import stamp
 from gatehouse.core.proposals import Origin, aim_at, behind
 from gatehouse.core.store import as_json, hash_of
+from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.reads import Reads
+from gatehouse.registry import rule_text
 
 RANK = {"mail.received": PEOPLE, "chat.message": PEOPLE, "approval.decided": OWED, "delivery.updated": OWED, "owed": OWED, "follow_up": FOLLOW_UP, "ask_first": NEW, "task": NEW, "plan": PLAN}
 _SAFE = ("opt_out", "decline", "hold", "remember", "note_rule", "forget_me", "hand_to_owner")  # what counts also when the job did not work out
+_ABOUT_THE_FIT = re.compile(r"\b(?:products?|fits?|stack)\b", re.IGNORECASE)  # which of our products a team needs, or whether any
 _FIRST = ("reply", "owed", "mail", "call")  # what people wait for goes out before what the owner has to decide
 
 
@@ -349,10 +354,20 @@ class Crew:
         self._office.contacts.mark("hold", person=one.get("person"), team=one.get("team"), because=one["why"], source=job.id)
 
     def _note_hand_to_owner(self, job: Job, one: dict) -> None:
-        who = self._office.name(job.person)
-        self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
+        who, unclear = self._office.name(job.person), "step" in job.task and _ABOUT_THE_FIT.search(one["reason"])
+        if not unclear or self._first_question(job, one["reason"]):
+            self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
         if job.person and job.person not in self._office.live.own_people:
             self._office.contacts.mark("handed", person=job.person, because=one["reason"], source=job.id)
+
+    def _first_question(self, job: Job, why: str) -> bool:
+        """Whether the owner has not been asked yet what this team needs. Observed: four mails about one team, one for each of its people."""
+        by = self._store.get(f"unclear:{job.team}")
+        if by in (None, job.id):  # the same job again, after a crash
+            self._store.set(f"unclear:{job.team}", job.id)
+            return True
+        self._office.trace.write("not asked again", trigger=job.trigger, agent=job.agent, action=job.id, reason=f"the owner was asked about {self._office.contacts.name('team', job.team)} already: {why}")
+        return False
 
     def _note_remember(self, job: Job, one: dict) -> None:
         self._remember(job, **one["memory"])
@@ -368,7 +383,7 @@ class Crew:
             self._remember(job, "prospect", job.team, " ".join(fact["key"].lower().split()), fact["value"])
         if several and one.get("product"):
             self._remember(job, "prospect", job.team, "product", one["product"])
-        if several and one["fits"] != "no" and (why := self.files.no_first_mail(job.team)):
+        if several and one["fits"] != "no" and (why := self.files.no_first_mail(job.team)) and self._first_question(job, why):
             self._exit.item(job.id, f"No first mail can start: {why}. Their need, as far as we know: {one['why']} Please decide it.", once="which product")
 
     def _note_forecast(self, job: Job, one: dict) -> None:
@@ -378,11 +393,17 @@ class Crew:
         )
 
     def _note_assign_task(self, job: Job, one: dict) -> None:
+        if (product := one["task"].get("product")) and job.person in self._office.live.own_people:  # what they decided counts for everybody of the team
+            self._remember(job, "prospect", one["team"], "product", product)
+            self._remember(job, "prospect", one["team"], "fit", f"yes, {product}. {self._office.name(job.person)} decided it.")
         about = f"{one['person']}:{self.files.campaign}:{one['task']['step']}" if one.get("person") and "step" in one["task"] else one["team"]
         self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=one["task"])
 
     def _note_note_rule(self, job: Job, one: dict) -> None:
-        who = self._office.live.own_people.get(job.person, "Somebody of your team")
+        who, live = self._office.live.own_people.get(job.person, "Somebody of your team"), self._office.live
+        known = [*((row["source"], row["value"].rpartition(" (said ")[0]) for row in self._run.memory.read(*HOUSE_RULES)), *(("the rules", rule_text(live, id)) for id in live.all("rule"))]
+        if any(source != job.trigger and alike(one["text"], text) for source, text in known):
+            return self._office.trace.write("known already", trigger=job.trigger, agent=job.agent, action=job.id, reason=f"a rule that we keep to: {one['text']}")
         self._remember(job, "business", "rules", f"told {hash_of(one['text'])[:12]}", f"{one['text']} (said {who})")
         self._exit.item(job.id, f"{who} told us a rule: \"{one['text']}\" Our agents keep to it from now on. Please make it a rule of yours if it should stay.", once=f"rule {one['text']}")
 
