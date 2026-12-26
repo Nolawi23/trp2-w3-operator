@@ -140,9 +140,11 @@ async def test_30_teams_over_28_days_with_all_trouble_and_both_restarts(tmp_path
     assert found["calls"]["booked"] >= 1
     # the learning loop: forecasts are scored, a wrong one makes a new version, and the weeks show the way of it
     assert any(one["scored"] for one in found["learning"]["forecasts"]) and found["learning"]["lessons"][0]["state"] == "approved"
-    before = json.loads((tmp_path / "memory" / "week-1" / "agents.json").read_text())["outreach"]
-    after = json.loads((tmp_path / "memory" / "week-4" / "agents.json").read_text())["outreach"]
-    assert after["version"] > before["version"] and found["learning"]["lessons"][0]["instruction"] in after["instructions"]
+    first = found["learning"]["lessons"][0]
+    before, after = (json.loads((tmp_path / "memory" / week / "agents.json").read_text())[first["agent"]] for week in ("week-1", "week-4"))
+    assert after["version"] > before["version"] and first["instruction"] in after["instructions"]
+    worked = rows(tmp_path, "SELECT DISTINCT agent_version FROM model_calls WHERE agent = ? AND job NOT LIKE 'trial:%'", first["agent"])
+    assert {before["version"], before["version"] + 1} <= {row["agent_version"] for row in worked}, "and the new version has worked"
     assert any(row["came_true"] is not None for row in json.loads((tmp_path / "memory" / "week-2" / "forecasts.json").read_text()))
     assert rows(tmp_path, "SELECT id FROM events WHERE handled_at IS NULL") == []
     news = rows(tmp_path, "SELECT team, count(*) AS n FROM events WHERE kind = 'delivery.updated' GROUP BY team")

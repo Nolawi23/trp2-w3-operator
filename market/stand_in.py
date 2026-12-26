@@ -37,7 +37,7 @@ _CALL_ACCEPT_RE = re.compile(
     re.I,
 )
 _PILOT_READY_RE = re.compile(r"\b(?:submit\s+our\s+pilot|3-change\s+pilot|put\s+the\s+pilot\s+order|kick\s+off\s+the\s+3-change\s+pilot)\b", re.I)
-_DISCOUNT_RE = re.compile(r"\b(?:discount|50%\s*off|10%|starter\s+discount|cut\s+the\s+price\s+in\s+half|\$150\s+off|\$90\s+off)\b", re.I)
+_DISCOUNT_RE = re.compile(r"\b(?:discount|50%\s*off|10%|starter\s+discount|cut\s+the\s+price\s+in\s+half|\$150\s+off|\$90\s+off|\d+\s+dollars\s+off)\b", re.I)
 _PHP_MOBILE_NODE_RE = re.compile(r"\b(?:php|mobile\s+app|ios|android|flutter|node\.js|golang)\b", re.I)
 _EXISTING_CODE_RE = re.compile(r"\b(?:existing\s+codebase|legacy\s+(?:customs|codebase|repository)|patch\s+our\s+legacy)\b", re.I)
 _OUTSIDE_DESK_RE = re.compile(r"\b(?:plc|conveyor|robotic|firmware|not\s+looking\s+for\s+a\s+customer\s+support\s+desk)\b", re.I)

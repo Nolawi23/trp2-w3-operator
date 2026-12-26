@@ -220,6 +220,7 @@ async def one_run(
     teams_file: Path | None = None,
     setup: str = "multi",
     agents_dir: Path | None = None,
+    opened: Callable[[Office], None] | None = None,
 ) -> dict:
     case_path = Path(case_ref) if isinstance(case_ref, Path) else CASES / f"{case_ref}.yaml"
     case_id = case_path.stem
@@ -228,6 +229,8 @@ async def one_run(
     active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir)
     office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
+    if opened:
+        opened(office)
     begun = time.monotonic()
 
     raw_events: list[dict] = []

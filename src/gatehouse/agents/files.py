@@ -10,7 +10,7 @@ from typing import Any
 
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
-from gatehouse.core.clock import parse
+from gatehouse.core.clock import parse, stamp
 from gatehouse.core.memory import Memory
 from gatehouse.core.optout import written_by_them
 from gatehouse.core.office import Office
@@ -20,6 +20,7 @@ from gatehouse.core.text import money
 from gatehouse.core.verdicts import REVIEWER
 from gatehouse.reads import Reads
 
+_AT_WORK = timedelta(days=4)  # who had no job for so long has done the work
 _ANSWER_COMES = timedelta(days=1)  # so long a question to our own people is open
 ABOUT_THE_FIT = re.compile(r"\b(?:products?|fits?|stack)\b", re.IGNORECASE)  # which of our products a team needs, or whether any
 _COUNTED = {"pilot": "pilot", "discount_request": "discount"}  # kind -> first part of its key
@@ -190,6 +191,21 @@ class Files:
         return task, refused
 
     def can_learn(self) -> list[str]:
+        """Who can get a lesson now. An agent without work ahead, like one that has written all first mails, would never use it."""
+        since = stamp(self.clock.now() - _AT_WORK)
+        busy = {row["agent"] for row in self.store.every("SELECT DISTINCT agent FROM jobs WHERE saved_at >= ?", since)}
+        return [id for id in self.learners() if id in busy or self.live.get("agent", id)["tools"].get("mail", "never") != "never" and self._next_mails()]
+
+    def _next_mails(self) -> bool:
+        """Whether somebody who has not answered yet still gets the next mail of the sequence."""
+        last = max((t["step"] for t in self.live.all("template").values() if t["kind"] == "mail"), default=0)
+        waits = self.store.every(
+            "SELECT person, team FROM actions WHERE kind = 'mail' AND state = 'done' AND person NOT IN (SELECT person FROM events WHERE kind = 'mail.received' AND person IS NOT NULL) "
+            "GROUP BY person HAVING max(json_extract(proposal, '$.step')) < ?", last,
+        )
+        return any(not self.contacts.left_alone(row["person"], row["team"]) and not any(self.contacts.marked(mark, row["person"], row["team"]) for mark in ("hold", "handed", "declined")) for row in waits)
+
+    def learners(self) -> list[str]:
         """The agents whose instructions a lesson may change: those who write to prospects first, and the one who plans."""
         found = {id: agent["tools"] for id, agent in sorted(self.live.all("agent").items()) if id != REVIEWER}
         return [id for id, tools in found.items() if any(tools.get(tool, "never") != "never" for tool in ("mail", "reply", "plan_day"))]

@@ -72,4 +72,14 @@ def test_every_agent_that_can_learn_has_its_cases():
 
 
 async def test_these_are_the_agents_that_the_crew_lets_learn(run):
-    assert set(run.crew.files.can_learn()) == set(market_trial.CASES)
+    assert set(run.crew.files.learners()) == set(market_trial.CASES)
+
+
+async def test_the_answers_to_prospects_are_played_too(tmp_path, run):
+    """The fake model looks the mail up in the run of the eval, and afterwards in the run of the market again."""
+    model = FakeModel()
+    model.join(run, "reads")
+    old = FILES.get("agent", "conversation")
+    result = await market_trial.with_models(desk(tmp_path, model), lambda: run)("conversation", old, with_lesson(old, old, "Say it in ten words."))
+    assert result["calls"] >= 4 and result["right"] == 4, result
+    assert model.run is run and model.reads == "reads"

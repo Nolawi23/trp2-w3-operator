@@ -53,7 +53,13 @@ async def _play(case: str, agent: str, record: dict, desk: Any, run: Any) -> tup
     own = desk.another() if hasattr(desk, "another") else office.gateway(desk, timing=desk.timing, pause=desk._pause)
     files = office.load_files(events_only=False)
     files.entries["agent"][agent] = record
-    result = await run_cases.one_run(EVALS / f"{case}.yaml", own, files=office.only_events(files))
+    fake = next((provider for counted in getattr(desk, "_providers", {}).values() if hasattr(provider := getattr(counted, "_provider", counted), "reads")), None)
+    before = (fake.run, fake.reads) if fake else None
+    try:
+        result = await run_cases.one_run(EVALS / f"{case}.yaml", own, files=office.only_events(files), opened=(lambda played: fake.join(played.run, played.reads)) if fake else None)
+    finally:
+        if fake:
+            fake.join(*before)  # it knows what to say from the run that it plays in
     folder = Path(result["folder"])
     with closing(sqlite3.connect(folder / "state" / "eval.db")) as db:
         db.row_factory = sqlite3.Row

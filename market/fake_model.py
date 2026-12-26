@@ -70,7 +70,8 @@ class FakeModel:
             if "propose_change" not in tools:
                 return [expects]
             lesson = _LESSONS[self.run.store.one("SELECT count(*) AS n FROM lessons")["n"] % len(_LESSONS)]
-            return [expects, ("propose_change", {"agent": "outreach", "instruction": lesson, "why": "We were far off with what we expected."})]
+            can = next(tool for tool in request.tools if tool["name"] == "propose_change")["parameters"]["properties"]["agent"]["enum"]
+            return [expects, ("propose_change", {"agent": next(id for id in ("outreach", "conversation", *can) if id in can), "instruction": lesson, "why": "We were far off with what we expected."})]
         if "note_rule" in tools:
             said = self._payload(request)
             if given := re.match(r"(.+) gets ([\w-]+)\. Please write", said):

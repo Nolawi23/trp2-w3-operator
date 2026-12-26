@@ -4,6 +4,7 @@ record, the evals test it, the owner decides, and from then on the agent works w
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 import pytest
 
@@ -51,7 +52,7 @@ async def make(tmp_path):
             if asks_first(request):
                 return QUESTIONS
             if ":lesson:" in request.job:
-                return change
+                return change(request) if callable(change) else change
             return plan(expects, what, until) if ":plan:" in request.job else NOTHING
 
         market = await office(tmp_path / str(len(made)), Models(lead=lead, research=fit("yes"), outreach=writes, conversation=NOTHING), files=FILES)
@@ -252,3 +253,30 @@ async def test_the_weekly_report_names_what_we_expected_and_what_came(make):
     await market.later(days=8)
     report = next(text for text in market.sent(to="selam") if text.startswith("Report of week"))
     assert "We expected 2 answers, 0 came." in report
+
+
+async def test_who_has_no_work_ahead_learns_nothing(make):
+    """Observed in fake-30x28-b: three new versions of outreach were approved after its last mail, so nobody ever worked with them."""
+    def change(request):
+        agents = next(tool for tool in request.tools if tool["name"] == "propose_change")["parameters"]["properties"]["agent"]["enum"]
+        seen.append(agents)
+        return CHANGE if "outreach" in agents else [NEXT, use("propose_change", agent="conversation", instruction=LESSON, why="They answered, and no call came of it.")]
+
+    seen = []
+    market = await make(9, change=change)
+    assert "outreach" in market.crew.files.can_learn(), "it has worked today"
+    for days in (0, 5):
+        await market.later(days=days)
+        for person in ("liv", "pia"):
+            await market.hears(person, f"Thank you, tell me more after {days} days.")
+    await market.later(days=2)
+    assert seen and "outreach" not in seen[-1] and "conversation" in seen[-1]
+    assert "What the agent 'outreach' is told now" not in learning(market)
+    assert lessons(market)[0]["agent"] == "conversation"
+
+
+async def test_a_second_mail_that_is_still_to_come_is_work_ahead(make):
+    market = await make()
+    await market.hears("liv", "Thank you, tell me more.")
+    market.run.clock.move_to(market.run.clock.now() + timedelta(days=5))
+    assert "outreach" in market.crew.files.can_learn(), "pia has not answered, so a second mail follows"
