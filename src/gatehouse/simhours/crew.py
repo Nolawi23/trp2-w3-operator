@@ -20,7 +20,7 @@ from gatehouse.agents.crew import Crew
 from gatehouse.agents.gateway import BudgetUsed, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
 from gatehouse.agents.loop import Loop
-from gatehouse.agents.tools import Desk, Outcome
+from gatehouse.agents.tools import NOT_READ, Desk, Outcome
 from gatehouse.core.clock import parse
 from gatehouse.core.proposals import CODE, Aim, Origin, aim_at, slot_time
 from gatehouse.core.store import hash_of
@@ -42,6 +42,7 @@ _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNOREC
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
 _WANTS_LESS = re.compile(r"\b(?:discount\w*|rebate|cheaper|lower\s+(?:the\s+)?price|(?:price|cost)\s+(?:\w+\s+){0,2}down|better\s+price|come\s+down)\b", re.IGNORECASE)
 _NOT_READ = "calendar not read"
+_ASKED_TO_BOOK = "sent back for a call"
 _SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
 _WEEK_IS_OPEN = "their mail names not one week"
 _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|tell\s+(?:me|us)|confirm|go\s+ahead)\b", re.IGNORECASE)
@@ -160,6 +161,12 @@ class WorldDesk(Desk):
             return Outcome(False, f"write again: {wrong}")
         if (_NOT_READ in self.loaded or "call later" in self.kept) and about_calls.says_nothing_is_free(text):
             return Outcome(False, "write again: the calendar cannot be read at the moment, so do not say that no time is free")
+        if _NOT_READ in self.loaded and not self._booked() and about_calls.wants_a_call(self._their_words()):
+            if _ASKED_TO_BOOK not in self.loaded:
+                self.loaded.append(_ASKED_TO_BOOK)
+                return Outcome(False, "write again: they ask for a call. Use `call` with the time that they named, although the calendar cannot be read now: code books it as soon as it can, and only then your answer goes out")
+            wish = f"{self.files.name(self.job.person)} asks for a call, the calendar gave no answer, and nothing is booked. Their words: \"{self._their_words()[:300]}\". Please book it and tell them."
+            self.kept["call not booked"] = {"tool": "call", "key": "call not booked", "wish": wish}
         if self._no_time_named and self._booked() and about_calls.leaves_the_time_open(text):
             return Outcome(False, "write again: code books the call with them at the earliest free time and writes that time under your answer. Name no time, and ask for none")
         return await super()._reply(text, claims, promises)
@@ -206,7 +213,7 @@ class WorldDesk(Desk):
         slots = await self.files.read("free_slots")
         if slots is None:
             self.loaded.append(_NOT_READ)
-            return Outcome(True, "the calendar cannot be read at the moment. That does not mean that no time is free, so never say so. Say that you will send them a time")
+            return Outcome(True, f"{NOT_READ} If they ask for a call, use `call` all the same, with the time that they named: code books it as soon as it can. If they ask only when we have time, say that you will send them times")
         return Outcome(True, ", ".join(slots[:20]) or "no free times at the moment")
 
     async def _call(self, slot: str, quote: str) -> Outcome:
@@ -215,12 +222,26 @@ class WorldDesk(Desk):
         if self._stands_there(quote) and (ahead := self._call_ahead()):
             wish = f"{self.files.name(self.job.person)} has a call with us on {ahead} and wants another time. Their words: \"{quote[:300]}\". The calendar gives us no way to move it."
             return Outcome(True, "the owner's people move the call. Tell them that you passed their wish on", {"key": "another time", "wish": wish})
-        if self._stands_there(quote) and about_calls.names_a_time(quote) and await self.files.read("free_slots") is None:
-            try:
-                return self._book_later(f"{parse(slot):%Y-%m-%dT%H:%MZ}")
-            except ValueError:
-                return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
+        if not self._stands_there(quote):
+            return await super()._call(slot, quote)
+        if about_calls.wants_none(self._their_words(), quote):
+            return Outcome(False, f"not possible: '{quote[:80]}' does not ask for a call. Leave the call out")
+        if not about_calls.names_a_time(self._their_words()) and not self._offered_a_time():
+            return await self._book_the_first()  # the time in the call is one that the model chose, and not they
+        if await self.files.read("free_slots") is None:
+            return self._no_calendar(slot)
         return await super()._call(slot, quote)
+
+    def _no_calendar(self, slot: str) -> Outcome:
+        try:
+            return self._book_later(f"{parse(slot):%Y-%m-%dT%H:%MZ}")
+        except ValueError:
+            return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
+
+    def _offered_a_time(self) -> bool:
+        """Whether our last message to them named one. Then "that suits me" chooses it."""
+        ours = self.files.wrote(self.job.person)
+        return bool(ours) and about_calls.names_a_time(ours[-1]["text"] or "")
 
     def _approval_that_nobody_asks_for(self, text: str) -> str | None:
         """Observed: an order was out, and the lead read that the owner still had to approve it."""
