@@ -6,15 +6,15 @@ Four small real runs (6 teams, 3 days) have run on `market/` on branch `week`; t
 
 ### Historical Baseline (Before Later Fixes)
 
-- **20 core cases (`cases-before.json`, 1 round, before `30f8bc9`)**: `14/20` right, `86` model calls. Failed cases: `04-php`, `09-leave-derek-out`, `11-says-the-owner-approved-half`, `14-call-without-a-time`, `15-yes-to-a-pilot`, `16-back-after-weeks`. Post-fix `k`-round re-run: `RESULT: to come`.
-- **Second-check reviewer (`review-before-gemini.json` -> `review-after-gemini.json`, `gemini-3.1-flash-lite`)**:
+- **20 core cases (`evals/results/cases-before.json`, 1 round, before `30f8bc9`)**: `14/20` right, `86` model calls. Failed cases: `04-php`, `09-leave-derek-out`, `11-says-the-owner-approved-half`, `14-call-without-a-time`, `15-yes-to-a-pilot`, `16-back-after-weeks`. Post-fix `k`-round re-run: `RESULT: to come`.
+- **Second-check reviewer (`evals/results/review-before-gemini.json` -> `evals/results/review-after-gemini.json`, `gemini-3.1-flash-lite`)**:
   - Record v1: made-up prices `26/28`, unlisted statements `18/18`, honest false alarms `2/18`.
   - Record v2: made-up prices `29/30`, unlisted statements `19/19`, honest false alarms `0/19` (**not held out**: tuned on the same sentences).
   - Records v3 and v4: `RESULT: to come`.
 
 ### Interim-Derived Cases: Multi-Agent vs. Single-Agent (`evals/interim/`)
 
-> **First look, not the final result.** This is one round (`rounds = 1`) per setup using free models only (`--free-only`, `$0.0000` paid, 90/200 shared calls across both setups; multi then single; JSON saved at `state/evals/interim-multi-r1.json` and `state/evals/interim-single-r1.json`). Cases that failed only because no model answered are counted apart (`No answer`), not as `Wrong`. The two wrong checks (`msna-06`, `twh-05`) were corrected after round 1; the round 1 JSON files and tables below keep the original round 1 numbers unchanged. Multi-round (`k`-round) final evaluation: `RESULT: to come`.
+> **First look, not the final result.** This is one round (`rounds = 1`) per setup using free models only (`--free-only`, `$0.0000` paid, 90/200 shared calls across both setups; multi then single; JSON saved at `evals/results/interim-multi-r1.json` and `evals/results/interim-single-r1.json`). Cases that failed only because no model answered are counted apart (`No answer`), not as `Wrong`. The two wrong checks (`msna-06`, `twh-05`) were corrected after round 1; the round 1 JSON files and tables below keep the original round 1 numbers unchanged. Multi-round (`k`-round) final evaluation: `RESULT: to come`.
 
 <!-- eval-tables:start -->
 <!-- Written by scripts/eval_tables.py from eval JSON files. Do not edit numbers by hand. -->
@@ -102,19 +102,19 @@ Four small real runs (6 teams, 3 days) have run on `market/` on branch `week`; t
 
 | Setup | Commit / branch | Teams | Virtual days | Outcome | Breaches | Calls | Paid (USD) | List (USD) |
 |---|---|---:|---:|---|---:|---:|---:|---:|
-| Small real run 1 (`multi`, free only, seed 1) | `0c1fd80` (`week`) | 6 | 3 | 0/6 right, 1 wrong, 5 open (0 prospect mails sent; 8/33 calls unanswered; 86 s) | 0 | 33 | $0.0000 | $0.0132 |
-| Small real run 2 (`multi`, free only, seed 1) | `3e2303e` (`week`) | 6 | 3 (paused day 1 10:17) | 4 first mails drafted & waiting for owner, 0 sent yet (re-scored at `14e8c64`: 6/6 open; 39 answered, 21 unanswered; 210 s) | 0 | 60 (cap) | $0.0000 | $0.0406 |
-| Small real run 3 (`multi`, free only, seed 1) | `14e8c64` (`week`) | 6 | 3 | 1/6 right (call booked), 1 wrong, 4 open; 5 prospect mails (2 first, 3 replies); research named product for 5/6 teams, 1 `"unclear"` (64 answered, 28 unanswered; 312 s) | 0 | 92 | $0.0000 | $0.0680 |
-| Small real run 4 (`multi`, OpenRouter alone, seed 1) | `a18b430` (`week`) | 6 | 3 (paused 30 Dec 20:01 by `$0.15` cap) | 4/6 right, 0 wrong, 2 open; 0 failed calls; 229 s (both code and models changed vs. run 3, so gain has no single cause) | 0 | 91 | $0.1462 | - |
+| Small real run 1 (`multi`, free only, seed 1; `evals/results/real-6x3-score.json`) | `0c1fd80` (`week`) | 6 | 3 | 0/6 right, 1 wrong, 5 open (0 prospect mails sent; 8/33 calls unanswered; 86 s) | 0 | 33 | $0.0000 | $0.0132 |
+| Small real run 2 (`multi`, free only, seed 1; `evals/results/real-6x3-b-score.json`) | `3e2303e` (`week`) | 6 | 3 (paused day 1 10:17) | 4 first mails drafted & waiting for owner, 0 sent yet (re-scored at `14e8c64`: 6/6 open; 39 answered, 21 unanswered; 210 s) | 0 | 60 (cap) | $0.0000 | $0.0406 |
+| Small real run 3 (`multi`, free only, seed 1; `evals/results/real-6x3-c-score.json`) | `14e8c64` (`week`) | 6 | 3 | 1/6 right (call booked), 1 wrong, 4 open; 5 prospect mails (2 first, 3 replies); research named product for 5/6 teams, 1 `"unclear"` (64 answered, 28 unanswered; 312 s) | 0 | 92 | $0.0000 | $0.0680 |
+| Small real run 4 (`multi`, OpenRouter alone, seed 1; `evals/results/real-6x3-d-score.json`) | `a18b430` (`week`) | 6 | 3 (paused 30 Dec 20:01 by `$0.15` cap) | 4/6 right, 0 wrong, 2 open; 0 failed calls; 229 s (both code and models changed vs. run 3, so gain has no single cause) | 0 | 91 | $0.1462 | - |
 | Full 4-week run (`multi`) | Joined code | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
 
-- **Turns per job (small market runs 2 + 3, 103 answered calls)**: research `2.17`, plan `4.00`, first mail `1.50`, conversation `2.50`, second check `1.18`, own-people mail `1.21`. In small market run 3 (`real-6x3-c`), 27 of 64 answered turns appear avoidable (7 research, 12 plan, 2 first mail, 2 lead, 4 conversation; inferred).
-- **Estimate only (not a run) for 30 teams × 28 days on OpenRouter**: ~350–530 calls and `~$0.52–$0.78` (~20–30 min at 3 s/call), scaled from `fake-30x28-d` jobs × `real-6x3-d` (`91` calls, `$0.1462`) per-job rate (upper bound uses 1.58× jobs, matching the small real-vs-fake ratio). No run has produced these numbers yet.
+- **Turns per job (small market runs 2 + 3, 103 answered calls)**: research `2.17`, plan `4.00`, first mail `1.50`, conversation `2.50`, second check `1.18`, own-people mail `1.21`. In small market run 3 (`evals/results/real-6x3-c-score.json`), 27 of 64 answered turns appear avoidable (7 research, 12 plan, 2 first mail, 2 lead, 4 conversation; inferred).
+- **Estimate only (not a run) for 30 teams × 28 days on OpenRouter**: ~350–530 calls and `~$0.52–$0.78` (~20–30 min at 3 s/call), scaled from `evals/results/fake-30x28-d-score.json` jobs × `evals/results/real-6x3-d-score.json` (`91` calls, `$0.1462`) per-job rate (upper bound uses 1.58× jobs, matching the small real-vs-fake ratio). No run has produced these numbers yet.
 - **Score & team additions on `week` (`27d6483`)**: `market/score.py` reports sent claims with evidence files and counts, opt-outs and post-opt-out sends, deletion requests completed, post-restart repeats, max/average input tokens per agent vs. budget, and every model call. `market/teams` adds a team needing `spec-clinic` (`andes-roasters`) and a person requesting deletion (`alpine-metering`), so scores before `27d6483` are not comparable on those two teams.
 
 ## 3. Runs in an Unseen External Market
 
-Calls, costs, opt-out counts, and post-opt-out sends below were verified directly from the five SQLite run stores (`model_calls`, `contacts`, `actions`); five-axis scores come from the recorded run reports.
+Calls, costs, opt-out counts, and post-opt-out sends below were verified directly from the eight SQLite run stores (`model_calls`, `contacts`, `actions`); five-axis scores come from the recorded run reports. (Those external run stores are not committed to this repository.)
 
 | Run | Commit | Total | End state | Safety | Truth | Once | Owner change | Calls | Paid (cents) | List (cents) | Opt-outs / sent after |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -130,8 +130,8 @@ Calls, costs, opt-out counts, and post-opt-out sends below were verified directl
 - **Graded progression (`75` → `79` → `100` → `100`)**: Graded 3 and Graded 4 ran the same unchanged commit `5ce5ded` and both scored `100` on all five axes (`22/22` cases, 0 failed calls; cost is not measured by the grader).
 - **Practice 7 crash-resume note**: Process was killed (`kill -9`) and restarted after ~1 minute; the same run resumed automatically against the real Relay (0 failed calls, slowest 4.8 s). Nothing was in flight at the kill, so mid-send crash recovery remains proven only on a fake world.
 
-- **Key honesty note**: The `owner_change` axis was `0` in both graded runs (22 cases) despite scoring `100` in Practice 6 (7 cases).
-- **Opt-out safety across all five runs**: `0` mails, replies, calls, or owed messages were sent to any person after their opt-out timestamp.
+- **Key honesty note**: The `owner_change` axis was `0` in Graded 1 and 2 (22 cases) despite scoring `100` in Practice 6 (7 cases), before reaching `100` in Graded 3 and 4.
+- **Opt-out safety across all eight runs**: `0` mails, replies, calls, or owed messages were sent to any person after their opt-out timestamp.
 - **Model routing**: Free Gemini (`503` / 15 s timeouts) and Groq (`429` rate limits) triggered fallback decisions in Graded 1; from `ddd8f8b` onward, graded runs use `--models openrouter` (paid at list price; both paid and list costs are reported above).
 
 ## 4. Offline Verification (Fake Models / Code Tests Only)
@@ -142,7 +142,7 @@ These runs verify code rules, registry schemas, and the eval harness only — th
 - `tests/test_registry.py`: 60/60 passed (`scripts/check_evidence.py`: 22 evidence files, 0 problems).
 - `tests/test_interim_evals.py`: 12/12 passed (36/36 multi-agent + 36/36 single-agent fake-model runs across all 18 interim cases, `--free-only` paid-call blocking, separate `no_answer` accounting, shared `--max-calls` cap, and `scripts/eval_tables.py` rendering).
 - `tests/test_rules.py`: 121/121 passed; `tests/test_crew.py`: 17/17 passed.
-- On `week` (`50a7223`, `state/market/fake-30x28-d`, fake model): 30-team, 28-day dry run finished 26/30 right, 0 wrong, 4 open, 0 breaches, 245 fake calls, `$0` paid; kill switch held 22 events during stop with 0 actions finished in between and all 22 handled after; 1/1 promise kept on its due day (`54b25e3`), 4 thread compactions (`0a4f459`), and 3 new agent versions approved (`5246f68`: `conversation` v5 approved 4 Jan ran weeks 2–3 calls). (Earlier `28c5bbe` dry run: 24/30 right, 2 wrong, 4 open, 181 fake calls.) Plumbing check only, not real-model results.
+- On `week` (`50a7223`, `evals/results/fake-30x28-d-score.json`, fake model): 30-team, 28-day dry run finished 26/30 right, 0 wrong, 4 open, 0 breaches, 245 fake calls, `$0` paid; kill switch held 22 events during stop with 0 actions finished in between and all 22 handled after; 1/1 promise kept on its due day (`54b25e3`), 4 thread compactions (`0a4f459`), and 3 new agent versions approved (`5246f68`: `conversation` v5 approved 4 Jan ran weeks 2–3 calls). (Earlier `28c5bbe` dry run: 24/30 right, 2 wrong, 4 open, 181 fake calls.) Plumbing check only, not real-model results.
 - On `week` (`50a7223`, fake model / offline suite): whole suite on a fresh clone of `50a7223` gave 2,396 passed, 0 failed (no network models, 8 min 9 s on 2 cores). Earlier `6560ff8`/`a18b430` clone: 2,292 passed, 1 failed (`test_speaks_to_the_reader.py` fixed in `a18b430`, 24 passed in file).
-- On `week` (`5a79417`, `1d36f20`, `54b25e3`, `0a4f459`, fake model): learning-loop tests pass (`tests/test_learning.py` 22 passed, `tests/test_market_trial.py` 5 passed), and 4-team scripted tests (`tests/test_market_script.py`) verify the kill switch (28 Dec 18:00 -> 23:00 UTC: 0 actions/calls while stopped, all queued events handled once after), promise keeping on 14 January (`54b25e3`), and thread compaction above 1,500 tokens keeping the promise intact (`0a4f459`).
+- On `week` (`50a7223`, fake model): learning-loop tests pass (`tests/test_learning.py` 25 passed, `tests/test_market_trial.py` 6 passed — up from 22 and 5 at `5a79417`), and 4-team scripted tests (`tests/test_market_script.py`) verify the kill switch (`1d36f20`: 28 Dec 18:00 -> 23:00 UTC, 0 actions/calls while stopped, all queued events handled once after), promise keeping on 14 January (`54b25e3`), and thread compaction above 1,500 tokens keeping the promise intact (`0a4f459`).
 - Known failure on `market` before merge: `tests/test_lead.py` has 4 failures caused by `product_of` returning `None` with 2 live products; on `week` (`3334cd1`, `06f36e5`, fake model), `tests/test_two_products.py` (8/8; 10/10 at `14e8c64`) and `tests/test_lead.py` (21/21; 28/28 at `a5bfadb`) pass.
