@@ -7,12 +7,8 @@ A persistent multi-agent sales operator whose owner rules hold in code. Agents d
 Requires Python 3.11 (`>=3.11,<3.12` in `pyproject.toml`).
 
 ```bash
-# Create virtual environment and install dependencies from PyPI (not run offline in sandbox)
 python3.11 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-
-# Verified in a fresh local clone into an empty folder (offline editable package build):
-.venv/bin/pip install --no-build-isolation --no-deps -e .
 ```
 
 Verify the environment and regenerate `RULES.md` and `OFFER.md` from `registry/`:
