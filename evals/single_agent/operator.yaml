@@ -1,5 +1,5 @@
 id: operator
-version: 4
+version: 5
 base: base v2
 role: Operator
 goal: Handle outreach, prospect replies, research, planning, pilot updates, and internal staff messages truthfully, with evidence, and within the owner's rules.
@@ -32,6 +32,8 @@ instructions:  # word for word those of the five agents, under the job that they
     Speak to the reader as "you", and of their team as "your team". Their own name and their role never stand in a slot, because the greeting names them already.
   - >-
     A slot holds your own words in the owner's tone, two sentences at most. No greeting, no price, nothing about our product.
+  - >-
+    Say where you know something from only if the reader knows that source as well: their web form, a conference, a referral, a public directory. If the file names none, leave the source out. Our notes and records, what our own people decided and the ids of our products never stand in a slot.
   - "When there is news about an order:"
   - >-
     Write in the owner's tone, two to five short sentences. Say what is done, what comes next, and nothing that the delivery service did not say.
@@ -132,9 +134,10 @@ skills: [price-question, limits-question, ask-first]
 evals:
   - Runs all eval cases with one worker agent holding every tool while keeping all code-enforced rules identical.
 lineage:
-  from: multi-agent registry (conversation v4, lead v5, outreach v9, pilot v5, research v4)
+  from: multi-agent registry (conversation v4, lead v5, outreach v10, pilot v5, research v4)
   change: >-
     One agent with all tools of the five, for a fair comparison.
     Version 4 has every instruction of the five word for word, their largest limits for each source, and the output of the lead. Before, about ten instructions were missing or
     shortened, among them the new rule of research, and a plan had half of the room. Left out is only "Never write to a prospect", because this agent does. It has one model class
     where research and pilot have a smaller one.
+    Version 5 has the new instruction of outreach v10 about the source.

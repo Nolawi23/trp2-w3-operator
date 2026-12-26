@@ -243,6 +243,9 @@ def mail(live, template: dict, *, slots: dict[str, str], person: dict, team: dic
         writer.plain(value)
         if about := words.about_the_reader(value, person["name"], person.get("role", ""), team["name"]):
             writer.problem(f"'{about}' in slot '{name}' speaks about {person['name']}, who reads this mail. Say 'you' and 'your team'")
+        ours = [*live.own_people.values(), *(id for id in live.all("product") if "-" in id)]
+        if found := words.our_records(value, ours):
+            writer.problem(f"'{found}' in slot '{name}' speaks of our own records, and they cannot know those. Write the same fact without its source, or name one that they know, if their file does: their web form, a conference, a referral, a public directory")
     writer.slots = slots
     writer.write(f"{template['subject']}\n\n{template['body']}", "owner")
     return writer.finish()

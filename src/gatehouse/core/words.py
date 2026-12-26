@@ -212,6 +212,27 @@ def about_the_reader(text: str, name: str, role: str = "", team: str = "") -> st
     return None
 
 
+_OWN = r"(?:your|our|the|their|some|these|team|internal|recent|referral)"
+_NOTES = r"(?:notes?|records?|files?)"
+_NOT_OURS = r"(?!(?:\w+\s+){0,2}?(?:delivery|credit|release|shipping|consignment|patient|medical|customer|public)\s+(?:notes?|records?|files?)\b)"
+_OUR_RECORDS = re.compile(
+    "|".join([
+        rf"\b(?:from|in|per|by|through|see|according\s+to|based\s+on|on|note|noted)\s+{_NOT_OURS}{_OWN}\s+(?:[\w-]+\s+){{0,5}}?{_NOTES}\b",  # from your notes, in our recent team notes
+        rf"\bour\s+(?:[\w-]+\s+){{0,2}}?(?:{_NOTES}|director(?:y|ies)|database|crm|lists?)\b",  # our directory entry
+        r"\b(?:internal|public)\s+notes?\b", r"\bdirectory\s+(?:notes?|records?|files?|entry|entries)\b", r"\b(?:existing[\s-]+)?customer\s+status\b",
+    ]),
+    re.IGNORECASE,
+)
+
+
+def our_records(text: str, ours: Iterable[str] = ()) -> str | None:
+    """Words of a mail that speak of what only we have: our notes, what our own people decided, the id of a product. `ours`: those names and ids."""
+    text = " ".join(clean(text).split())
+    if found := _OUR_RECORDS.search(text):
+        return found[0]
+    return next(iter(listed(ours, text)), None)
+
+
 def listed(words: Iterable[str], text: str) -> list[str]:
     """Which of these words or phrases stand in the text, in any case, as whole words."""
     text = clean(text)
