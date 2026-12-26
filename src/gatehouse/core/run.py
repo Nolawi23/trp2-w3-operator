@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import sqlite3
 from collections.abc import Awaitable, Callable
@@ -31,6 +32,10 @@ from gatehouse.core.trace import Trace
 
 _INNER_ID = {"mail.received": "mail_id", "chat.message": "message_id", "approval.decided": "approval_id", "owner.changed": "change_id", "delivery.updated": "delivery_id", "call.updated": "call_id"}
 _OWNER_FACTS = {"away": bool, "approval_mode": bool, "campaign": str, "lift_hold": str}
+
+
+def _sentences(text: str) -> list[str]:
+    return [one.strip() for one in re.split(r"(?<=[.!?])\s+|\n+", text) if one.strip()]
 
 
 class AlreadyRunning(RuntimeError):
@@ -248,7 +253,12 @@ class Run:
             return
         action = self.store.one("SELECT person, team FROM actions WHERE key = ? ORDER BY id DESC LIMIT 1", row["action_key"])
         before = json.loads(row["item"])["text"]
-        lesson = f"We wrote: \"{before[:200]}\" The owner " + (f"changed it to: \"{words[:200]}\"" if words and words != before.strip() else f"said {row['state']}") + (f" and added: \"{comment[:500]}\"" if comment else "")
+        changed = bool(words) and words != before.strip()
+        if row["state"] == "yes" and not changed:
+            return  # praise teaches nothing, and it would push the changes out
+        out, put_in = (" ".join(part for part in _sentences(one) if part not in _sentences(other))[:300] for one, other in ((before, words), (words, before)))
+        did = " and ".join(f"{what}: \"{part}\"" for what, part in (("took out", out), ("put in", put_in)) if part) if changed else f"said {row['state']}"
+        lesson = f"We wrote: \"{before[:200]}\" The owner {did or 'changed the order of it'}" + (f" and added: \"{comment[:500]}\"" if comment else "")
         person, team = (self._office.name(action["person"]), self.contacts.name("team", action["team"])) if action else ("", "")
         for name, sign in ((person, "(name)"), (team, "(team)"), (person.split(" ")[0], "(name)"), (person.split(" ")[-1], "(name)")):
             lesson = lesson.replace(name, sign) if name else lesson

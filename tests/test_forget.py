@@ -172,3 +172,19 @@ async def test_the_writers_see_the_last_ten_edits(make):
     await market.hears("hanna")
     seen = market.models.seen("conversation")
     assert "Lesson-01" not in seen and all(f"Lesson-{n:02}" in seen for n in range(2, 12))
+
+
+async def test_what_the_owner_changed_stands_there_and_a_plain_yes_does_not(make):
+    """Observed: the lesson showed the first 200 letters before and after, and they were the same. And ten times "Looks clear" pushed every real change out."""
+    long = "Hello {{person.name}}. " + "We look at every build with great care and write down what we find. " * 5
+    market = await in_approval_mode(make, conversation=[[use("reply", text=long, claims=[])], [use("reply", text="Two people look at it.", claims=[])], NOTHING])
+    await market.hears("hanna")
+    [asked] = market.open_items()
+    await market.event("approval.decided", {"approval_id": asked["id"], "decision": "yes", "by": "selam", "comment": "Offer the call.", "text": asked["item"]["text"] + "\n\nIf a call is easier, just say so."})
+    await market.hears("yuki")
+    [asked] = market.open_items()
+    await market.event("approval.decided", {"approval_id": asked["id"], "decision": "yes", "by": "selam", "comment": "Looks clear."})
+    [lesson] = market.run.memory.read("business", "edits")
+    assert 'put in: "If a call is easier, just say so."' in lesson["value"] and "Offer the call." in lesson["value"] and "took out" not in lesson["value"]
+    await market.hears("marcus")
+    assert "If a call is easier, just say so." in market.models.seen("conversation")
