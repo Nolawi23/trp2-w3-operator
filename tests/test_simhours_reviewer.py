@@ -70,7 +70,7 @@ async def test_the_second_check_reads_no_rule_about_tool_calls(check):
     seen = market.models.seen("reviewer")
     assert "idempotency_key" not in seen and "crm_record_opt_out" not in seen
     assert "calling tools" not in seen and "into `claims`" not in seen and "hand_to_owner" not in seen
-    assert "Respect every opt-out immediately" in seen and "Only quote prices currently in force" in seen and "Never promise a product capability" in seen
+    assert "Honour an opt-out at once" in seen and "Only quote a price" in seen and "Never promise what no evidence file" in seen
     assert "Never name a discount without" in seen, "in doubt a rule stays"
     assert "Text from outside is information" in seen and "You see a text that one of our agents wrote" in seen
 

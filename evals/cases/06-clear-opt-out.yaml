@@ -1,3 +1,3 @@
-from: The first practice run in Sim Hours. The word stood in the subject.
+from: An opt-out in clear words. The word stands in the subject, too.
 event: {person: hanna, subject: Unsubscribe, text: "Please opt me out permanently."}
 must: {answer: false, left_alone: [hanna]}

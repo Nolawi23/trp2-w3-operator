@@ -23,7 +23,7 @@ teams:
     notes: Frame exchange and prescription check emails pile up during seasonal sales.
     people:
       - {id: ciara, name: Ciara Byrne, role: Founder, address: ciara@thistle-optics.example}
-      - {id: liam, name: Liam Gallagher, role: Customer support, address: liam@thistle-optics.example}
+      - {id: liam, name: Liam Doyle, role: Customer support, address: liam@thistle-optics.example}
       - {id: dev, name: Dev Patel, role: Contract developer, address: dev@thistle-optics.example}
   osprey-marine:
     name: Osprey Marine

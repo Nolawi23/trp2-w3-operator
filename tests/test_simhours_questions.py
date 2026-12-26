@@ -11,7 +11,7 @@ from gatehouse.simhours.questions import OWNER, may_have_opted_out, not_to_conta
 from test_simhours_crew import GOES, ORDER, items, office  # noqa: F401
 from test_simhours_fake import time_limit  # noqa: F401
 
-NOTE = "\nNOTE: Check with our Flow Lead (h_flow) and Money Lead (h_money) before quoting discounts or committing pilot start dates."
+NOTE = "\nNOTE: Check with our Flow Lead (h_flow) and Money Lead (h_money) before you name a discount or a start date for a pilot."
 QUIET = [use("reply", text="Thank you for your message.", claims=[])]
 
 
