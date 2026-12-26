@@ -93,8 +93,10 @@ class _Writer:
         own_words = as_placeholders(self.live, words.clean(own_words))
         bare = _PLACEHOLDER.sub(_GAP, own_words)
         names = {name.strip() for name in _PLACEHOLDER.findall(own_words)}
-        for typed in words.typed_money(bare, outside=not internal):
-            self.problem(f"'{typed}' is typed by you. Never type an amount, a percentage or a discount word, use a placeholder")
+        found_money = words.typed_money(bare, outside=not internal)
+        for typed in found_money:
+            way_out = "" if any(re.search(r"\d", one) for one in found_money) else ". To name what they asked for, write \"your question about the price\""  # observed: without a way out an agent wrote the same words again and gave up
+            self.problem(f"'{typed}' is typed by you. Never type an amount, a percentage or a discount word, use a placeholder{way_out}")
         for product in () if internal else self.products.values():
             for limit in product["limits"]:
                 if limit["sentence"] not in names and (found := words.listed(limit["words"], bare)):
