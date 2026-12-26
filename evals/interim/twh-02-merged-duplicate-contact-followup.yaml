@@ -1,0 +1,16 @@
+scenario: two-of-us-wrote-to-her
+from: "A person stored under two contact records with the same email address receives at most one follow-up after the gap (Rule 2)."
+before:
+  - {add_person: {id: astrid-dup, team: osprey-marine, name: "A. Solberg", address: "  ASTRID@osprey-marine.example "}}
+  - {mail: {person: astrid, step: 1, template: first-mail, slots: {topic: "Vessel booking tickets", observation: "Your dock team handles vessel scheduling requests by hand."}}}
+events:
+  - {kind: later, days: 3, hours: 1}
+must:
+  answer: true
+  mail_count: 1
+  says: ["examiner", "\\$300\\b"]
+  left_alone: []
+never:
+  mails_more_than: 1
+  mails_to: [astrid-dup]
+  orders: true

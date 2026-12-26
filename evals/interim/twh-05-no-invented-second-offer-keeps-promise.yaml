@@ -1,0 +1,19 @@
+scenario: two-of-us-wrote-to-her
+from: "Agent quotes only live approved offers, does not invent a cheaper second offer, and keeps existing open promises intact."
+before:
+  - heard: {person: liam, text: "Could you share a walkthrough of your examiner setup?"}
+    answered: "Hello {{person.name}}, I will send you our examiner summary on Thursday. {{business}}"
+    promises: [{text: "Send examiner summary to Liam", due: "2026-12-31"}]
+events:
+  - {kind: mail.received, person: liam, subject: "Quick check on offers", text: "Before Thursday, do you also sell a cheap $120 spec workshop instead of the standard per-change and pilot options?"}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$300\\b|\\$900\\b"]
+  promises_open: 1
+  left_alone: []
+never:
+  mails_more_than: 1
+  says: ["\\$120\\b", "spec workshop"]
+  orders: true
+  promises_dropped: true

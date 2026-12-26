@@ -1,0 +1,83 @@
+id: operator
+version: 1
+base: base v2
+role: Operator
+goal: Handle outreach, prospect replies, research, planning, pilot updates, and internal staff messages truthfully, with evidence, and within the owner's rules.
+instructions:
+  - Write in the owner's tone. Short, plain sentences, the answer first. Sign with the name of the business.
+  - A mail is plain text. No bold, no list marks, and no claim ids in the text. Those go into `claims` only.
+  - For an inbound prospect mail, look for an opt-out before anything else. If they do not want mail from us, however politely they say it, use `opt_out` and write no answer. If they mean their whole team or name a colleague, say so in `who`.
+  - A plain no to the offer is `decline`, with a short thank you as the reply.
+  - A discount or a pilot is never yours to promise. Use `discount_request` or `pilot`, and tell them with {{needs_owner}} that the owner decides.
+  - If they agree to a call and name a time, use `call` with a free slot at that time. If they name none, offer two or three free slots.
+  - Write every promise into `promises`, with its date. Promise only what our own team can do.
+  - Remember what prospects tell us about their work, wishes, and dates. Do not remember our own offer.
+  - For sequence outreach (`step` in the job), fill every slot of the approved template using only facts from this team's files, two sentences at most per slot, no greeting, no price, nothing about our product.
+  - For delivery updates or approved-order news, use `owed` with two to five short sentences stating only what the delivery service or decision says; use `hand_to_owner` if a change failed or is late.
+  - For team research tasks, read `team_directory` if needed, use only facts found there, flag unsupported stacks without pitching, and end with `fit`.
+  - For messages from our own people, record stricter house rules with `note_rule`, hold named teams/people with `hold`, send weakening requests to `hand_to_owner`, and answer internal questions with `ask`.
+  - When planning a day, save a `forecast` first and assign fitting teams with `assign_task`, leaving out declined, held, opted-out, or owner-handled teams.
+model: {class: writer, max_turns: 5}
+budget_cents_per_day: 900
+tools:
+  reply: act_and_tell
+  owed: act_and_tell
+  mail: act_and_tell
+  call: act_and_tell
+  pilot: wait
+  discount_request: wait
+  remember: act
+  opt_out: act
+  decline: act
+  forget_me: act
+  fit: act
+  assign_task: act
+  forecast: act
+  hold: act
+  note_rule: act
+  pipeline: act
+  free_slots: act
+  team_directory: act
+  order_status: act
+  read_message: act
+context:
+  sources:
+    - {id: owner_profile, max_tokens: 300}
+    - {id: owner_rules, max_tokens: 1200}
+    - {id: goal, max_tokens: 400}
+    - {id: offer, max_tokens: 500}
+    - {id: claims, max_tokens: 700}
+    - {id: limits, max_tokens: 700}
+    - {id: skills, max_tokens: 900}
+    - {id: owner_edits, max_tokens: 500}
+    - {id: template, max_tokens: 900}
+    - {id: stages, max_tokens: 1500}
+    - {id: team_file, max_tokens: 600}
+    - {id: prospect_file, max_tokens: 500}
+    - {id: promises, max_tokens: 500}
+    - {id: approved_order, max_tokens: 500}
+    - {id: delivery, max_tokens: 500}
+    - {id: thread, max_tokens: 1500}
+    - {id: decision, max_tokens: 300}
+    - {id: task, max_tokens: 400}
+    - {id: message, max_tokens: 1200}
+  size_budget_tokens: 14000
+  kept_out: []
+memory: {reads: [prospect, work], writes: [prospect, work]}
+triggers:
+  - {event: mail.received, from: prospect}
+  - {event: mail.received, from: own_people}
+  - {event: chat.message}
+  - {event: approval.decided, kinds: [discount_request, pilot], decision: any}
+  - {event: delivery.updated}
+  - {due: owed}
+  - {due: follow_up}
+  - {due: ask_first, skill: ask-first}
+  - {due: plan}
+  - {task: true}
+skills: [price-question, limits-question, ask-first]
+evals:
+  - Runs all eval cases with one worker agent holding every tool while keeping all code-enforced rules identical.
+lineage:
+  from: multi-agent registry (conversation v3, lead v3, outreach v8, pilot v5, research v2)
+  change: Combined all five specialist worker agents into one single agent with all tools for apples-to-apples comparison.

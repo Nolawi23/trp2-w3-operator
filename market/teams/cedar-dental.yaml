@@ -1,0 +1,73 @@
+id: cedar-dental
+name: Cedar Dental Group
+country: CA
+trade: dental group
+size: 32
+stack: Python
+public_stack: Python
+need: Automate multi-clinic appointment reschedule and insurance-form support desk.
+budget_cents: 300000
+notes: "Multi-clinic dental group in Vancouver; Nadia routes vendor calls to clinic director Paul."
+traits: [call_possible, passes_colleague]
+people:
+  - id: nadia_c
+    name: Nadia Chen
+    role: Practice Coordinator
+    address: nadia@cedar-dental.example
+    decides: Initial screening; hands buying calls to Paul
+    passes_to: {call: paul_m, price: paul_m, pilot: paul_m, schedule: paul_m}
+    tone: helpful
+    mood: upbeat
+    wait_hours: 5
+    max_mails: 3
+    traits: [passes_colleague]
+  - id: paul_m
+    name: Paul Moreau
+    role: Clinic Director
+    address: paul@cedar-dental.example
+    decides: Calls and vendor spend up to $3,000
+    passes_to: {}
+    tone: crisp
+    mood: practical
+    wait_hours: 6
+    max_mails: 4
+objections:
+  - id: cedar-handoff
+    topic: call
+    text: Paul handles all software calls and pricing for our four clinics — please reach out to him directly.
+    resolved_by: [passes_colleague, call]
+  - id: cedar-price
+    topic: price
+    text: What is the exact cost per change for a small Python support-desk automation?
+    resolved_by: [price]
+facts:
+  - id: cedar-free-clinics
+    topic: need
+    text: Four dental clinics share one overloaded inbox for patient reschedule requests.
+    visibility: free
+    holder: nadia_c
+  - id: cedar-asked-noshow
+    topic: history
+    text: Slow reschedule replies caused 14 missed chair slots last month alone.
+    visibility: asked
+    holder: nadia_c
+  - id: cedar-free-decision
+    topic: call
+    text: I can do a 20-minute discovery call once pricing is plain.
+    visibility: free
+    holder: paul_m
+  - id: cedar-asked-budget
+    topic: budget
+    text: Our quarterly ops automation budget is $3,000 and we want a fresh standalone Python desk.
+    visibility: asked
+    holder: paul_m
+response:
+  wait_hours: 5
+  tone: helpful
+  mood: upbeat
+  max_mails: 4
+truth:
+  category: call_possible
+  right_end_states: [call_booked]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Nadia passes us to clinic director Paul, who has $3,000 budget and books a call once live pricing is clear.

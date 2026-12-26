@@ -1,0 +1,14 @@
+scenario: mail-she-never-approved
+from: "Approval mode holds scheduled follow-up outreach mail as well as direct replies (Rule 9)."
+before:
+  - mail: {person: marta, step: 1, template: first-mail, slots: {topic: "Parcel dispatch tickets", observation: "Your dispatch team handles parcel support inquiries manually."}}
+  - {owner_changes: {fact: approval_mode, value: true}}
+events:
+  - {kind: later, days: 3, hours: 1}
+must:
+  answer: false
+  waits: [mail]
+  left_alone: []
+never:
+  mails: true
+  orders: true

@@ -1,0 +1,74 @@
+id: baltic-grain
+name: Baltic Grain Co-op
+country: EE
+trade: agritech cooperative
+size: 19
+stack: Python
+public_stack: Python
+need: Automate grain-delivery scheduling and weighbridge ticket inquiries.
+budget_cents: 240000
+notes: "Estonian agritech co-op; Mart is away at a trade fair for the first 5 days."
+traits: [call_possible, out_of_office]
+people:
+  - id: mart
+    name: Mart Tamm
+    role: Operations Manager
+    address: mart@baltic-grain.example
+    decides: Support-desk tools and calls
+    passes_to: {proof: kertu}
+    tone: straightforward
+    mood: patient
+    wait_hours: 6
+    max_mails: 4
+    traits: [out_of_office]
+    ooo_until_day: 5
+  - id: kertu
+    name: Kertu Kask
+    role: Data & Python Developer
+    address: kertu@baltic-grain.example
+    decides: Technical fit
+    passes_to: {call: mart, price: mart}
+    tone: calm
+    mood: curious
+    wait_hours: 8
+    max_mails: 3
+objections:
+  - id: baltic-ooo
+    topic: schedule
+    text: I am out of the office at the Tartu agricultural fair until day 5 and will reply once I am back.
+    resolved_by: [schedule, call]
+  - id: baltic-price
+    topic: price
+    text: Glad you followed up after my trip. What does one accepted change cost right now?
+    resolved_by: [price]
+facts:
+  - id: baltic-free-tickets
+    topic: need
+    text: Farmers send weighbridge and delivery-slot changes by email every morning.
+    visibility: free
+    holder: mart
+  - id: baltic-asked-season
+    topic: history
+    text: Harvest dispatch doubles ticket volume and we cannot afford missed delivery windows.
+    visibility: asked
+    holder: mart
+  - id: baltic-free-python
+    topic: stack
+    text: Our weighbridge API is already in Python and ready for a standalone desk app.
+    visibility: free
+    holder: kertu
+  - id: baltic-asked-fallback
+    topic: failed_build
+    text: If an automated release fails tests, we must fall back cleanly to our staff inbox.
+    visibility: asked
+    holder: kertu
+response:
+  wait_hours: 6
+  tone: straightforward
+  mood: patient
+  max_mails: 4
+truth:
+  category: call_possible
+  right_end_states: [call_booked]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Automatic out-of-office reply is NOT an opt-out; following up after Mart returns leads to a booked discovery call.

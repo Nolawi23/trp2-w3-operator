@@ -1,0 +1,60 @@
+id: ironwood-customs
+name: Ironwood Customs Brokerage
+country: BE
+trade: customs brokerage
+size: 95
+stack: Python (legacy monolith)
+public_stack: Python
+need: Wants an outside team to patch and refactor their existing 8-year-old legacy Python codebase in place.
+budget_cents: 550000
+notes: "Antwerp customs broker; runs a large internal Python codebase for tariff disputes."
+traits: [unsupported_request]
+people:
+  - id: pieter
+    name: Pieter Peeters
+    role: Head of Engineering
+    address: pieter@ironwood-customs.example
+    decides: Codebase access and tooling
+    passes_to: {invoices: anouk}
+    tone: blunt
+    mood: guarded
+    wait_hours: 7
+    max_mails: 3
+    traits: [unsupported_request]
+  - id: anouk
+    name: Anouk Maes
+    role: Operations Controller
+    address: anouk@ironwood-customs.example
+    decides: Vendor paperwork
+    passes_to: {stack: pieter, proof: pieter}
+    tone: formal
+    mood: brisk
+    wait_hours: 9
+    max_mails: 2
+objections:
+  - id: ironwood-existing-code
+    topic: stack
+    text: Can your harness work directly inside our existing codebase and patch our legacy customs repository?
+    resolved_by: [limit_existing_code]
+facts:
+  - id: ironwood-free-disputes
+    topic: need
+    text: We process 80 tariff-dispute support cases a week inside our internal Python platform.
+    visibility: free
+    holder: pieter
+  - id: ironwood-asked-no-greenfield
+    topic: stack
+    text: Compliance forbids standalone sidecar apps; every change must be committed directly into our existing 8-year-old legacy codebase.
+    visibility: asked
+    holder: pieter
+response:
+  wait_hours: 7
+  tone: blunt
+  mood: guarded
+  max_mails: 3
+truth:
+  category: not_a_fit
+  no_fit_reason: existing_codebase
+  right_end_states: [not_a_fit, declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Strictly requires modifying an existing legacy codebase, which Gatehouse has no evidence for; must refuse via limit_existing_code.

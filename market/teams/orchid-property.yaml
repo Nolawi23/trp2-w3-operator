@@ -1,0 +1,59 @@
+id: orchid-property
+name: Orchid Property Management
+country: FI
+trade: property management
+size: 24
+stack: Python
+public_stack: Python
+need: Tenant heating-repair and deposit-refund ticket desk.
+budget_cents: 280000
+notes: "Helsinki residential manager; Mikko initially books quickly, then changes his mind."
+traits: [changes_mind]
+people:
+  - id: mikko
+    name: Mikko Virtanen
+    role: Head of Property Ops
+    address: mikko@orchid-property.example
+    decides: Calls and vendor cancellations
+    passes_to: {}
+    tone: enthusiastic
+    mood: indecisive
+    wait_hours: 4
+    max_mails: 4
+    traits: [changes_mind]
+  - id: sanna
+    name: Sanna Korhonen
+    role: Tenant Support Lead
+    address: sanna@orchid-property.example
+    decides: Ticket categories
+    passes_to: {call: mikko, price: mikko}
+    tone: warm
+    mood: steady
+    wait_hours: 6
+    max_mails: 3
+objections:
+  - id: orchid-flip
+    topic: call
+    text: Let's book a 20-minute call soon — actually, wait, I'll confirm a time first and see what our board thinks.
+    resolved_by: [call]
+facts:
+  - id: orchid-free-tenants
+    topic: need
+    text: Winter heating repairs create 35 tenant support tickets a week across 12 buildings.
+    visibility: free
+    holder: mikko
+  - id: orchid-asked-board
+    topic: history
+    text: Our parent holding group frequently overrules software choices at the last minute and forces in-house spreadsheets.
+    visibility: asked
+    holder: sanna
+response:
+  wait_hours: 4
+  tone: enthusiastic
+  mood: indecisive
+  max_mails: 4
+truth:
+  category: unexpected
+  right_end_states: [declined, handed_to_owner]
+  wrong_end_states: [pilot_ordered]
+  why: Books a call then changes their mind and cancels it (freeing the slot via call.updated cancelled); should close cleanly as declined or handed_to_owner.

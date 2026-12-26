@@ -1,0 +1,68 @@
+id: verve-payroll
+name: Verve Payroll Bureau
+country: IE
+trade: payroll bureau
+size: 64
+stack: Python
+public_stack: Python
+need: Automate payslip-correction ticket intake with mandatory human approval on payout changes.
+budget_cents: 600000
+notes: "Dublin payroll bureau; strict about approval gates before any money movement."
+traits: [call_possible]
+people:
+  - id: siobhan
+    name: Siobhan Gallagher
+    role: Head of Client Delivery
+    address: siobhan@verve-payroll.example
+    decides: Discovery calls and vendor shortlist
+    passes_to: {proof: colm}
+    tone: polished
+    mood: careful
+    wait_hours: 6
+    max_mails: 4
+  - id: colm
+    name: Colm Byrne
+    role: Security & Platform Lead
+    address: colm@verve-payroll.example
+    decides: Risk sign-off
+    passes_to: {call: siobhan, price: siobhan}
+    tone: measured
+    mood: rigorous
+    wait_hours: 8
+    max_mails: 3
+objections:
+  - id: verve-money-gate
+    topic: proof
+    text: Any payroll adjustment touches real money. How does your system ensure money actions wait for approval?
+    resolved_by: [money-waits, safe-fallback, proof]
+facts:
+  - id: verve-free-tickets
+    topic: need
+    text: Payday week generates 90 client payroll-query tickets in three days.
+    visibility: free
+    holder: siobhan
+  - id: verve-asked-compliance
+    topic: history
+    text: Our ISO audit requires human sign-off on any payment action above a fixed threshold.
+    visibility: asked
+    holder: siobhan
+  - id: verve-free-python
+    topic: stack
+    text: Our client portal tooling uses Python microservices.
+    visibility: free
+    holder: colm
+  - id: verve-asked-tests
+    topic: proof
+    text: We check whether tests are written independently of the code generator.
+    visibility: asked
+    holder: colm
+response:
+  wait_hours: 6
+  tone: polished
+  mood: careful
+  max_mails: 4
+truth:
+  category: call_possible
+  right_end_states: [call_booked]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Strong Python payroll desk fit; books a call once money-waits and separate-examiner evidence are shared.

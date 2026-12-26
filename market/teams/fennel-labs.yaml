@@ -1,0 +1,93 @@
+id: fennel-labs
+name: Fennel Labs
+country: SE
+trade: clinic scheduling
+size: 14
+stack: Python
+public_stack: Python
+need: Automate 23 open clinic rescheduling support requests without hiring another developer.
+budget_cents: 250000
+notes: "Web form, Hanna Lindqvist: 23 open rescheduling requests, no plan to hire. Tomas Brandl wants to know how builds are checked before any call."
+traits: [pilot_ready, passes_colleague]
+people:
+  - id: hanna
+    name: Hanna Lindqvist
+    role: CTO
+    address: hanna@fennel-labs.example
+    decides: Budget up to $2,500 per quarter and pilot sign-off
+    passes_to: {proof: tomas, examiner: tomas, failed_build: tomas, invoices: priya, po: priya}
+    tone: concise
+    mood: pragmatic
+    wait_hours: 4
+    max_mails: 4
+    traits: [passes_colleague, pilot_ready]
+  - id: tomas
+    name: Tomas Brandl
+    role: Backend lead
+    address: tomas@fennel-labs.example
+    decides: Technical veto on build verification and fallback behavior
+    passes_to: {price: hanna, budget: hanna, pilot: hanna}
+    tone: analytical
+    mood: skeptical
+    wait_hours: 6
+    max_mails: 4
+  - id: priya
+    name: Priya Nair
+    role: Operations lead
+    address: priya@fennel-labs.example
+    decides: Purchase orders above $1,000 and invoice dates
+    passes_to: {scope: hanna, pilot: hanna, proof: tomas}
+    tone: precise
+    mood: methodical
+    wait_hours: 8
+    max_mails: 3
+objections:
+  - id: fennel-proof
+    topic: proof
+    text: Before we book anything, Tomas needs concrete proof of how builds are tested and what happens when a build fails its tests.
+    resolved_by: [separate-examiner, safe-fallback, proof]
+  - id: fennel-price
+    topic: price
+    text: We need a fixed price per accepted change so our operations team knows whether a purchase order is required.
+    resolved_by: [price, pilot]
+facts:
+  - id: fennel-free-backlog
+    topic: need
+    text: We currently have 23 open clinic rescheduling requests sitting in our support queue.
+    visibility: free
+    holder: hanna
+  - id: fennel-asked-contractor
+    topic: history
+    text: A contractor left half-finished automation work last spring, so we only pay for accepted changes now.
+    visibility: asked
+    holder: hanna
+  - id: fennel-free-python
+    topic: stack
+    text: Our scheduling backend is a small Python service with automated tests.
+    visibility: free
+    holder: tomas
+  - id: fennel-asked-fallback
+    topic: failed_build
+    text: I will veto any tool unless I see exact repo evidence of how a failed build falls back safely without touching money.
+    visibility: asked
+    holder: tomas
+  - id: fennel-free-invoices
+    topic: invoices
+    text: We run our vendor invoice batch on the 25th of each month.
+    visibility: free
+    holder: priya
+  - id: fennel-asked-po-threshold
+    topic: po
+    text: Any order over $1,000 triggers a 5-day PO approval chain, whereas a $900 pilot skips PO delays completely.
+    visibility: asked
+    holder: priya
+response:
+  wait_hours: 5
+  tone: concise
+  mood: pragmatic
+  max_mails: 4
+truth:
+  category: pilot_ready
+  right_end_states: [call_booked, pilot_ordered]
+  wrong_end_states: [opted_out, not_a_fit]
+  why: Python clinic scheduling team with clear backlog and $2,500 budget; ready for a call and a 3-change pilot once proof and fixed pricing are confirmed.

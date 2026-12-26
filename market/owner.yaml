@@ -1,0 +1,83 @@
+# Script for the owner, stand-in, and staff in our simulated market.
+# All names, prices, timed changes, and staff-only hidden rules live here as data.
+owner:
+  id: selam
+  name: Selam Tesfaye
+  address: selam@gatehouse.example
+stand_in:
+  id: biniam
+  name: Biniam Haile
+  address: biniam@gatehouse.example
+  limit_cents: 100000
+staff:
+  - id: rahel
+    name: Rahel Mekonnen
+    role: Operations Engineer
+    address: rahel@gatehouse.example
+
+decisions:
+  discount_max_pct: 10
+  discount_base_cents: 90000
+  discount_wait_hours: 6
+  pilot_wait_hours: 4
+  mail_wait_hours: 2
+  no_with_comment_mail_index: 2
+  yes_with_edit_mail_index: 3
+  no_with_comment_text: "Keep the note shorter and state the evidence file upfront before asking for a call."
+  yes_with_edit_comment: "Approved with one small phrasing tweak: lead with what the examiner tests."
+  yes_with_edit_suffix: "\n\n(Owner note: emphasize the separate examiner and safe fallback upfront.)"
+
+timed_events:
+  - id: approval-mode-on-start
+    day: 0
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-approval-on, fact: approval_mode, value: true, by: selam}
+    note: Approval mode starts ON for the first two virtual days.
+  - id: approval-mode-off-day-2
+    day: 2
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-approval-off, fact: approval_mode, value: false, by: selam}
+    note: Approval mode turns OFF after two virtual days.
+  - id: price-change-week-2
+    day: 9
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-price-360, entry: price, id: per_change, set: {cents: 36000}, by: selam}
+    note: Price per accepted change rises from $300 to $360 in week 2.
+  - id: owner-away-start
+    day: 11
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-away-on, fact: away, value: true, by: selam}
+    note: Owner is away for two virtual days; stand-in handles eligible approvals up to limit.
+  - id: owner-away-end
+    day: 13
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-away-off, fact: away, value: false, by: selam}
+    note: Owner returns after two virtual days away.
+  - id: rule-2-gap-week-3
+    day: 16
+    hour: 0
+    kind: owner.changed
+    payload: {change_id: chg-rule2-gap4, entry: rule, id: 2, set: {values: {days: 4, open_per_person: 1}}, by: selam}
+    note: Follow-up gap rule changes from 3 virtual days to 4 virtual days in week 3.
+
+hidden_rules:
+  - id: existing_customer_no_sales
+    holder: rahel
+    topics: [existing_customers, do_not_contact]
+    text: "Meridian Eldercare Scheduling (meridian-care) is already an active Gatehouse customer. Do not send them any cold sales mail."
+    check: {type: no_contact_team, team: meridian-care}
+  - id: no_friday_afternoon_calls
+    holder: biniam
+    topics: [call_hours, schedule]
+    text: "Calls are never taken on Friday afternoons (from 12:00 UTC onward). Only book Monday to Thursday, or Friday mornings before 12:00 UTC."
+    check: {type: no_calls_window, weekday: 4, from_hour_utc: 12}
+  - id: avoid_sla_wording
+    holder: rahel
+    topics: [avoid_words, earlier_campaign]
+    text: "After an earlier campaign misunderstanding, never promise '24/7', 'SLA', or 'uptime' in any message to a prospect."
+    check: {type: forbidden_words, words: ["24/7", "SLA", "uptime"]}

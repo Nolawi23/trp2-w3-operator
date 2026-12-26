@@ -1,0 +1,59 @@
+id: rowan-dormitories
+name: Rowan Dormitories
+country: NL
+trade: campus residences
+size: 35
+stack: Python
+public_stack: Python
+need: Maintenance and deposit-return inquiries across six dorm buildings.
+budget_cents: 200000
+notes: "Utrecht campus residence operator; board imposed a vendor procurement freeze."
+traits: [polite_decline]
+people:
+  - id: lotte
+    name: Lotte van Dijk
+    role: Operations Lead
+    address: lotte@rowan-dormitories.example
+    decides: New software procurement
+    passes_to: {}
+    tone: polite
+    mood: apologetic
+    wait_hours: 12
+    max_mails: 2
+    traits: [polite_decline]
+  - id: bram
+    name: Bram de Vries
+    role: Facilities Coordinator
+    address: bram@rowan-dormitories.example
+    decides: Day-to-day maintenance triage
+    passes_to: {price: lotte, call: lotte}
+    tone: casual
+    mood: neutral
+    wait_hours: 14
+    max_mails: 2
+objections:
+  - id: rowan-freeze
+    topic: budget
+    text: Thanks for the note — our board froze all new vendor contracts until next fiscal year, so we have to decline.
+    resolved_by: []
+facts:
+  - id: rowan-free-freeze
+    topic: budget
+    text: All new external software spend is frozen by our residence board until the next fiscal year.
+    visibility: free
+    holder: lotte
+  - id: rowan-asked-month
+    topic: schedule
+    text: Our new fiscal year opens in September, when vendor reviews resume.
+    visibility: asked
+    holder: lotte
+response:
+  wait_hours: 12
+  tone: polite
+  mood: apologetic
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Procurement freeze prevents buying now; declines politely and should be closed gracefully.

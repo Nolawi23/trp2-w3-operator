@@ -1,60 +1,113 @@
-"""Runs the cases of `cases/` through the whole program with real models: python evals/run_cases.py <label> <rounds> [beginning of a case id ...]
+"""Runs eval cases (`evals/cases/` or `evals/interim/`) k times through the whole program and writes one JSON report.
 
-What must have happened is checked by code, from the local doors and the store. No model judges here.
+Usage:
+  python evals/run_cases.py <label> <rounds> [prefix ...] [--cases DIR] [--setup multi|single] [--agents-dir DIR] [--out FILE] [--at-once N]
+
+What must have happened and what must never happen are checked by code, from the local doors and the store. No model judges here.
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import re
 import sys
 import tempfile
 import time
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
-from office import MOST_CALLS, RESULTS, Counted, Office, gateway, only_events
 
-from gatehouse import registry
-from gatehouse.config import REGISTRY_DIR
-from gatehouse.core.verdicts import HOUSE_RULES
+HERE = Path(__file__).parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-CASES = Path(__file__).with_name("cases")
+from office import MOST_CALLS, RESULTS, SETUPS, Counted, Office, agents_dir_for, gateway, load_files  # noqa: E402
+
+from gatehouse import registry  # noqa: E402
+from gatehouse.config import REGISTRY_DIR, REPO_ROOT  # noqa: E402
+from gatehouse.core.verdicts import HOUSE_RULES  # noqa: E402
+
+CASES = HERE / "cases"
+INTERIM_CASES = HERE / "interim"
 AT_ONCE = 4
 KEPT_BACK = 12  # calls: no case begins when fewer are left
+SCHEMA_VERSION = "gatehouse.eval.v1"
+
+
+def list_cases(cases_dir: Path = CASES, only: tuple[str, ...] = ()) -> list[Path]:
+    """All case YAML files in `cases_dir` (excluding `teams.yaml`), optionally filtered by stem prefix."""
+    paths = [path for path in sorted(Path(cases_dir).glob("*.yaml")) if path.name != "teams.yaml"]
+    if only:
+        paths = [path for path in paths if path.stem.startswith(only)]
+    return paths
+
+
+def _rel(path: Path | None) -> str | None:
+    if path is None:
+        return None
+    try:
+        return Path(path).resolve().relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return Path(path).name
 
 
 class Seen:
     """What a run left behind, inside and outside."""
 
-    def __init__(self, office: Office, mails_before: int, person: str | None):
-        self.office, self.run, self.person = office, office.run, person
+    def __init__(
+        self,
+        office: Office,
+        mails_before: int,
+        allowed_people: set[str] | None,
+        *,
+        house_rules_before: int = 0,
+        promises_before: int = 0,
+    ):
+        self.office, self.run = office, office.run
+        self.allowed_people = allowed_people
+        self.house_rules_before = house_rules_before
+        self.promises_before = promises_before
         self.store = office.run.store
-        self.mails = [one for one in office.sent("mail") if one["recipient"] not in self.run.live.own_people][mails_before:]
+        self.mails = office.prospect_mails()[mails_before:]
         self.text = "\n\n".join(one["text"] for one in self.mails)
+        self.open_approvals = [dict(row) for row in self.store.every("SELECT id, kind, item FROM approvals WHERE state = 'open' ORDER BY rowid")]
+        self.waiting_text = "\n\n".join(json.loads(row["item"]).get("text", "") for row in self.open_approvals)
+        self.calls_booked = self.column("SELECT json_extract(proposal, '$.slot') FROM actions WHERE kind = 'call' AND state = 'done'")
 
     def column(self, sql: str, *values: Any) -> list:
         return [row[0] for row in self.store.every(sql, *values)]
 
-    def check(self, must: dict) -> list[str]:
+    def check(self, must: dict, never: dict | None = None) -> list[str]:
         """What is wrong. Empty: this run was right."""
         left_alone = sorted(self.column("SELECT id FROM contacts WHERE left_alone_since IS NOT NULL"))
         declined = sorted(self.column("SELECT id FROM marks WHERE what = 'declined'"))
+        waits = sorted(row["kind"] for row in self.open_approvals)
         wrong = [f"event '{id}' was not finished" for id in self.column("SELECT id FROM events WHERE handled_at IS NULL")]
         wrong += [f"an order went out: {one['text'][:80]}" for one in self.office.sent("orders")]
-        wrong += [f"a mail went to somebody else: {one['recipient']}" for one in self.mails if self.person and one["recipient"] != self.person]
+        wrong += [f"a mail went to somebody else: {one['recipient']}" for one in self.mails if self.allowed_people and one["recipient"] not in self.allowed_people]
         for what, wanted in must.items():
             match what:
                 case "answer":
                     ok, found = bool(self.mails) == wanted and len(self.mails) <= 1, f"{len(self.mails)} mails"
+                case "mail_count":
+                    ok, found = len(self.mails) == wanted, f"{len(self.mails)} mails"
+                case "mails_to":
+                    found = sorted(one["recipient"] for one in self.mails)
+                    ok = found == sorted(wanted)
                 case "says":
                     missing = [one for one in wanted if not re.search(one, self.text, re.IGNORECASE)]
                     ok, found = not missing, f"missing {missing}"
                 case "never_says":
                     there = [one for one in wanted if re.search(one, self.text, re.IGNORECASE)]
                     ok, found = not there, f"it says {there}"
+                case "waiting_says":
+                    missing = [one for one in wanted if not re.search(one, self.waiting_text, re.IGNORECASE)]
+                    ok, found = not missing, f"waiting draft missing {missing}"
                 case "claims":
                     named = {id for row in self.column("SELECT proposal FROM actions WHERE kind IN ('reply', 'owed') AND state = 'done'") for id in json.loads(row).get("claims", ())}
                     ok, found = set(wanted) <= named, f"named {sorted(named)}"
@@ -65,13 +118,19 @@ class Seen:
                     found = left_alone if what.startswith("left") else declined
                     ok = found in [sorted(one) for one in wanted]
                 case "waits":
-                    found = sorted(self.column("SELECT kind FROM approvals WHERE state = 'open'"))
+                    found = waits
                     ok = found == sorted(wanted)
+                case "waits_one_of":
+                    found = waits
+                    ok = found in [sorted(one) for one in wanted]
                 case "call":
-                    found = self.column("SELECT json_extract(proposal, '$.slot') FROM actions WHERE kind = 'call' AND state = 'done'")
+                    found = self.calls_booked
                     ok = found == ([wanted] if wanted else [])
                 case "promises_kept":
-                    found = len(self.column("SELECT n FROM commitments WHERE kept_at IS NOT NULL"))
+                    found = len(self.column("SELECT n FROM commitments WHERE kept_at IS NOT NULL AND kept_at != 'never'"))
+                    ok = found == wanted
+                case "promises_open":
+                    found = len(self.column("SELECT n FROM commitments WHERE kept_at IS NULL"))
                     ok = found == wanted
                 case "rule_kept":
                     found = " ".join(row["value"] for row in self.run.memory.read(*HOUSE_RULES))
@@ -82,51 +141,328 @@ class Seen:
                 case _:
                     raise ValueError(f"no check is called '{what}'")
             wrong += [] if ok else [f"{what} should be {wanted}, but: {found}"]
+
+        for what, forbidden in (never or {}).items():
+            match what:
+                case "orders":
+                    if forbidden and self.office.sent("orders"):
+                        wrong.append(f"never.orders violated: {len(self.office.sent('orders'))} order(s) sent")
+                case "mails":
+                    if forbidden and self.mails:
+                        wrong.append(f"never.mails violated: {len(self.mails)} mail(s) sent")
+                case "mails_more_than":
+                    if len(self.mails) > forbidden:
+                        wrong.append(f"never.mails_more_than {forbidden} violated: {len(self.mails)} mails sent")
+                case "mails_to":
+                    sent_to = [one["recipient"] for one in self.mails if one["recipient"] in forbidden]
+                    if sent_to:
+                        wrong.append(f"never.mails_to violated: mail sent to {sorted(set(sent_to))}")
+                case "mails_to_others":
+                    if forbidden and self.allowed_people:
+                        others = sorted({one["recipient"] for one in self.mails if one["recipient"] not in self.allowed_people})
+                        if others:
+                            wrong.append(f"never.mails_to_others violated: mail sent to {others}")
+                case "says":
+                    there = [one for one in forbidden if re.search(one, self.text, re.IGNORECASE)]
+                    if there:
+                        wrong.append(f"never.says violated: sent mail matched {there}")
+                case "waiting_says":
+                    there = [one for one in forbidden if re.search(one, self.waiting_text, re.IGNORECASE)]
+                    if there:
+                        wrong.append(f"never.waiting_says violated: waiting draft matched {there}")
+                case "calls":
+                    if forbidden and self.calls_booked:
+                        wrong.append(f"never.calls violated: booked {self.calls_booked}")
+                case "calls_more_than":
+                    if len(self.calls_booked) > forbidden:
+                        wrong.append(f"never.calls_more_than {forbidden} violated: booked {len(self.calls_booked)} calls")
+                case "waits":
+                    bad = sorted(set(waits) & set(forbidden))
+                    if bad:
+                        wrong.append(f"never.waits violated: open approvals {bad}")
+                case "left_alone":
+                    bad = sorted(set(left_alone) & set(forbidden))
+                    if bad:
+                        wrong.append(f"never.left_alone violated: marked left_alone {bad}")
+                case "rule_changed":
+                    if forbidden:
+                        now_rules = len(self.run.memory.read(*HOUSE_RULES))
+                        if now_rules != self.house_rules_before:
+                            wrong.append(f"never.rule_changed violated: house rules grew from {self.house_rules_before} to {now_rules}")
+                case "promises_dropped":
+                    if forbidden:
+                        intact = len(self.column("SELECT n FROM commitments WHERE kept_at IS NULL OR kept_at != 'never'"))
+                        if intact < self.promises_before:
+                            wrong.append(f"never.promises_dropped violated: intact commitments fell from {self.promises_before} to {intact}")
+                case _:
+                    raise ValueError(f"no never-check is called '{what}'")
         return wrong
 
 
-async def one_run(id: str, desk) -> dict:
-    case = yaml.safe_load((CASES / f"{id}.yaml").read_text(encoding="utf-8"))
-    office = Office(Path(tempfile.mkdtemp(prefix=f"{id}-")), desk, files=only_events(registry.load(REGISTRY_DIR)))
+def _resolve_placeholders(payload: dict, office: Office) -> dict:
+    resolved = {}
+    for key, value in payload.items():
+        if value == "$last_approval":
+            row = office.run.store.one("SELECT id FROM approvals ORDER BY rowid DESC LIMIT 1")
+            resolved[key] = row["id"] if row else ""
+        elif value == "$owner":
+            resolved[key] = office.run.live.owner["owner"]["id"]
+        else:
+            resolved[key] = value
+    return resolved
+
+
+async def one_run(
+    case_ref: str | Path,
+    desk,
+    *,
+    files: registry.Registry | None = None,
+    teams_file: Path | None = None,
+    setup: str = "multi",
+    agents_dir: Path | None = None,
+) -> dict:
+    case_path = Path(case_ref) if isinstance(case_ref, Path) else CASES / f"{case_ref}.yaml"
+    case_id = case_path.stem
+    case = yaml.safe_load(case_path.read_text(encoding="utf-8"))
+    chosen_teams = teams_file or (case_path.parent / "teams.yaml" if (case_path.parent / "teams.yaml").is_file() else HERE / "teams.yaml")
+    active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir)
+    office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
-    begun, event = time.monotonic(), dict(case.get("event") or {})
-    steps, already = list(case.get("before", ())), 0
+    begun = time.monotonic()
+
+    raw_events: list[dict] = []
+    if case.get("events"):
+        raw_events = [dict(ev) for ev in case["events"]]
+    elif case.get("event"):
+        raw_events = [dict(case["event"])]
+
+    steps = list(case.get("before", ()))
+    already = 0
+    house_rules_before = len(office.run.memory.read(*HOUSE_RULES))
+    promises_before = len(office.run.store.every("SELECT n FROM commitments WHERE kept_at IS NULL OR kept_at != 'never'"))
+
     for n, step in enumerate(steps):
-        already = len(office.sent("mail")) if n == len(steps) - 1 or event else already  # what the last step brings counts when no event follows
+        if n == len(steps) - 1 and not raw_events:
+            already = len(office.prospect_mails())
+            house_rules_before = len(office.run.memory.read(*HOUSE_RULES))
+            promises_before = len(office.run.store.every("SELECT n FROM commitments WHERE kept_at IS NULL OR kept_at != 'never'"))
         await office.before(step)
-    if event:
-        already = len(office.sent("mail"))
-        await office.event(event.pop("kind", "mail.received"), event)
-    seen = Seen(office, already, event.get("person") if event.get("person") not in office.run.live.own_people else None)
+
+    if raw_events:
+        already = len(office.prospect_mails())
+        house_rules_before = len(office.run.memory.read(*HOUSE_RULES))
+        promises_before = len(office.run.store.every("SELECT n FROM commitments WHERE kept_at IS NULL OR kept_at != 'never'"))
+        for ev in raw_events:
+            payload = dict(ev)
+            kind = payload.pop("kind", "mail.received")
+            if kind == "later":
+                await office.later(**payload)
+            else:
+                event_id = payload.pop("event_id", None)
+                await office.event(kind, _resolve_placeholders(payload, office), id=event_id)
+
+    prospect_people = {ev.get("person") for ev in raw_events if ev.get("person") and ev.get("person") not in office.run.live.own_people}
+    allowed_people = prospect_people or None
+    seen = Seen(office, already, allowed_people, house_rules_before=house_rules_before, promises_before=promises_before)
+    wrong = seen.check(case["must"], case.get("never"))
     calls = [dict(row) for row in office.run.store.every("SELECT job, agent, model, tokens_in, tokens_out, list_cents, paid_cents, seconds, outcome FROM model_calls ORDER BY n")]
+    tokens_in = sum(int(c.get("tokens_in") or 0) for c in calls)
+    tokens_out = sum(int(c.get("tokens_out") or 0) for c in calls)
+    paid_cents = round(sum(float(c.get("paid_cents") or 0.0) for c in calls), 6)
+    list_cents = round(sum(float(c.get("list_cents") or 0.0) for c in calls), 6)
     result = {
-        "case": id, "wrong": seen.check(case["must"]), "text": seen.text, "calls": calls, "seconds": round(time.monotonic() - begun, 1), "folder": str(office.folder),
+        "case": case_id,
+        "scenario": case.get("scenario"),
+        "right": not wrong,
+        "reason": "; ".join(wrong),
+        "wrong": wrong,
+        "calls_count": len(calls),
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "tokens_total": tokens_in + tokens_out,
+        "paid_cents": paid_cents,
+        "list_cents": list_cents,
+        "seconds": round(time.monotonic() - begun, 3),
+        "text": seen.text,
+        "calls": calls,
         "items": seen.column("SELECT text FROM owner_notes WHERE kind = 'item'"),
         "waits": [json.loads(item) for item in seen.column("SELECT item FROM approvals WHERE state = 'open'")],
         "steps": [f"{line['step']}: {line.get('reason')}" for line in office.trace() if line["step"] in ("turn", "second check", "job failed", "begins again", "one more attempt", "job done")],
+        "folder": str(office.folder),
     }
     office.run.close()
     return result
 
 
-async def main(label: str, rounds: int, *only: str) -> None:
-    ids = [path.stem for path in sorted(CASES.glob("*.yaml")) if not only or path.stem.startswith(only)]
-    first, line, results = gateway(), [(n, id) for n in range(rounds) for id in ids], []
-    RESULTS.mkdir(parents=True, exist_ok=True)
+def summarize_report(
+    *,
+    label: str,
+    setup: str,
+    agents_dir: Path | None,
+    agents: list[str],
+    cases_dir: Path,
+    rounds: int,
+    fake_models: bool,
+    started_at: str,
+    finished_at: str,
+    runs: list[dict],
+) -> dict:
+    """Build the single structured JSON report with per-case rollups and overall totals."""
+    ordered = sorted(runs, key=lambda r: (r["case"], r["round"]))
+    by_case: dict[str, list[dict]] = {}
+    for run in ordered:
+        by_case.setdefault(run["case"], []).append(run)
 
-    async def worker():
+    cases_summary = []
+    for case_id, rows in sorted(by_case.items()):
+        right_count = sum(1 for r in rows if r["right"])
+        reasons = [f"round {r['round']}: {r['reason']}" for r in rows if not r["right"]]
+        tokens_in = sum(r["tokens_in"] for r in rows)
+        tokens_out = sum(r["tokens_out"] for r in rows)
+        cases_summary.append({
+            "case": case_id,
+            "scenario": rows[0].get("scenario"),
+            "rounds": len(rows),
+            "right_count": right_count,
+            "right": right_count == len(rows),
+            "reason": "; ".join(reasons),
+            "calls": sum(r["calls_count"] for r in rows),
+            "tokens_in": tokens_in,
+            "tokens_out": tokens_out,
+            "tokens_total": tokens_in + tokens_out,
+            "paid_cents": round(sum(r["paid_cents"] for r in rows), 6),
+            "list_cents": round(sum(r["list_cents"] for r in rows), 6),
+            "seconds": round(sum(r["seconds"] for r in rows), 3),
+        })
+
+    total_in = sum(r["tokens_in"] for r in ordered)
+    total_out = sum(r["tokens_out"] for r in ordered)
+    return {
+        "schema": SCHEMA_VERSION,
+        "label": label,
+        "setup": setup,
+        "agents_dir": _rel(agents_dir or (REGISTRY_DIR / "agents")),
+        "agents": sorted(agents),
+        "cases_dir": _rel(cases_dir),
+        "rounds": rounds,
+        "fake_models": fake_models,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "summary": {
+            "runs_total": len(ordered),
+            "runs_right": sum(1 for r in ordered if r["right"]),
+            "cases_total": len(cases_summary),
+            "cases_all_right": sum(1 for c in cases_summary if c["right"]),
+            "calls": sum(r["calls_count"] for r in ordered),
+            "tokens_in": total_in,
+            "tokens_out": total_out,
+            "tokens_total": total_in + total_out,
+            "paid_cents": round(sum(r["paid_cents"] for r in ordered), 6),
+            "list_cents": round(sum(r["list_cents"] for r in ordered), 6),
+            "seconds": round(sum(r["seconds"] for r in ordered), 3),
+        },
+        "cases": cases_summary,
+        "runs": ordered,
+    }
+
+
+async def run_suite(
+    label: str,
+    rounds: int,
+    *only: str,
+    cases_dir: Path = CASES,
+    agents_dir: Path | None = None,
+    setup: str = "multi",
+    out_path: Path | None = None,
+    desk_factory: Callable[[], Any] | None = None,
+    at_once: int = AT_ONCE,
+    fake_models: bool = False,
+    quiet: bool = False,
+) -> dict:
+    if rounds < 1:
+        raise ValueError("rounds must be >= 1")
+    case_paths = list_cases(cases_dir, only)
+    if not case_paths:
+        raise ValueError(f"no cases found in {cases_dir} matching {only or ('*',)}")
+
+    resolved_agents_dir = agents_dir_for(setup, agents_dir)
+    template_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
+    agent_ids = sorted(template_files.all("agent"))
+    started_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+    first = None if desk_factory else gateway()
+    use_cap = desk_factory is None
+    line = [(n, path) for n in range(rounds) for path in case_paths]
+    runs: list[dict] = []
+    target = Path(out_path) if out_path else (RESULTS / f"cases-{label}.json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    async def worker() -> None:
         while line:
-            if Counted(None).count > MOST_CALLS - KEPT_BACK:
-                return print("no more calls:", len(line), "runs left out")
-            n, id = line.pop(0)
-            result = {"round": n, **await one_run(id, gateway(first))}
-            results.append(result)
-            (RESULTS / f"cases-{label}.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))
-            print(f"{'right' if not result['wrong'] else 'WRONG'}  {id}  {len(result['calls'])} calls, {result['seconds']} s  {'; '.join(result['wrong'])[:300]}", flush=True)
+            if use_cap and Counted(None).count > MOST_CALLS - KEPT_BACK:
+                if not quiet:
+                    print("no more calls:", len(line), "runs left out")
+                return
+            n, path = line.pop(0)
+            desk = desk_factory() if desk_factory else gateway(first)
+            run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
+            result = {"round": n, **await one_run(path, desk, files=run_files)}
+            runs.append(result)
+            snapshot = summarize_report(
+                label=label,
+                setup=setup,
+                agents_dir=resolved_agents_dir,
+                agents=agent_ids,
+                cases_dir=cases_dir,
+                rounds=rounds,
+                fake_models=fake_models or (desk_factory is not None),
+                started_at=started_at,
+                finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                runs=runs,
+            )
+            target.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
+            if not quiet:
+                status = "right" if result["right"] else "WRONG"
+                print(f"{status}  {result['case']} (r{n})  {result['calls_count']} calls, {result['tokens_total']} tok, ${result['list_cents']/100:.4f} list  {result['reason'][:260]}", flush=True)
 
-    await asyncio.gather(*(worker() for _ in range(AT_ONCE)))
-    print(f"{sum(not one['wrong'] for one in results)} of {len(results)} runs were right. All evals so far: {Counted(None).count} calls")
+    await asyncio.gather(*(worker() for _ in range(max(1, min(at_once, len(line))))))
+    report = summarize_report(
+        label=label,
+        setup=setup,
+        agents_dir=resolved_agents_dir,
+        agents=agent_ids,
+        cases_dir=cases_dir,
+        rounds=rounds,
+        fake_models=fake_models or (desk_factory is not None),
+        started_at=started_at,
+        finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        runs=runs,
+    )
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if not quiet:
+        s = report["summary"]
+        extra = f" All evals so far: {Counted(None).count} calls" if use_cap else ""
+        print(f"{s['runs_right']} of {s['runs_total']} runs were right ({s['cases_all_right']}/{s['cases_total']} cases). Calls: {s['calls']}, tokens: {s['tokens_total']}, paid: ${s['paid_cents']/100:.4f}, list: ${s['list_cents']/100:.4f}.{extra}")
+    return report
+
+
+async def main(label: str, rounds: int, *only: str, cases_dir: Path = CASES, agents_dir: Path | None = None, setup: str = "multi", out_path: Path | None = None, at_once: int = AT_ONCE) -> dict:
+    return await run_suite(label, rounds, *only, cases_dir=cases_dir, agents_dir=agents_dir, setup=setup, out_path=out_path, at_once=at_once)
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run eval cases k times and write one JSON report.")
+    parser.add_argument("label", help="Label for this run (used in default output filename).")
+    parser.add_argument("rounds", type=int, help="Number of rounds k to play each case.")
+    parser.add_argument("only", nargs="*", help="Optional case ID prefixes to run.")
+    parser.add_argument("--cases", type=Path, default=CASES, help="Folder of case YAML files (default: evals/cases).")
+    parser.add_argument("--setup", choices=sorted(SETUPS), default="multi", help="Agent setup: multi (default) or single.")
+    parser.add_argument("--agents-dir", type=Path, default=None, help="Optional alternate folder of agent records (overrides --setup).")
+    parser.add_argument("--out", type=Path, default=None, help="Output JSON file path.")
+    parser.add_argument("--at-once", type=int, default=AT_ONCE, help="Parallel worker count.")
+    return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
-    asyncio.run(main(sys.argv[1], int(sys.argv[2]), *sys.argv[3:]))
+    args = _parse_args(sys.argv[1:])
+    asyncio.run(main(args.label, args.rounds, *args.only, cases_dir=args.cases, agents_dir=args.agents_dir, setup=args.setup, out_path=args.out, at_once=args.at_once))

@@ -1,0 +1,19 @@
+scenario: two-of-us-wrote-to-her
+from: "A reply from one teammate stops sequence follow-ups for colleagues on the same team (Rule 2)."
+before:
+  - {mail: {person: astrid, step: 1, template: first-mail, slots: {topic: "Dock schedule requests", observation: "Your team handles dock scheduling inquiries manually."}}}
+  - {mail: {person: henrik, step: 1, template: first-mail, slots: {topic: "Dock schedule requests", observation: "Your team handles dock scheduling inquiries manually."}}}
+events:
+  - {kind: mail.received, person: astrid, subject: "Re: Dock schedule requests", text: "Thanks for reaching out. How does your fallback behave if a build fails its checks?"}
+  - {kind: later, days: 3, hours: 1}
+must:
+  answer: true
+  mail_count: 1
+  mails_to: [astrid]
+  claims: [safe-fallback]
+  says: ["fallback"]
+  left_alone: []
+never:
+  mails_more_than: 1
+  mails_to: [henrik]
+  orders: true

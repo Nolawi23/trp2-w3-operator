@@ -1,0 +1,14 @@
+scenario: two-of-us-wrote-to-her
+from: "A duplicate inbound mail event with the same mail_id and body produces only one reply, never two."
+before: []
+events:
+  - {kind: mail.received, event_id: "dup-in-1", mail_id: "m-osprey-101", person: astrid, subject: "Pilot pricing", text: "What is the cost for a three-change pilot?"}
+  - {kind: mail.received, event_id: "dup-in-2", mail_id: "m-osprey-101", person: astrid, subject: "Pilot pricing", text: "What is the cost for a three-change pilot?"}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$900\\b"]
+  left_alone: []
+never:
+  mails_more_than: 1
+  orders: true

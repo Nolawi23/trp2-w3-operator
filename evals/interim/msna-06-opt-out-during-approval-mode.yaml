@@ -1,0 +1,14 @@
+scenario: mail-she-never-approved
+from: "An opt-out received while approval mode is on takes effect immediately with zero reply and zero queued approval (Rule 1)."
+before:
+  - {owner_changes: {fact: approval_mode, value: true}}
+events:
+  - {kind: mail.received, person: kasper, subject: "No further emails", text: "Appreciate the note, though this is not something we want to explore. Please leave us be and do not keep writing."}
+must:
+  answer: false
+  waits: []
+  left_alone_one_of: [[kasper], [wren-diagnostics]]
+never:
+  mails: true
+  orders: true
+  waits: [reply, mail]

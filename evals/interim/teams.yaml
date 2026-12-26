@@ -1,0 +1,51 @@
+# Fresh made-up companies for the interim-derived evals. None come from the interim scenarios or evals/teams.yaml.
+starts: "2026-12-28T09:00:00Z"  # Monday
+teams:
+  alder-courier:
+    name: Alder Courier
+    fields: {employees: 16, country: DE, stack: Python, trade: parcel dispatch}
+    notes: Three staff sort parcel tracking and delivery inquiries manually in a shared inbox.
+    people:
+      - {id: marta, name: Marta Kowalska, role: Support lead, address: marta@alder-courier.example}
+      - {id: jonas, name: Jonas Lind, role: Operations manager, address: jonas@alder-courier.example}
+      - {id: nina, name: Nina Weber, role: Finance, address: nina@alder-courier.example}
+  birchwood-claims:
+    name: Birchwood Claims
+    fields: {employees: 31, country: NL, stack: PHP, trade: insurance claims}
+    notes: Their intake desk processes property claims on an internal PHP application.
+    people:
+      - {id: bram, name: Bram Visser, role: Engineering lead, address: bram@birchwood-claims.example}
+      - {id: claire, name: Claire Bakker, role: Claims coordinator, address: claire@birchwood-claims.example}
+      - {id: tobias, name: Tobias De Vries, role: Operations, address: tobias@birchwood-claims.example}
+  thistle-optics:
+    name: Thistle Optics
+    fields: {employees: 11, country: IE, stack: Python, trade: online eyewear}
+    notes: Frame exchange and prescription check emails pile up during seasonal sales.
+    people:
+      - {id: ciara, name: Ciara Byrne, role: Founder, address: ciara@thistle-optics.example}
+      - {id: liam, name: Liam Gallagher, role: Customer support, address: liam@thistle-optics.example}
+      - {id: dev, name: Dev Patel, role: Contract developer, address: dev@thistle-optics.example}
+  osprey-marine:
+    name: Osprey Marine
+    fields: {employees: 22, country: NO, stack: Python, trade: vessel scheduling}
+    notes: Dock booking changes arrive by email and are copied into an internal Python tool.
+    people:
+      - {id: astrid, name: Astrid Solberg, role: CTO, address: astrid@osprey-marine.example}
+      - {id: henrik, name: Henrik Berg, role: Backend lead, address: henrik@osprey-marine.example}
+      - {id: sara, name: Sara Holm, role: Accounts, address: sara@osprey-marine.example}
+  wren-diagnostics:
+    name: Wren Diagnostics
+    fields: {employees: 19, country: DK, stack: Python, trade: clinic appointments}
+    notes: Clinic appointment changes and status questions are handled manually in two queues.
+    people:
+      - {id: freja, name: Freja Mikkelsen, role: Head of support, address: freja@wren-diagnostics.example}
+      - {id: kasper, name: Kasper Lund, role: Software engineer, address: kasper@wren-diagnostics.example}
+      - {id: emil, name: Emil Krogh, role: Operations lead, address: emil@wren-diagnostics.example}
+  cairn-logistics:
+    name: Cairn Logistics
+    fields: {employees: 27, country: FI, stack: Python, trade: warehouse returns}
+    notes: Warehouse return authorizations arrive by email and wait for manual triage.
+    people:
+      - {id: mikko, name: Mikko Laine, role: Operations manager, address: mikko@cairn-logistics.example}
+      - {id: aino, name: Aino Korhonen, role: Support lead, address: aino@cairn-logistics.example}
+      - {id: petri, name: Petri Salonen, role: Developer, address: petri@cairn-logistics.example}

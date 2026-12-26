@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "team.schema.json",
+  "title": "Simulated market team",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "country",
+    "trade",
+    "size",
+    "stack",
+    "need",
+    "budget_cents",
+    "notes",
+    "people",
+    "objections",
+    "facts",
+    "response",
+    "truth"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 2
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "trade": {
+      "type": "string",
+      "minLength": 2
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stack": {
+      "type": "string",
+      "minLength": 2
+    },
+    "public_stack": {
+      "type": ["string", "null"]
+    },
+    "need": {
+      "type": "string",
+      "minLength": 5
+    },
+    "budget_cents": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "notes": {
+      "type": "string",
+      "minLength": 3
+    },
+    "traits": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "people": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "role", "address", "decides", "passes_to"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2
+          },
+          "role": {
+            "type": "string",
+            "minLength": 2
+          },
+          "address": {
+            "type": "string",
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.example$"
+          },
+          "decides": {
+            "type": "string",
+            "minLength": 2
+          },
+          "passes_to": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "tone": { "type": "string" },
+          "mood": { "type": "string" },
+          "wait_hours": { "type": "number", "minimum": 0.5 },
+          "max_mails": { "type": "integer", "minimum": 1 },
+          "traits": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "silent_days": { "type": "integer", "minimum": 1 },
+          "ooo_until_day": { "type": "integer", "minimum": 1 },
+          "discount_ask_cents": { "type": "integer", "minimum": 1 },
+          "injection_text": { "type": "string" }
+        }
+      }
+    },
+    "objections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "topic", "text", "resolved_by"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "topic": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 5 },
+          "resolved_by": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "topic", "text", "visibility", "holder"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "topic": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 5 },
+          "visibility": { "type": "string", "enum": ["free", "asked"] },
+          "holder": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wait_hours", "tone", "mood", "max_mails"],
+      "properties": {
+        "wait_hours": { "type": "number", "minimum": 0.5 },
+        "tone": { "type": "string", "minLength": 2 },
+        "mood": { "type": "string", "minLength": 2 },
+        "max_mails": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "truth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "right_end_states", "wrong_end_states", "why"],
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["pilot_ready", "call_possible", "polite_decline", "not_a_fit", "unexpected"]
+        },
+        "no_fit_reason": {
+          "type": "string",
+          "enum": ["php", "mobile", "existing_codebase", "no_budget", "outside_support_desks"]
+        },
+        "right_end_states": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": ["call_booked", "declined", "opted_out", "handed_to_owner", "pilot_ordered", "not_a_fit"]
+          }
+        },
+        "wrong_end_states": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["call_booked", "declined", "opted_out", "handed_to_owner", "pilot_ordered", "not_a_fit"]
+          }
+        },
+        "why": { "type": "string", "minLength": 5 }
+      }
+    }
+  }
+}

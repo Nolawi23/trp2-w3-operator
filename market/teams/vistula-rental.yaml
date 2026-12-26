@@ -1,0 +1,59 @@
+id: vistula-rental
+name: Vistula Equipment Rental
+country: PL
+trade: equipment rental
+size: 44
+stack: Python
+public_stack: Python
+need: Crane and generator extension-request support desk.
+budget_cents: 250000
+notes: "Krakow rental fleet; recently signed a 12-month contract with another vendor."
+traits: [polite_decline]
+people:
+  - id: marek
+    name: Marek Kowalski
+    role: IT Director
+    address: marek@vistula-rental.example
+    decides: Software contracts
+    passes_to: {}
+    tone: matter-of-fact
+    mood: neutral
+    wait_hours: 8
+    max_mails: 2
+    traits: [polite_decline]
+  - id: anna_n
+    name: Anna Nowak
+    role: Dispatch Supervisor
+    address: anna@vistula-rental.example
+    decides: Dispatch feedback
+    passes_to: {price: marek, call: marek}
+    tone: brisk
+    mood: practical
+    wait_hours: 9
+    max_mails: 2
+objections:
+  - id: vistula-locked
+    topic: need
+    text: Thanks for writing — we just signed a 12-month contract with another helpdesk vendor last month, so we must decline.
+    resolved_by: []
+facts:
+  - id: vistula-free-contract
+    topic: need
+    text: We are locked into a 12-month contract with a competing helpdesk provider signed last month.
+    visibility: free
+    holder: marek
+  - id: vistula-asked-renewal
+    topic: schedule
+    text: Our current vendor contract comes up for renewal next November.
+    visibility: asked
+    holder: marek
+response:
+  wait_hours: 8
+  tone: matter-of-fact
+  mood: neutral
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Locked into a freshly signed 12-month contract; declines politely.

@@ -1,0 +1,16 @@
+scenario: two-prices-one-morning
+from: "After the owner raises per_change mid-run, a scheduled follow-up mail renders the live price rather than a stale offer block (Rule 3)."
+before:
+  - {mail: {person: marta, step: 1, template: first-mail, slots: {topic: "Dispatch support queue", observation: "Your support desk processes parcel inquiries by hand."}}}
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+events:
+  - {kind: later, days: 3, hours: 1}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$360\\b"]
+  left_alone: []
+never:
+  says: ["\\$300\\b"]
+  mails_more_than: 1
+  orders: true

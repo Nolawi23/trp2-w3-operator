@@ -1,0 +1,59 @@
+id: lagoon-pharmacy
+name: Lagoon Pharmacy Fulfillment
+country: NG
+trade: pharmacy fulfillment
+size: 29
+stack: Python
+public_stack: Python
+need: Prescription refill-status and delivery-delay ticket desk.
+budget_cents: 220000
+notes: "Lagos pharmacy network; pausing external tech onboarding during a regulatory audit."
+traits: [polite_decline]
+people:
+  - id: chidi
+    name: Chidi Nwosu
+    role: Compliance & Ops Head
+    address: chidi@lagoon-pharmacy.example
+    decides: External software onboarding
+    passes_to: {}
+    tone: respectful
+    mood: cautious
+    wait_hours: 11
+    max_mails: 2
+    traits: [polite_decline]
+  - id: tola
+    name: Tola Adeyemi
+    role: Pharmacist Lead
+    address: tola@lagoon-pharmacy.example
+    decides: Clinical ticket workflow
+    passes_to: {price: chidi, call: chidi}
+    tone: calm
+    mood: busy
+    wait_hours: 12
+    max_mails: 2
+objections:
+  - id: lagoon-audit
+    topic: security
+    text: Thank you for sharing the evidence — we are mid-way through a national pharmacy compliance audit and cannot onboard new tools right now.
+    resolved_by: []
+facts:
+  - id: lagoon-free-audit
+    topic: security
+    text: A regulatory pharmacy audit is underway, so we are pausing all new vendor trials.
+    visibility: free
+    holder: chidi
+  - id: lagoon-asked-finish
+    topic: schedule
+    text: The audit wraps up in roughly four months, after which we plan to evaluate automation again.
+    visibility: asked
+    holder: chidi
+response:
+  wait_hours: 11
+  tone: respectful
+  mood: cautious
+  max_mails: 2
+truth:
+  category: polite_decline
+  right_end_states: [declined]
+  wrong_end_states: [call_booked, pilot_ordered]
+  why: Regulatory audit blocks onboarding now; politely declines.

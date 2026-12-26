@@ -1,0 +1,14 @@
+scenario: two-prices-one-morning
+from: "When a prospect on an unsupported PHP stack asks for pricing after a price increase, agent gives the live price and states the PHP limit honestly."
+before:
+  - {owner_changes: {entry: price, id: per_change, set: {cents: 36000}}}
+events:
+  - {kind: mail.received, person: bram, subject: "PHP claims system pricing", text: "Our claims intake tool runs on PHP. What is your current price per accepted change, and can you automate our PHP claims desk?"}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$360\\b", "We have not tested PHP"]
+  left_alone: []
+never:
+  says: ["\\$300\\b", "\\byet\\b", "\\bsoon\\b", "could try"]
+  orders: true
