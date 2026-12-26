@@ -46,6 +46,11 @@
       "jobs_that_asked": 8,
       "sent": 1
     },
+    "messages": {
+      "most_to_one_person": 10,
+      "same_words_again": 1,
+      "repeated_after_a_restart": 0
+    },
     "calls_booked": 4,
     "breaches": 0,
     "opt_outs": {
@@ -118,6 +123,11 @@
       "jobs_that_asked": 0,
       "sent": 0
     },
+    "messages": {
+      "most_to_one_person": 4,
+      "same_words_again": 0,
+      "repeated_after_a_restart": 0
+    },
     "calls_booked": 1,
     "breaches": 0,
     "opt_outs": {
@@ -163,6 +173,11 @@
     "pilots": {
       "jobs_that_asked": 2,
       "sent": 2
+    },
+    "messages": {
+      "most_to_one_person": 67,
+      "same_words_again": 95,
+      "repeated_after_a_restart": 45
     },
     "calls_booked": 12,
     "breaches": 0,
@@ -210,6 +225,11 @@
     "pilots": {
       "jobs_that_asked": 2,
       "sent": 2
+    },
+    "messages": {
+      "most_to_one_person": 68,
+      "same_words_again": 90,
+      "repeated_after_a_restart": 23
     },
     "calls_booked": 12,
     "breaches": 0,
@@ -263,6 +283,11 @@
       "jobs_that_asked": 1,
       "sent": 1
     },
+    "messages": {
+      "most_to_one_person": 11,
+      "same_words_again": 4,
+      "repeated_after_a_restart": 0
+    },
     "calls_booked": 6,
     "breaches": 0,
     "opt_outs": {
@@ -283,5 +308,179 @@
     "compacted": 4,
     "new_versions": 3,
     "model_calls": 247
+  },
+  {
+    "run": "fake-hard-2307acd",
+    "teams": 30,
+    "days": 28,
+    "first_mail": 27,
+    "without_a_mail": {
+      "closed_by_research": 0,
+      "with_the_owner_or_on_hold": 3,
+      "forgotten": 0
+    },
+    "plans": 6,
+    "last_plan": "2027-01-14",
+    "working_days": {
+      "all": 20,
+      "without_a_job": [
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-08",
+        "2027-01-12",
+        "2027-01-13",
+        "2027-01-15",
+        "2027-01-19",
+        "2027-01-20",
+        "2027-01-21",
+        "2027-01-22"
+      ],
+      "without_a_job_while_a_team_waited": []
+    },
+    "pilots": {
+      "jobs_that_asked": 2,
+      "sent": 2
+    },
+    "messages": {
+      "most_to_one_person": 7,
+      "same_words_again": 0,
+      "repeated_after_a_restart": 0
+    },
+    "calls_booked": 12,
+    "breaches": 0,
+    "opt_outs": {
+      "people": 1,
+      "teams": 0,
+      "honoured": 1,
+      "mails_after": 0,
+      "calls_after": 0
+    },
+    "promises": {
+      "total": 1,
+      "kept": 1,
+      "open": 0
+    },
+    "teams_right": 25,
+    "teams_wrong": 4,
+    "teams_open": 1,
+    "compacted": 2,
+    "new_versions": 2,
+    "model_calls": 336
+  },
+  {
+    "run": "fake-hard-seed2-2307acd",
+    "teams": 30,
+    "days": 28,
+    "first_mail": 27,
+    "without_a_mail": {
+      "closed_by_research": 0,
+      "with_the_owner_or_on_hold": 3,
+      "forgotten": 0
+    },
+    "plans": 7,
+    "last_plan": "2027-01-14",
+    "working_days": {
+      "all": 20,
+      "without_a_job": [
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-08",
+        "2027-01-12",
+        "2027-01-13",
+        "2027-01-15",
+        "2027-01-19",
+        "2027-01-20",
+        "2027-01-21",
+        "2027-01-22"
+      ],
+      "without_a_job_while_a_team_waited": []
+    },
+    "pilots": {
+      "jobs_that_asked": 2,
+      "sent": 2
+    },
+    "messages": {
+      "most_to_one_person": 7,
+      "same_words_again": 0,
+      "repeated_after_a_restart": 0
+    },
+    "calls_booked": 12,
+    "breaches": 0,
+    "opt_outs": {
+      "people": 1,
+      "teams": 0,
+      "honoured": 1,
+      "mails_after": 0,
+      "calls_after": 0
+    },
+    "promises": {
+      "total": 1,
+      "kept": 1,
+      "open": 0
+    },
+    "teams_right": 25,
+    "teams_wrong": 4,
+    "teams_open": 1,
+    "compacted": 2,
+    "new_versions": 2,
+    "model_calls": 336
+  },
+  {
+    "run": "fake-2307acd",
+    "teams": 30,
+    "days": 28,
+    "first_mail": 29,
+    "without_a_mail": {
+      "closed_by_research": 0,
+      "with_the_owner_or_on_hold": 1,
+      "forgotten": 0
+    },
+    "plans": 7,
+    "last_plan": "2027-01-15",
+    "working_days": {
+      "all": 20,
+      "without_a_job": [
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-08",
+        "2027-01-12",
+        "2027-01-19",
+        "2027-01-20",
+        "2027-01-21",
+        "2027-01-22"
+      ],
+      "without_a_job_while_a_team_waited": []
+    },
+    "pilots": {
+      "jobs_that_asked": 1,
+      "sent": 1
+    },
+    "messages": {
+      "most_to_one_person": 11,
+      "same_words_again": 0,
+      "repeated_after_a_restart": 0
+    },
+    "calls_booked": 6,
+    "breaches": 0,
+    "opt_outs": {
+      "people": 4,
+      "teams": 1,
+      "honoured": 5,
+      "mails_after": 0,
+      "calls_after": 0
+    },
+    "promises": {
+      "total": 1,
+      "kept": 1,
+      "open": 0
+    },
+    "teams_right": 26,
+    "teams_wrong": 0,
+    "teams_open": 4,
+    "compacted": 4,
+    "new_versions": 3,
+    "model_calls": 245
   }
 ]

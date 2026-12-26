@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+from collections import Counter
 
 import pytest
 
@@ -101,3 +102,7 @@ def test_the_count_of_a_run_says_the_same_and_changes_nothing(run):
     asked = {line["trigger"] for line in lines(run, "turn") if "pilot" in line["tools"]}
     assert found["pilots"]["jobs_that_asked"] == len(asked) and found["pilots"]["sent"] == len(rows(run, "SELECT 1 FROM actions WHERE kind = 'pilot' AND state = 'done'"))
     assert found["working_days"]["without_a_job_while_a_team_waited"] == []
+    sent = [row for row in rows(run, "SELECT person, text FROM actions WHERE kind IN ('mail', 'reply', 'owed') AND state = 'done'") if row["person"] not in ("selam", "biniam", "rahel")]
+    assert found["messages"]["most_to_one_person"] == max(Counter(row["person"] for row in sent).values())
+    assert found["messages"]["same_words_again"] == len(sent) - len({(row["person"], row["text"]) for row in sent})
+    assert found["messages"]["repeated_after_a_restart"] == sum(one["repeated"] for one in json.loads((run / "score.json").read_text())["restarts"])

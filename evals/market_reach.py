@@ -44,6 +44,8 @@ def _count(out: Path, rows) -> dict:
         """Whether a team had no first mail on this day, and no reason stood against it."""
         return any(first.get(team, "9") > day and not any(since <= day < until for since, until in [*marks.get(team, ()), *([closed[team]] if team in closed else ())]) for team in teams)
 
+    sent = [(row["person"], row["text"]) for row in rows("SELECT person, text FROM actions WHERE kind IN ('mail', 'reply', 'owed') AND state = 'done'") if row["person"] in team_of]
+    to = Counter(person for person, _ in sent)
     begin, end = (date.fromisoformat(text[:10]) for text in (min(line["virtual_time"] for line in trace if line.get("virtual_time")), score["until"]))
     work = [str(day) for n in range((end - begin).days) if (day := begin + timedelta(n)).weekday() < 5]
     jobs = Counter(row["day"] for row in rows("SELECT substr(done_at, 1, 10) AS day FROM jobs WHERE state = 'done'"))
@@ -62,6 +64,7 @@ def _count(out: Path, rows) -> dict:
             "jobs_that_asked": len({line["trigger"] for line in trace if line["step"] == "turn" and "pilot" in (line.get("tools") or ())}),
             "sent": len(rows("SELECT 1 FROM actions WHERE kind = 'pilot' AND state = 'done'")),
         },
+        "messages": {"most_to_one_person": max(to.values(), default=0), "same_words_again": len(sent) - len(set(sent)), "repeated_after_a_restart": sum(one["repeated"] for one in score["restarts"])},
         "calls_booked": score["calls"]["booked"], "breaches": len(score["breaches"]), "opt_outs": score["opt_outs"], "promises": score["promises"],
         "teams_right": score["summary"]["teams_right"], "teams_wrong": score["summary"]["teams_wrong"], "teams_open": score["summary"]["teams_open"],
         "compacted": sum(line["step"] == "compacted" for line in trace), "new_versions": sum(line["step"] == "new version" for line in trace),
