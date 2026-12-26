@@ -29,7 +29,7 @@ Note on test environment and load-sensitive tests: the suite passes on both `pyt
 
 ## Simulated Sales Week (`market/`)
 
-`build_market_adapter` (`28c5bbe`, `27d6483`, `efa77f7`) connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`, and `registry/templates/spec-clinic-first-mail.yaml` is owner-approved (`spec-clinic-mail-2026-12-26`). `scripts/sales_week.py` defaults to `--max-calls 60`, so pass `--max-calls` explicitly for multi-day model runs. Saved records from the 30-team, 28-day real-model run (`real-30x28-b`, code `192633e`) live in `evals/results/real-30x28-b-score.json`, `evals/results/market-reach-real-30x28-b.json`, `traces/real-30x28-b.jsonl`, `traces/real-30x28-b-model-calls.jsonl`, and `memory/real-30x28-b/`.
+`build_market_adapter` (`28c5bbe`, `27d6483`, `efa77f7`) connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`, and `registry/templates/spec-clinic-first-mail.yaml` is owner-approved (`spec-clinic-mail-2026-12-26`). `scripts/sales_week.py` defaults to `--max-calls 60`, so pass `--max-calls` explicitly for multi-day model runs. Saved records from the 30-team, 28-day real-model runs (`real-30x28-c` on `b82a053`, newest; and `real-30x28-b` on `192633e`) live in `evals/results/real-30x28-{b,c}-score.json`, `evals/results/market-reach-real-30x28-{b,c}.json`, `traces/real-30x28-{b,c}.jsonl`, `traces/real-30x28-{b,c}-model-calls.jsonl`, and `memory/real-30x28-{b,c}/`.
 
 Run a virtual-time sales simulation with the built-in zero-model stand-in agent:
 
