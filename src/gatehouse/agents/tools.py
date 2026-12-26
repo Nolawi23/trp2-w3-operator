@@ -142,7 +142,7 @@ class Desk:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
         tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
-        changed = {"mail": self._with_slots, "plan_day": self._with_choices, "propose_change": self._with_learners}
+        changed = {"mail": self._as_it_can_know, "plan_day": self._with_choices, "propose_change": self._with_learners}
         return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in tools]
 
     def _with_choices(self, tool: dict) -> dict:
@@ -168,6 +168,16 @@ class Desk:
         if chooses:
             product["description"] += f" `{_UNCLEAR}` if more than one could be meant: then the owner decides. If nothing fits, `{_UNCLEAR}` as well."
         return {**spec, "parameters": {**fields, "required": [*fields["required"], *(["product"] if chooses else [])], "properties": {**fields["properties"], "product": product}}}
+
+    def _as_it_can_know(self, tool: dict) -> dict:
+        """No field for something that this agent does not see. Observed: asked for claim ids without a list of them, a model guessed one, was refused and gave up."""
+        unknown = {*(() if self._sees_claims() else ("claims",)), *(() if len(self.files.templates(self.job)) > 1 else ("template",))}
+        fields = tool["parameters"]
+        shown = {name: {**field, "enum": list(self.files.templates(self.job))} if name == "template" else field for name, field in fields["properties"].items() if name not in unknown}
+        return self._with_slots({**tool, "parameters": {**fields, "properties": shown}})
+
+    def _sees_claims(self) -> bool:
+        return any(source["id"] == "claims" for source in self.record["context"]["sources"])
 
     def _with_slots(self, tool: dict) -> dict:
         """Every slot of the template as a field with a name. A model that sees only "one text for every slot" leaves slots out."""
@@ -319,7 +329,10 @@ class Desk:
         if odd := [name for name, value in slots.items() if not isinstance(value, str)]:
             return Outcome(False, f"write again: the slot '{odd[0]}' is no text")
         proposal = {"kind": "mail", "person": self.job.person, "step": self.job.task["step"], "template": template or next(iter(known)), "claims": claims, "slots": slots}
-        return self._propose(proposal, "the mail")
+        outcome = self._propose(proposal, "the mail")
+        if not outcome.ok and claims and not self._sees_claims():
+            outcome.say += ". The template names its claims itself, so leave `claims` out"
+        return outcome
 
     async def _call(self, slot: str, quote: str) -> Outcome:
         if not _A_TIME.search(quote):

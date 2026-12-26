@@ -74,7 +74,8 @@ class _Writer:
                     else:
                         return claim, product
                     return None
-        self.problem(f"claim '{id}' is not in a live product entry")
+        known = [claim["id"] for product in self.products.values() if product["id"] == self.product or self.product is None for claim in product["claims"]]
+        self.problem(f"claim '{id}' is not in a live product entry. There {_are(known)}")
         return None
 
     def plain(self, own_words: str) -> None:
@@ -137,7 +138,15 @@ class _Writer:
             self.done.uses.append(("template", name))
             self.write(sentence["text"], "sentence")
         else:
-            self.problem(f"code cannot fill in {{{{{name}}}}}")
+            self.problem(f"code cannot fill in {{{{{name}}}}}{self._instead(source)}")
+
+    def _instead(self, source: str) -> str:
+        """What an agent could have meant. A name that is wrong and nothing else said makes a small model guess again."""
+        if source != "agent":
+            return ""
+        prices = [price["id"] for price in self.live.all("price").values() if price["product"] in self.products]
+        sentences = [id for id, one in self.live.all("template").items() if one["kind"] == "sentence"]
+        return f". It can fill in {', '.join(['business', 'owner.name', 'person.name', 'team.name', 'offer', 'evidence', *(f'price.{id}' for id in prices), *(f'changes.{id}' for id in prices), *sentences])}"
 
     def _slot(self, name: str) -> None:
         if name not in self.slots:
@@ -154,7 +163,7 @@ class _Writer:
         price = self.live.get("price", id)
         product = self.products.get(price["product"]) if price else None
         if product is None:
-            self.problem(f"there is no price '{id}' in a live product entry")
+            self.problem(f"there is no price '{id}' in a live product entry. There {_are([price['id'] for price in self.live.all('price').values() if price['product'] in self.products])}")
             return
         self._use("price", price)
         self.done.cents = max(self.done.cents, price["cents"] * times)
@@ -245,6 +254,10 @@ def try_out(live, entry: dict, field_name: str) -> list[str]:
     writer.slots = {name: "x" for name in slots_in(entry)}
     writer.write(entry[field_name], "sentence" if entry["kind"] == "sentence" else "owner")
     return writer.finish().problems
+
+
+def _are(ids: list[str]) -> str:
+    return f"are {', '.join(ids)}" if ids else "is none"
 
 
 def slots_in(template: dict) -> set[str]:

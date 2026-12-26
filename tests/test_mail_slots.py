@@ -31,9 +31,10 @@ async def test_every_slot_of_the_template_has_a_name_and_is_needed(market):
     assert sorted(slots["required"]) == sorted(template["slots"]) and all(field["type"] == "string" for field in slots["properties"].values())
 
 
-async def test_a_template_without_slots_leaves_the_tool_as_it_is(market):
+async def test_a_template_without_slots_has_no_names(market):
     assert market.run.live.get("template", "follow-up-2")["slots"] == {}
-    assert tool(market, step=3) == {"name": "mail", **SPECS["mail"]}
+    shown = tool(market, step=3)
+    assert shown["description"] == SPECS["mail"]["description"] and shown["parameters"]["properties"] == {"slots": SPECS["mail"]["parameters"]["properties"]["slots"]}
 
 
 async def test_with_two_templates_only_what_both_have_is_needed(market):
