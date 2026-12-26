@@ -59,7 +59,7 @@ class Builder:
     async def build(self) -> Context:
         limits = {source["id"]: source["max_tokens"] for source in self.record["context"]["sources"]}
         for id, most in limits.items():
-            part = await self._thread(most) if id == "thread" else getattr(self, f"_{id}")()
+            part = await self._thread(most) if id == "thread" else await self._calendar(most) if id == "calendar" else getattr(self, f"_{id}")()
             if part and part.text.strip():
                 part.text = part.text if id in _WHOLE else shorten(part.text, most)
                 self.parts[id] = part
@@ -101,6 +101,7 @@ class Builder:
             made = files.store.one("SELECT * FROM commitments WHERE action_key = ? AND n = ?", key, n)
             lines.append(f"The promise, made on {made['made_at'][:10]}: \"{made['text']}\"" + (f", due on {made['due'][:10]}." if made["due"] else "."))
         lines += [f"{job.task['what']}"] if job.task.get("what") else []
+        lines += [f"What stands below about {team} is all that the directory says."] if files.has_directory(job) else []
         lines += [f"An earlier attempt did not work: {job.task['last_time']}"] if job.task.get("last_time") else []
         return Part("Your job", "\n".join(lines))
 
@@ -163,12 +164,31 @@ class Builder:
         lines = [f"- {harmless(person['name'])}" + (f", {harmless(str(role))}" if role else ""), *marks, *self._memory("prospect", *self.files.contacts.same_person(self.job.person))]
         return Part("What we know about this person", "\n".join(lines))
 
+    async def _calendar(self, most: int) -> Part | None:
+        """For an answer to their mail: the call that is booked, and the free times by day. Nothing if the calendar does not answer."""
+        files, job = self.files, self.job
+        if job.kind != "mail.received" or job.person in files.live.own_people or files.contacts.left_alone(job.person, job.team) or not getattr(files.reads, "agents_name_times", False):
+            return None
+        ids = files.contacts.same_person(job.person) or [job.person]
+        booked = files.store.every(f"SELECT proposal FROM actions WHERE kind = 'call' AND state = 'done' AND finished_at IS NULL AND person IN ({', '.join('?' * len(ids))}) ORDER BY id", *ids)
+        lines = [f"A call with them is booked already: {parse(json.loads(row['proposal'])['slot']):%A %Y-%m-%d at %H:%M} UTC. If they agree to this time, there is nothing to book." for row in booked]
+        days: dict[str, list[str]] = {}
+        for at in map(parse, await files.read("free_slots", default=[]) or []):
+            days.setdefault(f"{at:%A %Y-%m-%d}", []).append(f"{at:%H:%MZ}")
+        lines += ["Free for a call, read just now, all in UTC:"] if days else []
+        for day, times in days.items():
+            if tokens_in("\n".join([*lines, line := f"- {day}: {', '.join(times)}"])) > most:
+                break
+            lines.append(line)
+        return Part("The calendar", "\n".join(lines)) if lines else None
+
     def _team_file(self) -> Part | None:
         team = self.files.contacts.get("team", self.job.team)
         if team is None:
             return None
         fields = [f"- {harmless(str(name))}: {harmless(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))}" for name, value in team["fields"].items() if value not in (None, "", [], {})]
-        people = [f"- {harmless(name)} (id {id})" for id, name in self.files.people_of(team["id"]).items() if id != self.job.person]
+        roles = {id: (self.files.contacts.get("person", id) or {"fields": {}})["fields"].get("role") for id in self.files.people_of(team["id"])}
+        people = [f"- {harmless(name)} (id {id})" + (f", {harmless(roles[id])}" if roles[id] else "") for id, name in self.files.people_of(team["id"]).items() if id != self.job.person]
         lines = [f"- {harmless(team['name'])} (id {team['id']})", *fields, *self._memory("prospect", team["id"]), *self._memory("work", team["id"])]
         return Part("What we know about their team", "\n".join(lines + (["Others in the team:", *people] if people else [])))
 

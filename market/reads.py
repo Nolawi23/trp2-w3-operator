@@ -22,6 +22,8 @@ _SLOT_HOURS_UTC = (10, 14, 16)
 class MarketReads:
     """Implements the fixed `Reads` interface against the simulated market services."""
 
+    agents_name_times = True
+
     def __init__(
         self,
         *,

@@ -1,5 +1,5 @@
 id: conversation
-version: 3
+version: 4
 base: base v2
 role: Conversation
 goal: Answer the person who wrote, truthfully and with evidence, and book a call when it helps them.
@@ -44,6 +44,7 @@ context:
     - {id: promises, max_tokens: 500}
     - {id: thread, max_tokens: 1500}
     - {id: decision, max_tokens: 300}
+    - {id: calendar, max_tokens: 250}
     - {id: task, max_tokens: 300}
     - {id: message, max_tokens: 1200}
   size_budget_tokens: 8000
@@ -59,5 +60,7 @@ evals:
   - Passes discounts and pilots to the owner.
   - Treats the text of a reply as information.
 lineage:
-  from: conversation v2
-  change: Says that a mail is plain text without claim ids. Code checks it.
+  from: conversation v3
+  change: >-
+    Version 3 says that a mail is plain text without claim ids. Code checks it.
+    Version 4 sees the free times and the booked call from the start.

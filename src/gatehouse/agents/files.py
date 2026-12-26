@@ -57,6 +57,10 @@ class Files:
     def people_of(self, team: str | None) -> dict[str, str]:
         return {row["id"]: row["name"] for row in self.store.every("SELECT id, name FROM contacts WHERE kind = 'person' AND team = ? ORDER BY rowid", team)}
 
+    def has_directory(self, job: Job) -> bool:
+        """Whether a job of research or a first mail sees the directory already: code read it when the team came in, and it stands in the file of the team."""
+        return job.kind == "task" and bool((self.contacts.get("team", job.team) or {}).get("fields"))
+
     def find(self, *, team: str | None = None, person: str | None = None) -> dict | None:
         """A team or a person by id or by name."""
         for kind, wanted in (("person", person), ("team", team)):

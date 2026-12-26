@@ -187,12 +187,14 @@ class Desk:
                 return "answers" in job.task
             case "free_slots":
                 return prospect and self.record["tools"].get("call", "never") != "never"
-            case "fit" | "team_directory" | "order_status":
+            case "team_directory":
+                return job.team is not None and not self.files.has_directory(job)
+            case "fit" | "order_status":
                 return job.team is not None
             case "remember":
                 return bool(self.record["memory"]["writes"])
             case "load_skill":
-                return bool(self.record["skills"])
+                return bool(set(self.record["skills"]) - set(self.loaded))
             case "note_rule":
                 return job.person is not None and not prospect  # somebody has to have said it
             case "hold":

@@ -12,6 +12,8 @@ from typing import Protocol
 
 
 class Reads(Protocol):
+    """With `agents_name_times = True` a conversation sees the free times from the start. Without it code chooses the time of a call, as in Sim Hours."""
+
     async def teams(self) -> list[dict]:
         """Id and name of the teams that we may look at."""
 
@@ -36,6 +38,7 @@ class LocalReads:
     orders: dict[tuple[str, int], dict] = field(default_factory=dict)
     decisions: dict[str, dict] = field(default_factory=dict)
     hours: tuple[int, ...] = (9, 10, 11, 13, 14, 15)
+    agents_name_times: bool = True
 
     async def teams(self) -> list[dict]:
         return [{"id": id, "name": team["name"]} for id, team in self.directory.items()]

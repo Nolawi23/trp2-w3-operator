@@ -38,7 +38,7 @@ context:
   kept_out: [thread, prospect_file]
 memory: {reads: [work], writes: [work]}
 triggers:
-  - {event: mail.received, from: own_people}
+  - {event: mail.received, from: own_people, skill: ask-first}
   - {event: chat.message}
   - {due: ask_first, skill: ask-first}
   - {due: plan}
@@ -52,3 +52,4 @@ lineage:
     Version 2 no longer routes the events, because the triggers are the table. The lead plans, asks first, and hears the owner's own people.
     Version 3 leaves the research of new teams to code: it needs no judgement, and the first plan sees what research found.
     Version 4 plans a day in one call, with only those receivers, teams and people to choose from that code would accept.
+    It has the skill at hand when one of the owner's people writes.

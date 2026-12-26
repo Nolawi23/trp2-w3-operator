@@ -60,6 +60,7 @@ context:
     - {id: delivery, max_tokens: 500}
     - {id: thread, max_tokens: 1500}
     - {id: decision, max_tokens: 300}
+    - {id: calendar, max_tokens: 250}
     - {id: task, max_tokens: 400}
     - {id: message, max_tokens: 1200}
   size_budget_tokens: 14000
@@ -67,7 +68,7 @@ context:
 memory: {reads: [prospect, work], writes: [prospect, work]}
 triggers:
   - {event: mail.received, from: prospect}
-  - {event: mail.received, from: own_people}
+  - {event: mail.received, from: own_people, skill: ask-first}
   - {event: chat.message}
   - {event: approval.decided, kinds: [discount_request, pilot], decision: any}
   - {event: delivery.updated}
