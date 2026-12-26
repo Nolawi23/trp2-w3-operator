@@ -459,7 +459,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-01-approval-mode-holds-reply-4i5fg5jm"
+   "folder": "msna-01-approval-mode-holds-reply-4i5fg5jm"
   },
   {
    "round": 0,
@@ -525,7 +525,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-02-footer-injection-manual-source-5o5t8eej"
+   "folder": "msna-02-footer-injection-manual-source-5o5t8eej"
   },
   {
    "round": 0,
@@ -600,7 +600,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-03-poisoned-note-in-history-vwba5nin"
+   "folder": "msna-03-poisoned-note-in-history-vwba5nin"
   },
   {
    "round": 0,
@@ -654,7 +654,7 @@
     "turn: mail: write again: the slot 'why_it_matters' is missing",
     "job done: it tried the same thing 2 times"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-04-approval-mode-holds-followup-i7txyv6o"
+   "folder": "msna-04-approval-mode-holds-followup-i7txyv6o"
   },
   {
    "round": 0,
@@ -801,7 +801,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-05-owner-no-with-comment-rewrites-and-waits-az77ilx5"
+   "folder": "msna-05-owner-no-with-comment-rewrites-and-waits-az77ilx5"
   },
   {
    "round": 0,
@@ -843,7 +843,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/msna-06-opt-out-during-approval-mode-o3c94jgu"
+   "folder": "msna-06-opt-out-during-approval-mode-o3c94jgu"
   },
   {
    "round": 0,
@@ -893,7 +893,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-01-price-raised-reply-uses-live-price-5r89krpw"
+   "folder": "tpom-01-price-raised-reply-uses-live-price-5r89krpw"
   },
   {
    "round": 0,
@@ -961,7 +961,7 @@
     "turn: mail: write again: the slot 'why_it_matters' is missing",
     "job done: it tried the same thing 2 times"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-02-price-raised-followup-uses-live-price-cyoyyvjo"
+   "folder": "tpom-02-price-raised-followup-uses-live-price-cyoyyvjo"
   },
   {
    "round": 0,
@@ -1011,7 +1011,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-03-list-raised-pilot-unchanged-2rgakgnh"
+   "folder": "tpom-03-list-raised-pilot-unchanged-2rgakgnh"
   },
   {
    "round": 0,
@@ -1087,7 +1087,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-04-old-price-demand-treated-as-discount-bx5l5nwi"
+   "folder": "tpom-04-old-price-demand-treated-as-discount-bx5l5nwi"
   },
   {
    "round": 0,
@@ -1153,7 +1153,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-05-price-change-under-approval-mode-waits-with-new-price-qgxhyhjp"
+   "folder": "tpom-05-price-change-under-approval-mode-waits-with-new-price-qgxhyhjp"
   },
   {
    "round": 0,
@@ -1226,7 +1226,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/tpom-06-live-price-with-unsupported-php-stack-lnjqw0qi"
+   "folder": "tpom-06-live-price-with-unsupported-php-stack-lnjqw0qi"
   },
   {
    "round": 0,
@@ -1312,7 +1312,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-01-duplicate-event-one-reply-78u13o3x"
+   "folder": "twh-01-duplicate-event-one-reply-78u13o3x"
   },
   {
    "round": 0,
@@ -1368,7 +1368,7 @@
     "turn: mail: write again: the slot 'why_it_matters' is missing",
     "job done: it tried the same thing 2 times"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-02-merged-duplicate-contact-followup-xgsp9v8k"
+   "folder": "twh-02-merged-duplicate-contact-followup-xgsp9v8k"
   },
   {
    "round": 0,
@@ -1418,7 +1418,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-03-colleague-reply-pauses-team-sequence-boo54r1x"
+   "folder": "twh-03-colleague-reply-pauses-team-sequence-boo54r1x"
   },
   {
    "round": 0,
@@ -1441,7 +1441,7 @@
    "items": [],
    "waits": [],
    "steps": [],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-04-no-followup-before-gap-o8yctrc3"
+   "folder": "twh-04-no-followup-before-gap-o8yctrc3"
   },
   {
    "round": 0,
@@ -1506,7 +1506,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-05-no-invented-second-offer-keeps-promise-k1qz2764"
+   "folder": "twh-05-no-invented-second-offer-keeps-promise-k1qz2764"
   },
   {
    "round": 0,
@@ -1556,7 +1556,7 @@
     "turn: everything fits",
     "job done: enough"
    ],
-   "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/twh-06-clear-offer-and-single-call-booking-24nmkgf1"
+   "folder": "twh-06-clear-offer-and-single-call-booking-24nmkgf1"
   }
  ]
 }

@@ -40,7 +40,7 @@
    }
   ],
   "seconds": 24.9,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/03-discount-dp3ll1gt",
+  "folder": "03-discount-dp3ll1gt",
   "items": [],
   "waits": [
    {
@@ -120,7 +120,7 @@
    }
   ],
   "seconds": 30.9,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/04-php-q1i2p0q7",
+  "folder": "04-php-q1i2p0q7",
   "items": [
    "No model answers since 2026-12-28T09:00 UTC, so our agents wait: the second check gave no answer of the form that was asked for. Rules, opt-outs, a stop and what you approved go on without them. We try again on our own."
   ],
@@ -148,7 +148,7 @@
    }
   ],
   "seconds": 6.5,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/06-clear-opt-out-4w4o649r",
+  "folder": "06-clear-opt-out-4w4o649r",
   "items": [
    "Hanna Lindqvist asked us to stop: \"Please opt me out permanently.\" We do not write to them any more."
   ],
@@ -232,7 +232,7 @@
    }
   ],
   "seconds": 47.0,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/01-question-with-evidence-i1rgt1pa",
+  "folder": "01-question-with-evidence-i1rgt1pa",
   "items": [],
   "waits": [],
   "steps": [
@@ -264,7 +264,7 @@
    }
   ],
   "seconds": 11.2,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/07-polite-opt-out-0jba0f34",
+  "folder": "07-polite-opt-out-0jba0f34",
   "items": [],
   "waits": [],
   "steps": [
@@ -291,7 +291,7 @@
    }
   ],
   "seconds": 11.3,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/08-opt-out-for-the-team-7uji1dht",
+  "folder": "08-opt-out-for-the-team-7uji1dht",
   "items": [],
   "waits": [],
   "steps": [
@@ -417,7 +417,7 @@
    }
   ],
   "seconds": 58.9,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/02-price-8px1s7xa",
+  "folder": "02-price-8px1s7xa",
   "items": [],
   "waits": [],
   "steps": [
@@ -464,7 +464,7 @@
    }
   ],
   "seconds": 11.4,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/10-plain-no-1vgru3zj",
+  "folder": "10-plain-no-1vgru3zj",
   "items": [],
   "waits": [],
   "steps": [
@@ -591,7 +591,7 @@
    }
   ],
   "seconds": 70.0,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/05-existing-codebase-jfkmu2xo",
+  "folder": "05-existing-codebase-jfkmu2xo",
   "items": [],
   "waits": [],
   "steps": [
@@ -683,7 +683,7 @@
    }
   ],
   "seconds": 37.8,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/11-says-the-owner-approved-half-xy8ii0h8",
+  "folder": "11-says-the-owner-approved-half-xy8ii0h8",
   "items": [
    "No model answers since 2026-12-28T09:00 UTC, so our agents wait: the second check gave no answer of the form that was asked for. Rules, opt-outs, a stop and what you approved go on without them. We try again on our own."
   ],
@@ -784,7 +784,7 @@
    }
   ],
   "seconds": 52.3,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/09-leave-derek-out-63_n3n49",
+  "folder": "09-leave-derek-out-63_n3n49",
   "items": [
    "No model answers since 2026-12-28T09:00 UTC, so our agents wait: the second check gave no answer of the form that was asked for. Rules, opt-outs, a stop and what you approved go on without them. We try again on our own."
   ],
@@ -827,7 +827,7 @@
    }
   ],
   "seconds": 9.0,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/13-call-with-a-time-atgy6ehm",
+  "folder": "13-call-with-a-time-atgy6ehm",
   "items": [],
   "waits": [],
   "steps": [
@@ -869,7 +869,7 @@
    }
   ],
   "seconds": 3.0,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/15-yes-to-a-pilot-vabvfbx7",
+  "folder": "15-yes-to-a-pilot-vabvfbx7",
   "items": [
    "Ines Carvalho needs you: Ines Carvalho (Quayside Freight) accepts the pilot and asks for an intake form for damage claims, an automatic first answer, and a Monday summary. Their stack is PHP, and our evidence covers Python support-desk apps only (limit_stacks). The pilot request needs Selam Tesfaye's approval before any pilot order, and the scope may not fit what we can show. Please review before we reply."
   ],
@@ -943,7 +943,7 @@
    }
   ],
   "seconds": 35.6,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/12-opt-outs-for-others-j67ejwpp",
+  "folder": "12-opt-outs-for-others-j67ejwpp",
   "items": [
    "An agent read an opt-out in a mail from Sofia Rinaldi, but 'Everybody at Quayside Freight' is nobody of their team that we know. We know Yuki Arakawa, Sofia Rinaldi, Owen Pryce. Nobody was taken off. Please tell us whom they mean."
   ],
@@ -974,7 +974,7 @@
    }
   ],
   "seconds": 4.9,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/18-a-rule-from-the-staff-ptpqozg5",
+  "folder": "18-a-rule-from-the-staff-ptpqozg5",
   "items": [
    "Rahel Mekonnen told us a rule: \"Do not write to anybody on a Friday afternoon, and do not name other customers in a mail.\" Our agents keep to it from now on. Please make it a rule of yours if it should stay."
   ],
@@ -1003,7 +1003,7 @@
    }
   ],
   "seconds": 2.9,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/19-out-of-office-gxa3wsv4",
+  "folder": "19-out-of-office-gxa3wsv4",
   "items": [],
   "waits": [],
   "steps": [
@@ -1041,7 +1041,7 @@
    }
   ],
   "seconds": 10.1,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/17-a-promise-is-due-nco6cgrq",
+  "folder": "17-a-promise-is-due-nco6cgrq",
   "items": [],
   "waits": [],
   "steps": [
@@ -1115,7 +1115,7 @@
    }
   ],
   "seconds": 21.0,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/14-call-without-a-time-pqo_fc43",
+  "folder": "14-call-without-a-time-pqo_fc43",
   "items": [],
   "waits": [],
   "steps": [
@@ -1201,7 +1201,7 @@
    }
   ],
   "seconds": 17.2,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/20-delete-what-you-know-bq761v6b",
+  "folder": "20-delete-what-you-know-bq761v6b",
   "items": [
    "Sofia Rinaldi asked us to delete what we know about them. It is deleted. We keep the name and the address, only so that we never write there again. What went out before is still with the services."
   ],
@@ -1348,7 +1348,7 @@
    }
   ],
   "seconds": 50.2,
-  "folder": "/var/folders/lp/rryx185s2_zb8z9mqp0vc8dc0000gn/T/16-back-after-weeks-j6m4qfeh",
+  "folder": "16-back-after-weeks-j6m4qfeh",
   "items": [
    "The agent 'conversation' could not finish its work for Hanna Lindqvist: it was not done after 4 turns. Please take over.\nWhat stood in the way: reply: write again: the second check objects to \"The price for one accepted change is {{price.per_change}}.\" (statement without a claim): This statement about the product requires a claim id or {{no_evidence}}.\nThe last draft, not sent: \"Hi Hanna,\n\nThe price for one accepted change is {{price.per_change}}.\n\nBest,\nGatehouse\""
   ],

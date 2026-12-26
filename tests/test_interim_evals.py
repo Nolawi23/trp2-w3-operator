@@ -170,6 +170,7 @@ async def test_all_18_interim_cases_run_k_times_under_multi_and_single_setups(tm
         for row in disk["runs"]:
             for key in ("round", "case", "scenario", "right", "reason", "calls_count", "tokens_in", "tokens_out", "tokens_total", "paid_cents", "list_cents"):
                 assert key in row
+            assert row["folder"] and "/" not in row["folder"], "a report goes into the repository, and a path says who works where"
 
     # Single agent carries all tools + broader context, so total input tokens are higher than multi-agent specialists
     assert single_rep["summary"]["tokens_in"] > multi_rep["summary"]["tokens_in"]

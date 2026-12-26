@@ -441,7 +441,7 @@ def summarize_report(
             "seconds": round(sum(r["seconds"] for r in ordered), 3),
         },
         "cases": cases_summary,
-        "runs": ordered,
+        "runs": [{**run, "folder": Path(run["folder"]).name} if "folder" in run else run for run in ordered],  # without the path: it says where somebody works
     }
 
 
