@@ -1,8 +1,8 @@
 """The gateway to the models for a run of our own market: the one of the agents, with two caps and a clean end.
 
 In Sim Hours time goes on while no model answers, so there a job waits and is tried again later. Here virtual time can stand still.
-So an outage is waited out in real time, and when that does not help, or a cap or the limit of a day is reached, the run ends
-where it is. Nothing of that is told to the agents or the owner, and `--resume` goes on as if there had been no break.
+So an outage is waited out in real time, and when that does not help, or a cap or the limit of a day is reached, or a key has no money
+left, the run ends where it is. Nothing of that is told to the agents or the owner, and `--resume` goes on as if there had been no break.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ MODELS = {"fake": (), "fake-hard": (), "gemini": ("gemini",), "free": ("gemini",
 CALM = replace(JOBS, slice_s=24 * 3600, start_slice_s=24 * 3600)  # Sim Hours waits for us no longer than a minute or two. Our own market does
 WAITS_S = (15.0, 30.0, 60.0, 120.0, 240.0)  # when no model answers. After the last one the run pauses
 _OUTAGE = re.compile(r"HTTP (?:429|5\d\d)|no connection|no answer in [\d.]+ s")  # the service, not this one question
+_NO_MONEY = re.compile(r"HTTP 40[23]: (?![^;]*(?:moderation|flagged))", re.IGNORECASE)  # the key, not the service. A 403 of a filter is about this one question
 _NOT_SENT = re.compile(r"no connection \(Connect(?:Error|Timeout)\)")
 _ENDED = float("inf")
 
@@ -148,6 +149,8 @@ class Desk(Gateway):
                     self.end(self.spend.refused)
                 elif why := self._day_is_used_up(model_class):
                     self.end(why)
+                elif _NO_MONEY.search(str(none)) and not _OUTAGE.search(str(none)):  # waiting brings no money, but another model may come back
+                    self.end(f"a key has no money left or has reached its limit, and no other model answers: {str(none)[:300]}")
                 elif not _OUTAGE.search(str(none)):
                     raise  # this question gets no good answer from any model. The crew knows what to do
                 elif self._tried.get(question, 0) >= len(self._waits_s):

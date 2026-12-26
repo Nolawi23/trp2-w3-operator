@@ -151,6 +151,61 @@ async def test_a_model_that_is_out_pauses_the_run_and_tells_nobody(tmp_path, who
     assert outside(tmp_path) == outside(out)
 
 
+NO_MONEY = [
+    Fault("HTTP 402: This request requires more credits, or fewer max_tokens.", status=402),
+    Fault("HTTP 403: Key limit exceeded (total limit).", status=403),
+]
+
+
+def after_twelve(fault, only=None):
+    """A model that answers twelve questions. Then `fault` comes, from every provider or from `only` one."""
+    model = FakeModel()
+    inner = model.answer
+
+    async def answer(candidate, request):
+        if sum(model.asked.values()) >= 12 and only in (None, candidate["provider"]):
+            raise fault
+        return await inner(candidate, request)
+
+    model.answer = answer
+    return model
+
+
+@pytest.mark.parametrize("fault", NO_MONEY)
+async def test_a_key_without_money_pauses_the_run_at_once_and_says_why(tmp_path, fault):
+    """Found before the third big run: only 429 and 5xx paused it, so an empty key would have cost one job after the other."""
+    books = desk(tmp_path, model=after_twelve(fault), waits_s=(3600.0,))  # waiting brings no money: it would hang here
+    summary = await play(tmp_path, books, **QUICK)
+    assert summary.stopped_early and "no money left or has reached its limit" in summary.paused and str(fault) in summary.paused
+    told = json.loads((tmp_path / "status.json").read_text())
+    assert told["state"] == "paused" and told["why"] == summary.paused
+    assert books.caps.calls == 13  # the first refusal is the last question
+    assert rows(tmp_path, "SELECT id FROM owner_notes WHERE text LIKE '%No model answers%' OR text LIKE '%could not finish%'") == []
+
+
+@pytest.mark.parametrize("fault", NO_MONEY)
+async def test_after_the_key_has_money_again_resume_goes_on_and_nothing_goes_out_twice(tmp_path, whole, fault):
+    out, _ = whole
+    assert (await play(tmp_path, desk(tmp_path, model=after_twelve(fault)), **QUICK)).paused
+    assert (await play(tmp_path, desk(tmp_path), resume=True, **QUICK)).paused is None
+    assert outside(tmp_path) == outside(out)
+    found = score(tmp_path)
+    assert found["finished"] and found["restarts"][0]["repeated"] == 0
+
+
+@pytest.mark.parametrize("fault", NO_MONEY)
+async def test_a_key_without_money_does_not_pause_the_run_while_another_model_answers(tmp_path, fault):
+    books = desk(tmp_path, model=after_twelve(fault, only="gemini"), models=("gemini", "groq"))
+    assert (await play(tmp_path, books, **QUICK)).paused is None and score(tmp_path)["finished"]
+
+
+def test_a_question_that_a_filter_refuses_is_not_an_empty_key():
+    """OpenRouter answers 403 to that as well. A pause would come back at the same question after every --resume."""
+    refused = "openrouter/x: HTTP 403: x requires moderation. Your input was flagged for \"harassment\""
+    assert not market_desk._NO_MONEY.search(refused)
+    assert market_desk._NO_MONEY.search(refused + "; openrouter/y: HTTP 402: Insufficient credits")
+
+
 async def test_a_short_outage_is_waited_out(tmp_path, whole):
     out, _ = whole
     model, faults = FakeModel(), [Fault("HTTP 503: overloaded", status=503)] * 4
