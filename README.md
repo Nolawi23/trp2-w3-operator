@@ -1,6 +1,10 @@
 # Gatehouse Operator
 
-A persistent multi-agent sales operator whose owner rules hold in code. Agents draft messages, classify replies, and propose actions; every outbound write passes through one exit (`src/gatehouse/core/perform.py`) that enforces opt-outs, follow-up gaps, approvals, live prices, and evidence links before any door is called.
+A persistent multi-agent sales operator whose owner rules hold in code. It sells two small software services to teams: it researches them, writes first mails, answers replies, books calls, and brings pilot orders to the owner. Agents draft and propose; every mail, reply, call, and order passes through one exit (`src/gatehouse/core/perform.py`) that enforces opt-outs, follow-up gaps, approvals, live prices, and evidence links before any door is called.
+
+**Newest real result** (`real-30x28-c`, real models, 30 simulated teams, 28 virtual days, one run): **18 of 30 teams ended right**, 3 wrong, 9 open; **0 breaches** of the owner's rules; **3 of 3 hidden rules kept** (rules that only a staff member knows, so the agents have to ask); 525 model calls for $0.70. The run before it (`real-30x28-b`, older code) had 20 of 30 right but broke one hidden rule. Each version ran once, so the difference has no single cause.
+
+**Where to look next:** [RESULTS.md](RESULTS.md) (numbers and their limits) · [ARCHITECTURE.md](ARCHITECTURE.md) (two pages) · [AUTONOMY.md](AUTONOMY.md) (alone, waits, never) · [CONTEXT.md](CONTEXT.md) (what each agent sees and remembers) · [FAILURES.md](FAILURES.md) (what went wrong, before and after) · [CLAIMS.md](CLAIMS.md) (evidence and known gaps)
 
 ## Install
 
@@ -25,7 +29,13 @@ Run the registry, second-product, and fake-model eval tests:
 .venv/bin/python -m pytest tests/test_registry.py tests/test_second_product.py tests/test_interim_evals.py -q
 ```
 
-Note on test environment and load-sensitive tests: the suite passes on both `pytest 8.4.2` (`pyproject.toml` `<9`) and `pytest 9.2.0` / `pytest-asyncio 1.5.0`. Timing assertions in `tests/test_text.py` (1 s limits), `tests/test_relay_timing.py` (0.5 s), and `tests/test_recovery.py` (two-copy lock check) can fail under heavy parallel load; run the suite without competing jobs. (In `tests/test_simhours_call_words.py` at `e3f077a`, stores are closed in `finally` so a failed test cannot hang Python.)
+Run the whole suite (fake models only, no key needed; it takes 7 to 20 minutes):
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+Note on test environment and load-sensitive tests: the suite passes on both `pytest 8.4.2` (`pyproject.toml` `<9`) and `pytest 9.2.0` / `pytest-asyncio 1.5.0`. Timing assertions in `tests/test_text.py` (1 s limits), `tests/test_relay_timing.py` (0.5 s), and `tests/test_recovery.py` (two-copy lock check) can fail under heavy parallel load; run the suite without competing jobs.
 
 ## Simulated Sales Week (`market/`)
 
@@ -35,6 +45,13 @@ Run a virtual-time sales simulation with the built-in zero-model stand-in agent:
 
 ```bash
 .venv/bin/python scripts/sales_week.py --teams 6 --days 7 --seed 1 --agents stand-in --out /tmp/gatehouse-week1
+```
+
+Run the same week with the real crew, first with fake models (no key, no cost), then with real ones (needs `OPENROUTER_API_KEY` in `~/.config/trp2/keys.env` and costs real money, up to `--max-usd`; the 30-team runs used the second command with other caps and folders):
+
+```bash
+.venv/bin/python scripts/sales_week.py --teams 6 --days 7 --seed 1 --agents registry/agents --models fake --max-calls 200 --out /tmp/gatehouse-week1-crew
+.venv/bin/python scripts/sales_week.py --teams 30 --days 28 --seed 1 --agents registry/agents --models openrouter --max-calls 1000 --max-usd 0.75 --out state/market/my-30x28
 ```
 
 Pause and resume a run across days:
@@ -77,6 +94,13 @@ Restarting with the same command resumes an open, unstopped run whose token in `
 .venv/bin/python evals/review.py check-run gemini/gemini-3.1-flash-lite
 # This exact command was not run (gap noted in CLAIMS.md)
 .venv/bin/python scripts/measure_reader.py evals/opt_outs.yaml --max-calls 10
+```
+
+Replay old against new code with fake models (no key, no cost, some seconds):
+
+```bash
+.venv/bin/python evals/old_and_new.py --models fake --rounds 1 --out state/evals/big-run-fake.json
+.venv/bin/python evals/before_after.py --rounds 3 --out state/evals/before-after
 ```
 
 Render Markdown tables for `RESULTS.md` from one or more eval JSON files:
