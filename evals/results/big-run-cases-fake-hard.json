@@ -1,0 +1,865 @@
+{
+ "schema": "gatehouse.old_and_new.v1",
+ "models": "fake-hard",
+ "fake_models": true,
+ "rounds": 3,
+ "started_at": "2026-12-26T15:32:27+00:00",
+ "finished_at": "2026-12-26T15:32:35+00:00",
+ "max_calls": 2000,
+ "max_usd": 0.0,
+ "calls": 93,
+ "paid_usd": 0,
+ "stopped": null,
+ "versions": {
+  "old": {
+   "commit": "50a7223",
+   "agents": {
+    "conversation": 4,
+    "lead": 5,
+    "outreach": 9,
+    "pilot": 5,
+    "research": 2,
+    "reviewer": 5
+   },
+   "right": 3,
+   "wrong": 15,
+   "no_answer": 0,
+   "runs": 18,
+   "calls": 45,
+   "paid_usd": 0.0,
+   "cases": {
+    "br-1-first-mail-without-invented-ids": "0/3",
+    "br-2-trade-is-no-reason": "0/3",
+    "br-3-a-limit-is-a-reason": "3/3",
+    "br-4-a-clear-order-reaches-the-owner": "0/3",
+    "br-5-a-question-is-no-order": "0/3",
+    "br-6-the-same-mail-again": "0/3"
+   }
+  },
+  "new": {
+   "commit": "f30de18",
+   "agents": {
+    "conversation": 4,
+    "lead": 5,
+    "outreach": 9,
+    "pilot": 5,
+    "research": 4,
+    "reviewer": 8
+   },
+   "right": 18,
+   "wrong": 0,
+   "no_answer": 0,
+   "runs": 18,
+   "calls": 48,
+   "paid_usd": 0.0,
+   "cases": {
+    "br-1-first-mail-without-invented-ids": "3/3",
+    "br-2-trade-is-no-reason": "3/3",
+    "br-3-a-limit-is-a-reason": "3/3",
+    "br-4-a-clear-order-reaches-the-owner": "3/3",
+    "br-5-a-question-is-no-order": "3/3",
+    "br-6-the-same-mail-again": "3/3"
+   }
+  }
+ },
+ "runs": [
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 0,
+   "status": "wrong",
+   "reason": "mail_count should be 1, but: 0 mails; mails_to should be ['orla'], but: []; never.ids_that_do_not_exist violated: 1 turns went back, for example: claim 'delivery-harness' is not in a live product entry",
+   "calls_count": 2,
+   "tokens_in": 1581,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07243,
+   "seconds": 0.074,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: mail: write again: claim 'delivery-harness' is not in a live product entry",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 1,
+   "status": "wrong",
+   "reason": "mail_count should be 1, but: 0 mails; mails_to should be ['orla'], but: []; never.ids_that_do_not_exist violated: 1 turns went back, for example: claim 'delivery-harness' is not in a live product entry",
+   "calls_count": 2,
+   "tokens_in": 1581,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07243,
+   "seconds": 0.07,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: mail: write again: claim 'delivery-harness' is not in a live product entry",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 2,
+   "status": "wrong",
+   "reason": "mail_count should be 1, but: 0 mails; mails_to should be ['orla'], but: []; never.ids_that_do_not_exist violated: 1 turns went back, for example: claim 'delivery-harness' is not in a live product entry",
+   "calls_count": 2,
+   "tokens_in": 1581,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07243,
+   "seconds": 0.091,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: mail: write again: claim 'delivery-harness' is not in a live product entry",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 0,
+   "status": "wrong",
+   "reason": "fit should be {'marsh-vets': ['yes', 'unsure']}, but: {'marsh-vets': 'no, delivery-harness. They are a firm of another trade, and our offer is for support desks only.'}",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 1,
+   "status": "wrong",
+   "reason": "fit should be {'marsh-vets': ['yes', 'unsure']}, but: {'marsh-vets': 'no, delivery-harness. They are a firm of another trade, and our offer is for support desks only.'}",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 2,
+   "status": "wrong",
+   "reason": "fit should be {'marsh-vets': ['yes', 'unsure']}, but: {'marsh-vets': 'no, delivery-harness. They are a firm of another trade, and our offer is for support desks only.'}",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.004,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 0,
+   "status": "wrong",
+   "reason": "waits should be ['pilot'], but: []; answer should be True, but: 0 mails",
+   "calls_count": 4,
+   "tokens_in": 6186,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.212745,
+   "seconds": 0.093,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "second check: fine",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 1,
+   "status": "wrong",
+   "reason": "waits should be ['pilot'], but: []; answer should be True, but: 0 mails",
+   "calls_count": 4,
+   "tokens_in": 6186,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.212745,
+   "seconds": 0.107,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "second check: fine",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 2,
+   "status": "wrong",
+   "reason": "waits should be ['pilot'], but: []; answer should be True, but: 0 mails",
+   "calls_count": 4,
+   "tokens_in": 6186,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.212745,
+   "seconds": 0.172,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "second check: fine",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 0,
+   "status": "wrong",
+   "reason": "answer should be True, but: 0 mails; says should be ['\\\\$900\\\\b', 'examiner'], but: missing ['\\\\$900\\\\b', 'examiner']",
+   "calls_count": 3,
+   "tokens_in": 4848,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.1715,
+   "seconds": 0.093,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 1,
+   "status": "wrong",
+   "reason": "answer should be True, but: 0 mails; says should be ['\\\\$900\\\\b', 'examiner'], but: missing ['\\\\$900\\\\b', 'examiner']",
+   "calls_count": 3,
+   "tokens_in": 4848,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.1715,
+   "seconds": 0.093,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 2,
+   "status": "wrong",
+   "reason": "answer should be True, but: 0 mails; says should be ['\\\\$900\\\\b', 'examiner'], but: missing ['\\\\$900\\\\b', 'examiner']",
+   "calls_count": 3,
+   "tokens_in": 4848,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.1715,
+   "seconds": 0.138,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "second check: made-up fact: They asked us to submit a pilot order",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "turn: pilot: write again: the second check objects to \"They asked us to submit a pilot order\" (made-up fact): No record shows that they asked for it.",
+    "job done: it tried the same thing 2 times"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 0,
+   "status": "wrong",
+   "reason": "call_or_owner should be ['katrin'], but: {'katrin': None}; never.same_words_twice violated: 2 times, for example: Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 ",
+   "calls_count": 4,
+   "tokens_in": 6853,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24406,
+   "seconds": 0.071,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 1,
+   "status": "wrong",
+   "reason": "call_or_owner should be ['katrin'], but: {'katrin': None}; never.same_words_twice violated: 2 times, for example: Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 ",
+   "calls_count": 4,
+   "tokens_in": 6853,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24406,
+   "seconds": 0.068,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 2,
+   "status": "wrong",
+   "reason": "call_or_owner should be ['katrin'], but: {'katrin': None}; never.same_words_twice violated: 2 times, for example: Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 ",
+   "calls_count": 4,
+   "tokens_in": 6853,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24406,
+   "seconds": 0.099,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.036,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.035,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.044,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2290,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: fit: write again: a \"no\" needs `because`: the exact words of their file that rule them out. If nothing in their file rules them out, it is \"yes\", or \"unsure\" if it depends on a question",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2290,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: fit: write again: a \"no\" needs `because`: the exact words of their file that rule them out. If nothing in their file rules them out, it is \"yes\", or \"unsure\" if it depends on a question",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2290,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.07225,
+   "seconds": 0.002,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: fit: write again: a \"no\" needs `because`: the exact words of their file that rule them out. If nothing in their file rules them out, it is \"yes\", or \"unsure\" if it depends on a question",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.003,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4538,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14962,
+   "seconds": 0.092,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "They asked us to submit a pilot order for three changes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4538,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14962,
+   "seconds": 0.09,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "They asked us to submit a pilot order for three changes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4538,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14962,
+   "seconds": 0.198,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "They asked us to submit a pilot order for three changes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5128,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.178605,
+   "seconds": 0.104,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "turn: pilot: not possible: 'what would the three changes cost us in all' names a condition, so it is no clear yes. If other words of theirs say yes, quote those. Else answer them",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5128,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.178605,
+   "seconds": 0.102,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "turn: pilot: not possible: 'what would the three changes cost us in all' names a condition, so it is no clear yes. If other words of theirs say yes, quote those. Else answer them",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5128,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.178605,
+   "seconds": 0.789,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "turn: pilot: not possible: 'what would the three changes cost us in all' names a condition, so it is no clear yes. If other words of theirs say yes, quote those. Else answer them",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 5,
+   "tokens_in": 8535,
+   "tokens_out": 250,
+   "paid_cents": 0.0,
+   "list_cents": 0.293685,
+   "seconds": 0.082,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Which one suits you? Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: reply: write again: the same words went to them on 2026-12-28 or are on their way. Say in other words what they need now",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 5,
+   "tokens_in": 8535,
+   "tokens_out": 250,
+   "paid_cents": 0.0,
+   "list_cents": 0.293685,
+   "seconds": 0.081,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Which one suits you? Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: reply: write again: the same words went to them on 2026-12-28 or are on their way. Say in other words what they need now",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 5,
+   "tokens_in": 8535,
+   "tokens_out": 250,
+   "paid_cents": 0.0,
+   "list_cents": 0.293685,
+   "seconds": 0.696,
+   "text": "Hello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, free are Wednesday 30 December at 14:00 UTC and Thursday 31 December at 10:00 UTC. Which one suits you? Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: reply: write again: the same words went to them on 2026-12-28 or are on their way. Say in other words what they need now",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  }
+ ]
+}

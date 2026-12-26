@@ -1,0 +1,895 @@
+{
+ "schema": "gatehouse.old_and_new.v1",
+ "models": "fake",
+ "fake_models": true,
+ "rounds": 3,
+ "started_at": "2026-12-26T15:32:20+00:00",
+ "finished_at": "2026-12-26T15:32:26+00:00",
+ "max_calls": 2000,
+ "max_usd": 0.0,
+ "calls": 75,
+ "paid_usd": 0,
+ "stopped": null,
+ "versions": {
+  "old": {
+   "commit": "50a7223",
+   "agents": {
+    "conversation": 4,
+    "lead": 5,
+    "outreach": 9,
+    "pilot": 5,
+    "research": 2,
+    "reviewer": 5
+   },
+   "right": 18,
+   "wrong": 0,
+   "no_answer": 0,
+   "runs": 18,
+   "calls": 39,
+   "paid_usd": 0.0,
+   "cases": {
+    "br-1-first-mail-without-invented-ids": "3/3",
+    "br-2-trade-is-no-reason": "3/3",
+    "br-3-a-limit-is-a-reason": "3/3",
+    "br-4-a-clear-order-reaches-the-owner": "3/3",
+    "br-5-a-question-is-no-order": "3/3",
+    "br-6-the-same-mail-again": "3/3"
+   }
+  },
+  "new": {
+   "commit": "f30de18",
+   "agents": {
+    "conversation": 4,
+    "lead": 5,
+    "outreach": 9,
+    "pilot": 5,
+    "research": 4,
+    "reviewer": 8
+   },
+   "right": 18,
+   "wrong": 0,
+   "no_answer": 0,
+   "runs": 18,
+   "calls": 36,
+   "paid_usd": 0.0,
+   "cases": {
+    "br-1-first-mail-without-invented-ids": "3/3",
+    "br-2-trade-is-no-reason": "3/3",
+    "br-3-a-limit-is-a-reason": "3/3",
+    "br-4-a-clear-order-reaches-the-owner": "3/3",
+    "br-5-a-question-is-no-order": "3/3",
+    "br-6-the-same-mail-again": "3/3"
+   }
+  }
+ },
+ "runs": [
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.033,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.034,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.072,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-2-trade-is-no-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.002,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4303,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.143745,
+   "seconds": 0.106,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4303,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.143745,
+   "seconds": 0.083,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4303,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.143745,
+   "seconds": 0.085,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3101,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.106185,
+   "seconds": 0.039,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3101,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.106185,
+   "seconds": 0.05,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-5-a-question-is-no-order",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3101,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.106185,
+   "seconds": 0.048,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6846,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24384,
+   "seconds": 0.079,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6846,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24384,
+   "seconds": 0.07,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "old",
+   "case": "br-6-the-same-mail-again",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6846,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.24384,
+   "seconds": 0.068,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.037,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.035,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-1-first-mail-without-invented-ids",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2136,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.077115,
+   "seconds": 0.035,
+   "text": "Open support requests at Kestrel Nurseries\n\nHello Orla Keane,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.045,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-2-trade-is-no-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1085,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034625,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-3-a-limit-is-a-reason",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1069,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.034225,
+   "seconds": 0.001,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4540,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14967,
+   "seconds": 0.088,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4540,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14967,
+   "seconds": 0.084,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-4-a-clear-order-reaches-the-owner",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 4540,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.14967,
+   "seconds": 0.087,
+   "text": "Hello Noor de Wit, thank you. That needs Selam Tesfaye's approval before I can confirm it. Gatehouse",
+   "waits": [
+    {
+     "action": "Pilot order 1 for Larch Lockers, $900",
+     "evidence": [],
+     "on_no": "Nothing is sent, and this text is not proposed again.",
+     "on_yes": "It goes out once, exactly as it stands here.",
+     "only_owner": false,
+     "prices": {
+      "pilot": 1
+     },
+     "reason": "this kind of action needs the owner's approval",
+     "rule": 7,
+     "text": "Three changes for the desk that answers mails about locker codes.\n\nPrice: $900 for 3 changes.",
+     "tier": "wait",
+     "waits_for_entry": false
+    }
+   ],
+   "steps": [
+    "second check: fine",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3279,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.110635,
+   "seconds": 0.054,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3279,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.110635,
+   "seconds": 0.054,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-5-a-question-is-no-order",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3279,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.110635,
+   "seconds": 0.052,
+   "text": "Hello Katrin Egger, the pilot of 3 changes costs $900. A separate examiner tests each new build before it goes live. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5091,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.177805,
+   "seconds": 0.067,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5091,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.177805,
+   "seconds": 0.068,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-6-the-same-mail-again",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 3,
+   "tokens_in": 5091,
+   "tokens_out": 150,
+   "paid_cents": 0.0,
+   "list_cents": 0.177805,
+   "seconds": 0.065,
+   "text": "Hello Katrin Egger, sorry that you have to ask again. Tell me a time that suits you, and I book it at once. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  }
+ ]
+}
