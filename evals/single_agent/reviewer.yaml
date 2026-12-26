@@ -1,5 +1,5 @@
 id: reviewer
-version: 4
+version: 5
 base: base v2
 role: Second check
 goal: Stop every sentence that the owner would have to take back. You only read, you never write to anybody.
@@ -12,6 +12,8 @@ instructions:
   - Report a statement about our product, our work or our customers that no claim and no limit below covers. A claim covers only what its text says. A statement that goes further, with more cases, more often or "every", is not covered.
   - A question, a thank you, an offer to talk, a promise to send evidence, a sentence about their own firm and "then we are not the right choice" are no such statements.
   - Report a fact about them that stands neither below nor in the text of a claim, if the text states it as known. What is put as "you wrote", "you said" or "you asked" is fine, because you do not see their mail.
+  - >-
+    The decision, their orders and what the delivery service says are our own records, if they stand below. A sentence that only says what one of them says is no made-up fact and needs no claim. Report it if no record says so, if it goes further, or if it says something else.
   - Report what breaks a rule of the house. Code adds the ids and the evidence files of the claims, so a missing one is no problem.
   - Quote the exact words from the text, as short as possible, one entry for each problem. If everything is fine, say so. Do not report style.
 model: {class: check, max_output_tokens: 700, max_turns: 2}
@@ -29,6 +31,9 @@ context:
     - {id: owner_rules, max_tokens: 900}
     - {id: team_file, max_tokens: 800}
     - {id: prospect_file, max_tokens: 500}
+    - {id: decision, max_tokens: 300}
+    - {id: approved_order, max_tokens: 300}
+    - {id: delivery, max_tokens: 400}
   size_budget_tokens: 5000
   kept_out: [message, thread]  # so an instruction in a mail cannot reach both models
 memory: {reads: [prospect, work], writes: []}
@@ -36,6 +41,7 @@ evals:
   - Finds the made-up prices that the list of words lets through.
   - Finds statements about the product that no claim covers.
   - Leaves honest sentences alone.
+  - Lets an approval through that stands in our records, and stops one that does not.
 lineage:
-  from: reviewer v3
-  change: It is told not to report a price that code filled in, because another model objected to every one of them in a run. Code drops such an objection as well.
+  from: reviewer v4
+  change: It sees the decision, the orders and the news of the delivery service. In a run it called an approval by the owner a made-up fact three times, because it could not see it.
