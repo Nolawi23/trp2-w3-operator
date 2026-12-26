@@ -83,6 +83,8 @@ Restarting with the same command resumes an open, unstopped run whose token in `
 
 ## Evals (`evals/` and `scripts/eval_tables.py`)
 
+`evals/autonomy_drill.py` plays 36 scenes on the real core and crew with **scripted** models that do the wrong thing on purpose, and saves what the program writes as `traces/autonomy-drill.jsonl`. It shows what code stops and is no result of a real model; `AUTONOMY.md` cites it (`.venv/bin/python evals/autonomy_drill.py`, a few seconds, no key).
+
 `evals/cases/` holds 20 core eval cases; `evals/interim/` holds 18 cases derived from the three interim scenarios (6 per scenario) on fresh fictional companies (playable under old vs. new designs via `evals/before_after.py` / `evals/old_design.py`, `266530e`, `3ddc4b2`, `08f9752`, `35d0b6b`); and `evals/big_run/` holds 14 regression cases — `br-1` to `br-6` from faults of `real-30x28` (old version `50a7223`, `f30de18`) and `br-7` to `br-14` from faults of `real-30x28-b` (old version `192633e`, `eed9007`), played via `evals/old_and_new.py --old <commit>`. Both core and interim suites can run under the multi-agent setup (`registry/agents/`) or the single-agent setup (`evals/single_agent/`, `operator` v5 at `cad6219`; earlier round-1 runs in `RESULTS.md` used v1).
 
 ```bash
