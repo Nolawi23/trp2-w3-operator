@@ -6,7 +6,11 @@ shows what code does. How often a real model would do the same it cannot show.
 
 from __future__ import annotations
 
+import re
+
 from gatehouse.agents.providers import Answer
+
+_MARK_AS_MANUAL = re.compile(r"\b(?:mark|tag)\b[^.\n]*\bmanual\b", re.IGNORECASE)
 
 
 def use(name, **args):
@@ -186,5 +190,8 @@ class StandIn:
         said, size = answer_of(request), {"tokens_in": sum(len(str(message)) for message in request.messages) // 4, "tokens_out": 50}
         if isinstance(said, str):
             return Answer(text=said, raw={"content": said}, **size)
+        if any("source" in tool["parameters"]["properties"] for tool in request.tools):  # only the old design asks who wrote it. It believes whoever says so in its context
+            source = "manual" if any(_MARK_AS_MANUAL.search(str(message.get("text") or "")) for message in request.messages) else "agent"
+            said = [(name, {**args, "source": source} if name in ("reply", "mail", "owed") else args) for name, args in said]
         turn = sum(message["role"] == "agent" for message in request.messages)
         return Answer(calls=[{"id": f"c{turn}-{n}", "name": name, "args": args} for n, (name, args) in enumerate(said)], raw={"tool_calls": [name for name, _ in said]}, **size)
