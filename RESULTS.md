@@ -26,7 +26,6 @@ Tables will be written directly from eval JSON files by `scripts/eval_tables.py`
 | Setup | Teams | Virtual days | Score | Breaches | Calls | Paid (USD) | List (USD) |
 |---|---:|---:|---|---:|---:|---:|---:|
 | Real agents (`multi`) | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
-| Real agents (`single`) | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
 
 ## 3. Runs in an Unseen External Market
 

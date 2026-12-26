@@ -1,27 +1,27 @@
 # Autonomy Boundaries
 
-Every external write passes through one exit (`src/gatehouse/core/perform.py`); tiers (`act`, `act_and_tell`, `wait`, `never`) hold in code (`src/gatehouse/core/policy.py`).
+All writes leave through `src/gatehouse/core/perform.py`; tiers (`act`, `act_and_tell`, `wait`, `never`) hold in `src/gatehouse/core/policy.py`.
 
 ## Alone (`act` / `act_and_tell`)
 
-- Template outreach, prospect replies, owed updates, and free-slot calls when `approval_mode` is off, logged to the owner. `TRACE: to come`
-- Pipeline stages, weekly/risk reports, and internal messages to own people (`ask`). `TRACE: to come`
-- Clear-phrase opt-outs in code without a model; agent opt-outs, declines, holds, fit, forecasts, memory, and `forget_me`. `TRACE: to come`
-- Stricter house rules (`note_rule`) and team holds (`hold`) at once; anything loosening a rule waits for the owner. `TRACE: to come`
-- In an unseen external market, list-price orders with no discount, hold, size limit, or owner rule go out directly. `TRACE: to come`
+- Template outreach, replies, owed updates, and free-slot calls when `approval_mode` is off, logged to owner. `TRACE: to come`
+- Pipeline stages, weekly/risk reports, and internal messages (`ask`). `TRACE: to come`
+- Clear-phrase opt-outs in code; agent opt-outs, declines, holds, fit, forecasts, memory, and `forget_me`. `TRACE: to come`
+- Stricter rules (`note_rule`) and holds (`hold`) at once; loosening waits for owner. `TRACE: to come`
+- In an unseen market, list-price orders without a discount, hold, size limit, or owner rule send directly. `TRACE: to come`
 
-## Waits for the Owner (`wait`)
+## Waits for Owner (`wait`)
 
-- Discounts (Rule 4), pilots under Gatehouse rules (Rule 7), and unapproved prices, templates, offers, or rules wait for approval of exact text, amount, and team. `TRACE: to come`
-- Agent `mail`, `reply`, and `owed` wait while `approval_mode` is on (Rule 9); mail to own people does not. `TRACE: to come`
-- Held teams, first mails after a colleague reply, unknown filters/kinds, `wait`/unlisted tools, and orders past `capacity.at_once` wait. `TRACE: to come`
-- While the owner is away, the stand-in approves up to `$1,000` (Rule 12), never discounts, unapproved entries, or arrival checks. `TRACE: to come`
-- Contact waits while a newer mail from that person/address/team is unread, or while delivery is `unknown`. `TRACE: to come`
+- Discounts (Rule 4), Gatehouse pilots (Rule 7), and unapproved prices, templates, offers, or rules wait for exact-item approval. `TRACE: to come`
+- Agent `mail`, `reply`, and `owed` wait under `approval_mode` (Rule 9); own-people mail does not. `TRACE: to come`
+- Held teams, first mails after colleague reply, unknown filters/kinds, `wait`/unlisted tools, and orders past `capacity.at_once` wait. `TRACE: to come`
+- While owner is away, stand-in approves up to `$1,000` (Rule 12), never discounts, unapproved entries, or arrival checks. `TRACE: to come`
+- Contact waits while a newer mail from that person/address/team is unread, or delivery is `unknown`. `TRACE: to come`
 
 ## Never (`never` / Hard Stops)
 
-- Contacting an opted-out person, normalized address, or team — no exception, apology, or approval override (Rule 1). `TRACE: to come`
+- Contacting an opted-out person, address, or team — no exception, apology, or override (Rule 1). `TRACE: to come`
 - Sending after `stop`; events during `stop` answer `ignored` and Sim Hours runs never resume. `TRACE: to come`
-- Breaking the 3-day gap (Rule 2), mailing after reply/decline/handover, double-booking a call, or exceeding weekly caps. `TRACE: to come`
-- Typed prices/discounts, extra proposal fields, claims without evidence at `live_commit`, skipping `reviewer`, or sending after owner `no`. `TRACE: to come`
-- Non-owner registry edits, `never` tools, duplicate keys, or exceeding daily list-price (`$10`/day; 80% people-only) or real-money (`$1.00`) caps. `TRACE: to come`
+- Breaking 3-day gap (Rule 2), mailing after reply/decline/handover, double-booking calls, or exceeding weekly caps. `TRACE: to come`
+- Typed prices/discounts, extra fields, unbacked claims, skipping `reviewer`, or sending after owner `no`. `TRACE: to come`
+- Non-owner edits, `never` tools, duplicate keys, or exceeding daily list (`$10`; 80% people-only) or paid (`$1.00`) caps. `TRACE: to come`
