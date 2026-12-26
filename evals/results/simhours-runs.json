@@ -1,6 +1,6 @@
 {
   "schema": "gatehouse.simhours_summary.v1",
-  "note": "Aggregate counts read from local SQLite run stores. Five-axis scores are external run-page values with no local file.",
+  "note": "Aggregate counts read from local SQLite run stores. Commits were given by hand, labels follow the chronological order of the runs and team count, and five-axis scores are external run-page values with no local file.",
   "runs": [
     {
       "label": "Practice 4",

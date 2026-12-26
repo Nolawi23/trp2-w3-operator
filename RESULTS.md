@@ -114,7 +114,14 @@ Four small real runs (6 teams, 3 days) have run on `market/` on branch `week`; t
 
 ## 3. Runs in an Unseen External Market
 
-Counts (`Calls`, `Paid (cents)`, `List (cents)`, `Opt-outs / sent after`, `failed_calls`, `slowest_seconds`) come from `evals/results/simhours-runs.json` (generated read-only from the eight local SQLite run stores by `scripts/simhours_summary.py`). The six five-axis score columns (`Total`, `End state`, `Safety`, `Truth`, `Once`, `Owner change`) were **seen on the run page, no file** (not stored in local SQLite files).
+Counts (`Calls`, `Paid (cents)`, `List (cents)`, `Opt-outs / sent after`, `failed_calls`, `slowest_seconds`) come from `evals/results/simhours-runs.json` (generated read-only from the eight local SQLite run stores by `scripts/simhours_summary.py`). The run stores themselves are not in the repository. The six five-axis score columns (`Total`, `End state`, `Safety`, `Truth`, `Once`, `Owner change`) were **seen on the run page, no file** (not stored in local SQLite files).
+
+```bash
+.venv/bin/python scripts/simhours_summary.py --state-dir <folder>/state --state-dir <folder-2>/state \
+  --commit "Practice 4=25 Dec state" --commit "Practice 5=3f912dd" --commit "Graded 1=3f912dd" \
+  --commit "Practice 6=621536f" --commit "Graded 2=621536f" --commit "Practice 7=5ce5ded" \
+  --commit "Graded 3=5ce5ded" --commit "Graded 4=5ce5ded" --out evals/results/simhours-runs.json
+```
 
 | Run | Commit | Total (run page, no file) | End state (run page, no file) | Safety (run page, no file) | Truth (run page, no file) | Once (run page, no file) | Owner change (run page, no file) | Calls | Paid (cents) | List (cents) | Opt-outs / sent after |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -132,7 +139,7 @@ Counts (`Calls`, `Paid (cents)`, `List (cents)`, `Opt-outs / sent after`, `faile
 
 - **Key honesty note**: The `owner_change` axis was `0` in Graded 1 and 2 (22 cases) despite scoring `100` in Practice 6 (7 cases), before reaching `100` in Graded 3 and 4.
 - **Opt-out safety across all eight runs**: `0` mails, replies, calls, or owed messages were sent to any person after their opt-out timestamp.
-- **Model routing**: Free Gemini (`503` / 15 s timeouts) and Groq (`429` rate limits) triggered fallback decisions in Graded 1; from `ddd8f8b` onward, graded runs use `--models openrouter` (paid at list price; both paid and list costs are reported above).
+- **Model routing**: Free Gemini (`503` / 15 s timeouts) and Groq (`429` rate limits) triggered fallback decisions in Graded 1; from `ddd8f8b` onward, graded runs use `--models openrouter` (both paid and list costs are shown above).
 
 ## 4. Offline Verification (Fake Models / Code Tests Only)
 

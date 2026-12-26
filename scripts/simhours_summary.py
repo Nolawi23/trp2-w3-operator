@@ -49,13 +49,16 @@ def _read_run_db(path: Path) -> dict[str, Any] | None:
         opt_outs = con.execute("SELECT count(*) FROM contacts WHERE left_alone_since IS NOT NULL").fetchone()[0]
         sent_after = con.execute(
             """
-            SELECT count(*)
+            SELECT count(DISTINCT a.id)
             FROM actions a
-            JOIN contacts c ON a.person = c.id
-            WHERE c.left_alone_since IS NOT NULL
-              AND a.state = 'done'
-              AND a.done_at > c.left_alone_since
+            LEFT JOIN contacts cp ON cp.kind = 'person' AND a.person = cp.id
+            LEFT JOIN contacts ct ON ct.kind = 'team' AND ct.id = coalesce(a.team, cp.team)
+            WHERE a.state = 'done'
               AND a.kind IN ('mail', 'reply', 'owed', 'call')
+              AND (
+                (cp.left_alone_since IS NOT NULL AND a.done_at > cp.left_alone_since)
+                OR (ct.left_alone_since IS NOT NULL AND a.done_at > ct.left_alone_since)
+              )
             """
         ).fetchone()[0]
         mtime = path.stat().st_mtime
@@ -115,7 +118,11 @@ def collect(state_dirs: list[Path], commits: dict[str, str], practice_start: int
 
     return {
         "schema": "gatehouse.simhours_summary.v1",
-        "note": "Aggregate counts read from local SQLite run stores. Five-axis scores are external run-page values with no local file.",
+        "note": (
+            "Aggregate counts read from local SQLite run stores. Commits were given by hand, "
+            "labels follow the chronological order of the runs and team count, and five-axis "
+            "scores are external run-page values with no local file."
+        ),
         "runs": runs,
     }
 
