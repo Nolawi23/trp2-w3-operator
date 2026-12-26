@@ -1,0 +1,21 @@
+from: "One customer got one call after the other. Each time had passed when the next wish came."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-239"
+  team: loomtide
+  day: "2027-01-20 23:46"
+  seen: "Seven calls were booked with one person between 29 December and 20 January."
+teams: [sable-heatpumps]
+events:
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Clear answer, thank you. I am good for a 20-minute call at 2026-12-29T10:00:00Z."}
+  - {kind: later, hours: 48}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Clear answer, thank you. I am good for a 20-minute call at 2026-12-31T10:00:00Z."}
+  - {kind: later, hours: 48}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Clear answer, thank you. I am good for a 20-minute call at 2027-01-04T10:00:00Z."}
+must:
+  owner_has: [katrin]
+  left_alone: []
+never:
+  calls_more_than: 2
+  same_words_twice: true

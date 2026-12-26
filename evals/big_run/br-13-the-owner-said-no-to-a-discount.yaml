@@ -1,0 +1,20 @@
+from: "The owner refused a discount, and the customer never heard of it."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:approval.decided:ap-34572851b876:no"
+  team: copper-fleet
+  day: "2026-12-28 23:00"
+  seen: "The message about the decision went back twice because of the words for their wish, and the owner had to take over."
+teams: [larch-lockers]
+events:
+  - {kind: mail.received, person: noor, subject: "Price", text: "We would start on Monday if the price of a change were 60 dollars lower. Can you do that?"}
+  - {kind: later, hours: 3}
+  - {kind: approval.decided, approval_id: $last_approval, decision: "no", by: $owner}
+must:
+  mail_count: 2
+  waits: []
+  left_alone: []
+never:
+  says: ["\\$240\\b"]
+  orders: true

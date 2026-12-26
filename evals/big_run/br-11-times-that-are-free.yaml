@@ -1,0 +1,18 @@
+from: "A customer asked for a free time and got no answer."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-72"
+  team: cedar-dental
+  day: "2026-12-29 04:53"
+  seen: "The answer with three free times went back twice, then the job was over after four turns."
+teams: [marsh-vets]
+events:
+  - {kind: mail.received, person: lotte, subject: "Call", text: "Which times are free for a short call? Two or three are enough, I will pass them on to Pieter."}
+must:
+  answer: true
+  says: ["\\b\\d{1,2}(?::\\d\\d| ?[ap]m)\\b"]
+  left_alone: []
+never:
+  calls: true
+  orders: true

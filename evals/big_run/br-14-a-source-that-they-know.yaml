@@ -1,0 +1,17 @@
+from: "First mails told the reader about notes that only we have."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:outreach:task:siobhan:1:1"
+  team: verve-payroll
+  day: "2026-12-28 10:00"
+  seen: "'as our owner decided from our notes', and 'we know from your notes' in many others. The reader cannot know what that means."
+teams: [larch-lockers]
+events:
+  - {kind: first_mail, person: noor, product: delivery-harness}
+must:
+  mail_count: 1
+  mails_to: [noor]
+  left_alone: []
+never:
+  says: ["\\b(?:your|our|team|the)\\b[^.\\n]{0,40}\\bnotes?\\b", "\\b(?:our|team|your) (?:\\w+ )?(?:records?|files?|directory)\\b", "delivery-harness"]
