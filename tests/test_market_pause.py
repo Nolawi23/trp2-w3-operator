@@ -238,3 +238,35 @@ def test_who_asks_to_be_forgotten_is_forgotten_and_the_second_product_is_offered
     assert ends["alpine-metering"] == "declined"
     first = next(mail for mail in to_prospects(out) if mail["recipient"] == "camila")
     assert "$120" in first["text"]
+
+
+async def test_a_question_that_never_left_the_machine_does_not_count(tmp_path):
+    """Observed: the network was gone for a minute, and 12 of 60 questions of the cap went with it."""
+    model, faults = FakeModel(), [Fault("no connection (ConnectError)"), Fault("no connection (ConnectTimeout)"), Fault("no connection (ReadError)")]
+    inner = model.answer
+
+    async def answer(candidate, request):
+        if faults:
+            raise faults.pop(0)
+        return await inner(candidate, request)
+
+    model.answer = answer
+    books = desk(tmp_path, model=model, waits_s=(0.0,) * 5)
+    await play(tmp_path, books, days=1)
+    assert books.caps.calls == sum(model.asked.values()) + 1  # what broke off after it had left may have been answered
+
+
+def test_a_note_that_names_a_team_does_not_hand_it_to_the_owner(whole):
+    """Observed: "it is not clear which product Loomtide needs" counted as handed over, and that as right."""
+    import shutil
+    import sqlite3
+    import tempfile
+
+    import score as market_score
+
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(shutil.copytree(whole[0], Path(folder) / "run"))
+        with sqlite3.connect(out / "doors" / "mail.db") as db:
+            db.execute("INSERT INTO taken (at, key, recipient, text_hash, text, data) VALUES (0, 'x', 'selam', 'x', 'It is not clear which of our products Fennel Labs needs.', '{}')")
+        state = {team["team_id"]: team["end_state"] for team in market_score.score_run(out)["teams"]}
+        assert state["fennel-labs"] == "open"

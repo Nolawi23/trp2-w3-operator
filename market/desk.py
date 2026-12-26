@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from gatehouse.agents.gateway import Gateway, NoAnswer, TimeIsUp
-from gatehouse.agents.providers import KEYS, Answer, Provider, Request, connect
+from gatehouse.agents.providers import KEYS, Answer, Fault, Provider, Request, connect
 from gatehouse.agents.spend import Spend
 from gatehouse.config import JOBS, KEYS_FILE, PAID_CAP_USD, SPEND_FILE, ConfigError, JobTiming, read_key
 
@@ -26,6 +26,7 @@ MODELS = {"fake": (), "gemini": ("gemini",), "free": ("gemini", "groq"), "openro
 CALM = replace(JOBS, slice_s=24 * 3600, start_slice_s=24 * 3600)  # Sim Hours waits for us no longer than a minute or two. Our own market does
 WAITS_S = (15.0, 30.0, 60.0, 120.0, 240.0)  # when no model answers. After the last one the run pauses
 _OUTAGE = re.compile(r"HTTP (?:429|5\d\d)|no connection|no answer in [\d.]+ s")  # the service, not this one question
+_NOT_SENT = re.compile(r"no connection \(Connect(?:Error|Timeout)\)")
 _ENDED = float("inf")
 
 
@@ -47,12 +48,15 @@ class Caps:
     def usd(self) -> float:
         return self._db.execute("SELECT coalesce(sum(usd), 0) FROM paid").fetchone()[0]
 
-    def count(self, agent: str, model: str) -> bool:
+    def count(self, agent: str, model: str) -> int | None:
         """One more question, if there is one left. It counts before it is asked, whatever comes back."""
         if self.calls >= self.most_calls:
-            return False
-        self._db.execute("INSERT INTO calls (at, agent, model) VALUES (?, ?, ?)", (time.time(), agent, model))
-        return True
+            return None
+        return self._db.execute("INSERT INTO calls (at, agent, model) VALUES (?, ?, ?)", (time.time(), agent, model)).lastrowid
+
+    def give_back(self, n: int) -> None:
+        """This question never left the machine."""
+        self._db.execute("DELETE FROM calls WHERE n = ?", (n,))
 
     def reserve(self, usd: float) -> int | None:
         return self._db.execute("INSERT INTO paid (usd) VALUES (?)", (usd,)).lastrowid if self.usd + usd <= self.most_usd else None
@@ -93,11 +97,17 @@ class _Counted:
         self._provider, self._desk = provider, desk
 
     async def answer(self, candidate: dict, request: Request) -> Answer:
-        if self._desk.over or not self._desk.caps.count(request.agent, candidate["model"]):
+        n = None if self._desk.over else self._desk.caps.count(request.agent, candidate["model"])
+        if n is None:
             self._desk.end(f"the cap of {self._desk.caps.most_calls} calls is reached")
             raise TimeIsUp
         begun = time.monotonic()
-        answer = await self._provider.answer(candidate, request)
+        try:
+            answer = await self._provider.answer(candidate, request)
+        except Fault as fault:
+            if _NOT_SENT.search(str(fault)):
+                self._desk.caps.give_back(n)
+            raise
         answer.took = time.monotonic() - begun
         return answer
 

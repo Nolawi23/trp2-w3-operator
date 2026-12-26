@@ -22,7 +22,8 @@ from gatehouse.core.store import hash_of
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
 _CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of the claims that the text makes. Empty if it says nothing about the product."}
-_PRODUCT = {"type": "string", "description": "Id of the product that this team needs, from the offer. Leave it out if that is not clear: then the owner decides."}  # shown only if we sell several
+_PRODUCT = {"type": "string", "description": "Id of the product that this team needs, from the offer."}  # shown only if we sell several
+_UNCLEAR = "unclear"  # said instead of a product. Then the owner decides
 _WHO = {"type": "string", "enum": ["me", "my team", "colleague"], "description": "Whom they mean: themselves, everybody in their team, or one colleague that they name."}
 
 
@@ -114,8 +115,19 @@ class Desk:
     def shown(self) -> list[dict]:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
-        tools = [{"name": name, **(SPECS[name] if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
+        tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
         return [self._with_slots(tool) if tool["name"] == "mail" else tool for tool in tools]
+
+    def _with_products(self, name: str) -> dict:
+        """The products by name. A verdict has to choose: a small model leaves out what it may leave out."""
+        spec, fields = SPECS[name], SPECS[name]["parameters"]
+        if "product" not in fields["properties"]:
+            return spec
+        chooses = name == "fit"
+        product = {**_PRODUCT, "enum": [*self.files.products, *([_UNCLEAR] if chooses else [])]}
+        if chooses:
+            product["description"] += f" `{_UNCLEAR}` if more than one could be meant: then the owner decides. If nothing fits, `{_UNCLEAR}` as well."
+        return {**spec, "parameters": {**fields, "required": [*fields["required"], *(["product"] if chooses else [])], "properties": {**fields["properties"], "product": product}}}
 
     def _with_slots(self, tool: dict) -> dict:
         """Every slot of the template as a field with a name. A model that sees only "one text for every slot" leaves slots out."""
@@ -345,6 +357,9 @@ class Desk:
         return self._note("nothing_to_do", "the job ends", reason=reason)
 
     async def _fit(self, fits: str, why: str, facts: list[dict] | None = None, product: str | None = None) -> Outcome:
+        if product is None and fits != "no" and len(self.files.products) > 1:
+            return Outcome(False, f"write again: name the `product` that they need: {', '.join(self.files.products)}, or `{_UNCLEAR}`")
+        product = None if product == _UNCLEAR else product
         if product is not None and product not in self.files.products:
             return Outcome(False, f"write again: we sell no product '{product}', only {', '.join(self.files.products)}")
         return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [], **({"product": product} if product else {}))

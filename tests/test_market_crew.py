@@ -172,7 +172,7 @@ async def test_a_team_without_a_clear_product_gets_its_mail_after_the_owner_has_
 
     async def unclear(request, tools):
         [(name, args)] = await inner(request, tools)
-        return [(name, {key: value for key, value in args.items() if key != "product" or "alpine" not in request.job})]
+        return [(name, args | ({"product": "unclear"} if "alpine" in request.job else {}))]
 
     model._research = unclear
     await play(tmp_path, fake_desk(tmp_path, model), days=3)

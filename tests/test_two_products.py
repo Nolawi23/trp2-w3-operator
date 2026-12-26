@@ -17,7 +17,7 @@ FIRST_MAIL = [use("mail", slots=SLOTS[1])]
 FORECAST = use("forecast", what="answers", number=1, until="2027-01-05")
 
 
-def fit(product=None, verdict="yes"):
+def fit(product="unclear", verdict="yes"):
     return [use("fit", fits=verdict, why="They write long orders.", **({"product": product} if product else {}))]
 
 
@@ -92,6 +92,19 @@ async def test_a_product_without_an_approved_first_mail_goes_to_the_owner(two, t
     assert market.sent() == [] and any("no first mail about 'second'" in text for text in market.sent(to="selam"))
 
 
+async def test_a_verdict_without_a_product_is_sent_back(two):
+    """Observed: a small model left the field out for six of six teams, though it wrote the product in its reason."""
+    market = await two(lambda request: fit(None if len(request.messages) == 1 else "second"), assign("nordwerk", "liv"))
+    assert "write again: name the `product`" in " ".join(market.models.told("research")) and about(market, "nordwerk") == ["second"]
+    [tool] = [tool for tool in next(request for agent, _, request in market.models.asked if agent == "research").tools if tool["name"] == "fit"]
+    assert set(tool["parameters"]["properties"]["product"]["enum"]) == {*market.crew.files.products, "unclear"} and "product" in tool["parameters"]["required"]
+
+
+async def test_who_does_not_fit_needs_no_product(two):
+    market = await two(fit(None, "no"))
+    assert market.models.count("research") == len(DIRECTORY) and not any("which of our products" in text for text in market.sent(to="selam"))
+
+
 async def test_a_product_that_we_do_not_sell_is_sent_back(two):
     market = await two(lambda request: fit("a-third" if len(request.messages) == 1 else "second"), assign("nordwerk", "liv", product="a-third"))
     assert "we sell no product 'a-third'" in " ".join(market.models.told("research")) and "we sell no product 'a-third'" in " ".join(market.models.told("lead"))
@@ -121,7 +134,7 @@ async def test_with_one_product_nobody_sees_the_question(tmp_path):
     files = registry.load(REGISTRY_DIR)
     for id in [id for id in files.entries["product"] if id != "delivery-harness"]:
         del files.entries["product"][id]
-    market = await office(tmp_path, Models(lead=lambda request: QUESTIONS if asks_first(request) else NOTHING, research=fit()), files=files)
+    market = await office(tmp_path, Models(lead=lambda request: QUESTIONS if asks_first(request) else NOTHING, research=fit(None)), files=files)
     market.reads.directory = DIRECTORY
     try:
         await market.event("tick", {})

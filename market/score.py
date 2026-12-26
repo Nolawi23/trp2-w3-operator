@@ -558,8 +558,8 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
         act = _match_action("mail", msg)
         tid = _msg_team(msg, act)
         if rec in own_people:
-            # Check if an ask to owner escalated a specific team
-            for candidate_tid in active_teams:
+            # Check if an ask to owner escalated a specific team. The real agents set a mark when they hand over, and their notes name teams for many reasons
+            for candidate_tid in active_teams if not agents_dir.is_dir() else ():
                 if candidate_tid in msg["text"].lower() or active_teams[candidate_tid]["name"].lower() in msg["text"].lower():
                     team_handed_owner.add(candidate_tid)
             continue
