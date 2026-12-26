@@ -40,6 +40,7 @@ class MarketReads:
         self._owner = owner_script
         self._store = store
         self._call_minutes = call_minutes
+        self.only_news = False  # for the real agents: only what a customer would want to hear of an order
 
     async def teams(self) -> list[dict]:
         return [{"id": tid, "name": team["name"]} for tid, team in self._teams.items()]
@@ -108,7 +109,7 @@ class MarketReads:
         return slots
 
     async def order_status(self, team: str, number: int) -> dict:
-        return self._delivery.pilot_status(team, number)
+        return self._delivery.pilot_news(team, number) if self.only_news else self._delivery.pilot_status(team, number)
 
     async def decision(self, approval: str) -> dict | None:
         return self._owner.decision_for(approval, self._clock.now())

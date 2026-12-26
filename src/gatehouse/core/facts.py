@@ -75,7 +75,7 @@ def _settled(contacts, aim: Aim) -> str | None:
 def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: Finished, *, approved_by: str | None, said_no: bool, asked: bool) -> Facts:
     store, live, contacts, kind, moment = office.store, office.live, office.contacts, proposal["kind"], office.clock.now()
     agent = live.get("agent", origin.agent) if origin.agent else None
-    ids = contacts.same_person(aim.person)
+    ids, own_people = contacts.same_person(aim.person), live.own_people  # read once: it is asked for every message of a week
 
     def who(id: str | None) -> str | None:
         """Everybody with the same address is the person that this action is for."""
@@ -135,7 +135,7 @@ def gather(office: Office, proposal: dict, origin: Origin, aim: Aim, finished: F
         mail_before=mail_before,
         last_mail=parse(last_mail) if last_mail else None,
         open_mails=tuple(row["key"] for row in open_mails),
-        writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes if row["person"] not in live.own_people),
+        writes=tuple(Write(row["kind"], who(row["person"]), row["team"], parse(row["at"])) for row in writes if row["person"] not in own_people),
         call_at=slot_time(proposal["slot"]) if kind == "call" else None,
         call_lasts=timedelta(minutes=live.owner["call_minutes"]),
         calls=tuple(sorted(calls, key=lambda call: call.at)),

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from gatehouse import registry
+from gatehouse.agents import build_market_adapter
 from gatehouse.config import REGISTRY_DIR, CoreTiming
 from gatehouse.core.run import Run, Work
 from gatehouse.doors.local import local_doors
@@ -78,30 +79,34 @@ def _is_system_alert(text: str) -> bool:
     return "wrote again:" in text or "did not go out after" in text or "it is not clear whether it went out" in text
 
 
-def load_agent(spec: str, files: registry.Registry, reads: Any) -> Any:
-    """Load `--agents` adapter: 'stand-in', 'module:factory', or a registry agents folder."""
+def load_files(spec: str) -> registry.Registry:
+    """The registry of a run. With a folder of agent records those are the ones that work, and everything else stays the same."""
+    folder = None if spec == "stand-in" or ":" in spec else Path(spec)
+    if folder is not None and not folder.is_dir():
+        raise ValueError(f"unknown --agents value '{spec}'")
+    files = registry.load(REGISTRY_DIR, agents_dir=folder)
+    if files.problems:
+        raise ValueError(f"the registry{f' with the agents of {folder}' if folder else ''} has problems: {'; '.join(files.problems)}")
+    return files
+
+
+def load_agent(spec: str, files: registry.Registry, reads: Any, desk: Any = None) -> Any:
+    """Load `--agents` adapter: 'stand-in', 'module:factory', or a registry agents folder. `desk` is the gateway to the models."""
     if spec == "stand-in":
         return market_stand_in.StandInAgent(reads)
     if ":" in spec:
         mod_name, attr = spec.split(":", 1)
         factory = getattr(importlib.import_module(mod_name), attr)
         return factory(files, reads)
-    folder = Path(spec)
-    if folder.is_dir():
-        loaded = registry.load(REGISTRY_DIR, agents_dir=folder)
-        if loaded.problems:
-            raise ValueError(f"agent records in {folder} have problems: {'; '.join(loaded.problems)}")
-        try:
-            g9_mod = importlib.import_module("gatehouse.agents")
-            if hasattr(g9_mod, "build_market_adapter"):
-                return g9_mod.build_market_adapter(loaded, reads)
-        except ModuleNotFoundError:
-            pass
-        raise NotImplementedError(
-            f"Loaded {len(loaded.all('agent'))} agent records from '{folder}', but real G9 agent runtime "
-            "(`gatehouse.agents.build_market_adapter`) is not merged on this branch yet. Use `--agents stand-in` or `module:factory`."
-        )
-    raise ValueError(f"unknown --agents value '{spec}'")
+    if desk is None:
+        raise ValueError("the real agents need a gateway to models")
+    return build_market_adapter(files, reads, desk)
+
+
+def _written_by_code(run: Run, message: dict[str, Any]) -> bool:
+    """A note of our own code to the owner. Nobody answers it: an answer would be one more job for the lead."""
+    row = run.store.one("SELECT origin FROM actions WHERE ref = ?", f"mail-{message['n']}")
+    return row is not None and json.loads(row["origin"])["agent"] is None
 
 
 def _compute_stages(run: Run, teams: dict[str, dict[str, Any]], doors: dict[str, Any]) -> dict[str, Any]:
@@ -122,6 +127,9 @@ def _compute_stages(run: Run, teams: dict[str, dict[str, Any]], doors: dict[str,
     replied_teams = {
         r["team"] for r in run.store.every("SELECT DISTINCT team FROM events WHERE kind = 'mail.received' AND team IS NOT NULL")
     }
+    marked: dict[str, set[str]] = {"handed": set(), "declined": set()}  # what the real agents noted, and what the owner reads
+    for row in run.store.every("SELECT marks.what, CASE marks.kind WHEN 'team' THEN marks.id ELSE contacts.team END AS team FROM marks LEFT JOIN contacts ON contacts.kind = 'person' AND contacts.id = marks.id WHERE lifted_at IS NULL"):
+        marked.get(row["what"], set()).add(row["team"])
     stages: dict[str, Any] = {}
     for tid in teams:
         mem_stage = run.memory.read("work", tid, "stage")
@@ -134,6 +142,8 @@ def _compute_stages(run: Run, teams: dict[str, dict[str, Any]], doors: dict[str,
             stage = "call_booked"
         elif mem_val in ("handed_to_owner", "declined", "not_a_fit", "opted_out"):
             stage = mem_val
+        elif tid in marked["handed"] or tid in marked["declined"]:
+            stage = "handed_to_owner" if tid in marked["handed"] else "declined"
         elif tid in replied_teams:
             stage = "replied"
         elif tid in contacted_teams:
@@ -190,8 +200,9 @@ async def run_simulation(
     run_id: str | None = None,
     agent_instance: Any = None,
     reader: Any = None,
+    desk: Any = None,
 ) -> RunSummary:
-    """Run or resume a simulated multi-week market in virtual time."""
+    """Run or resume a simulated multi-week market in virtual time. `desk`: the gateway to the models, for the real agents."""
     if tick_hours <= 0:
         raise ValueError("tick_hours must be positive")
     wall_start = time.monotonic()
@@ -203,9 +214,7 @@ async def run_simulation(
     if catalog.problems:
         raise ValueError(f"team catalog has problems: {catalog.problems}")
     owner_cfg = market_owner.load_owner_script()
-    files = registry.load(REGISTRY_DIR)
-    if files.problems:
-        raise ValueError(f"registry has problems: {files.problems}")
+    files = load_files(agents)
 
     if resume and state_file.exists():
         saved = json.loads(state_file.read_text(encoding="utf-8"))
@@ -292,7 +301,9 @@ async def run_simulation(
             owner_script=owner_script,
             call_minutes=files.owner["call_minutes"],
         )
-        agent = agent_instance if agent_instance is not None else load_agent(agents, files, reads)
+        agent = agent_instance if agent_instance is not None else load_agent(agents, files, reads, desk)
+        crew = getattr(agent, "crew", None)
+        reads.only_news = crew is not None
         if agent_state and hasattr(agent, "load_dict"):
             agent.load_dict(agent_state)
 
@@ -305,13 +316,27 @@ async def run_simulation(
             doors,
             state_dir=out_dir / "state",
             traces_dir=out_dir / "traces",
-            think=_think,
             timing=SIM_TIMING,
             sim_hours=False,
+            **({"crew": crew} if crew else {"think": _think}),
         )
         reads._clock = run.clock
         reads._store = run.store
+        for provider in getattr(desk, "_providers", {}).values():
+            if hasattr(provider, "join"):  # the fake model looks into the run
+                provider.join(run, reads)
         await run.start(at_time)
+        await _settle()
+
+    async def _settle() -> None:
+        """The real agents need more than one look. Virtual time waits for them."""
+        if hasattr(agent, "settle"):
+            await agent.settle(run)
+
+    async def _hears(event: dict[str, Any]) -> None:
+        assert run is not None
+        await run.handle_event(event)
+        await _settle()
 
     def _save_runner_state(at_time: datetime) -> None:
         payload = {
@@ -359,7 +384,7 @@ async def run_simulation(
             text = msg["text"]
             data = msg["data"]
             if recipient in own_people:
-                if _is_system_alert(text):
+                if _is_system_alert(text) or _written_by_code(run, msg):
                     continue
                 staff_reply = owner_script.receive_question(recipient, text, now)
                 _push(
@@ -428,7 +453,7 @@ async def run_simulation(
                 "comment": dec.comment,
             }
             if dec.changed_text:
-                dec_payload["changed_text"] = dec.changed_text
+                dec_payload["text"] = dec.changed_text  # the name that the core reads
             _push(dec.ready_at, "approval.decided", dec_payload)
 
         # 3. Calendar door -> booked call reactions (e.g. mind-change cancel, or pilot readiness)
@@ -536,6 +561,7 @@ async def run_simulation(
                 elif action == "mail_up":
                     doors["mail"].down = False
                     await run.work_due()
+                    await _settle()
                     _poll_doors(when)
                 elif action == "mail_silent":
                     doors["mail"].silent = 1
@@ -551,8 +577,10 @@ async def run_simulation(
                 continue
 
             if ev_kind == "tick":
-                # Advance Factory v1 delivery states first
+                # Advance Factory v1 delivery states first. The real agents have a heartbeat that asks for the news itself, so one way only
                 for du in delivery_svc.advance(when):
+                    if run.crew:
+                        continue
                     event_counter += 1
                     await run.handle_event(
                         {
@@ -566,6 +594,7 @@ async def run_simulation(
                 if hasattr(agent, "on_tick"):
                     await agent.on_tick(when, run)
                 await run.work_due()
+                await _settle()
                 _poll_doors(when)
                 _maybe_write_weeks(when)
                 continue
@@ -588,19 +617,19 @@ async def run_simulation(
                     event_counter += 1
                     eid = f"ev-{event_counter}"
                     ev_obj = {"event_id": eid, "kind": d_kind, "virtual_now": d_when.isoformat(), "payload": d_payload}
-                    await run.handle_event(ev_obj)
+                    await _hears(ev_obj)
                     # Duplicate 1: exact same event_id
-                    await run.handle_event(ev_obj)
+                    await _hears(ev_obj)
                     # Duplicate 2: brand new event_id, same mail_id and content
                     event_counter += 1
-                    await run.handle_event(
+                    await _hears(
                         {"event_id": f"ev-{event_counter}", "kind": d_kind, "virtual_now": d_when.isoformat(), "payload": d_payload}
                     )
                 _poll_doors(when)
                 continue
 
             event_counter += 1
-            await run.handle_event(
+            await _hears(
                 {
                     "event_id": f"ev-{event_counter}",
                     "kind": ev_kind,
@@ -614,6 +643,7 @@ async def run_simulation(
             assert run is not None
             run.clock.move_to(end_time)
             await run.work_due()
+            await _settle()
             _poll_doors(end_time)
             # Ensure at least week-1 snapshot exists for short (<7 day) runs and final week for multi-week runs
             final_week = max(1, (days + 6) // 7)

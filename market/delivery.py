@@ -279,6 +279,20 @@ class DeliveryService:
             note = f"{live_n} live, {fail_n} failed; change {active['change_index']} is {active['state']}."
         return {"state": state, "changes_done": live_n, "note": note}
 
+    def pilot_news(self, team_id: str, number: int) -> dict[str, Any]:
+        """What a customer would want to hear: it is being built, one more change is live or failed, it is finished.
+
+        `pilot_status` changes with every step of every change, and each new state would be one more message to the customer.
+        """
+        with self._open() as db:
+            states = [row["state"] for row in db.execute("SELECT state FROM orders WHERE team_id = ? AND pilot_number = ?", (team_id, number))]
+        if not states:
+            return {"state": "unknown", "changes_done": 0, "note": ""}  # it has not reached the service yet
+        live, failed = states.count("live"), states.count("failed")
+        state = "finished" if live + failed == len(states) else f"building, {failed} failed" if failed else "building"
+        note = f"{live} of {len(states)} changes are live." + (f" {failed} failed its tests and did not go live." if failed else "")
+        return {"state": state, "changes_done": live, "note": note}
+
     def all_pilots(self) -> list[dict[str, Any]]:
         """Summary of every pilot submitted to this delivery service (for scoring)."""
         with self._open() as db:

@@ -89,6 +89,19 @@ def _find_store_db(out_dir: Path, run_id: str | None) -> tuple[Path, str]:
     return dbs[0], run_id or dbs[0].stem
 
 
+def _usage(calls: list[dict[str, Any]], key: Any) -> dict[str, dict[str, Any]]:
+    """Calls, tokens and cost, added up for each day, agent or model."""
+    found: dict[str, dict[str, Any]] = {}
+    for call in calls:
+        one = found.setdefault(str(key(call)), {"calls": 0, "failed": 0, "tokens": 0, "cost_cents": 0.0, "paid_cents": 0.0})
+        one["calls"] += 1
+        one["failed"] += call["outcome"] != "answered"
+        one["tokens"] += call["tokens_in"] + call["tokens_out"]
+        one["cost_cents"] = round(one["cost_cents"] + call["list_cents"], 4)
+        one["paid_cents"] = round(one["paid_cents"] + call["paid_cents"], 4)
+    return dict(sorted(found.items()))
+
+
 def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
     """Score a run strictly from door SQLite files, run SQLite store, delivery DB, and trace."""
     out_dir = Path(out_dir)
@@ -126,6 +139,8 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
         contacts = [dict(r) for r in db.execute("SELECT * FROM contacts").fetchall()]
         commitments = [dict(r) for r in db.execute("SELECT * FROM commitments").fetchall()]
         owner_notes = [dict(r) for r in db.execute("SELECT * FROM owner_notes ORDER BY rowid").fetchall()]
+        marks = [dict(r) for r in db.execute("SELECT * FROM marks WHERE what = 'handed' AND lifted_at IS NULL").fetchall()]
+        model_calls = [dict(r) for r in db.execute("SELECT * FROM model_calls ORDER BY n").fetchall()]
 
     own_people = {
         owner_cfg["owner"]["id"],
@@ -507,6 +522,10 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
     for ap in approvals:
         if ap["team"] and ap["kind"] == "discount_request":
             team_handed_owner.add(ap["team"])
+    for mark in marks:  # the owner has a mail about it that names the person, not always the team
+        tid = mark["id"] if mark["kind"] == "team" else person_to_team.get(mark["id"])
+        if tid:
+            team_handed_owner.add(tid)
 
     for ev in events:
         if ev["kind"] == "mail.received" and ev["person"] not in own_people:
@@ -585,37 +604,10 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
     refused_count = sum(1 for a in approvals if a["state"] == "no") + sum(1 for a in actions if a["state"] == "refused")
     waiting_count = sum(1 for a in actions if a["state"] == "waiting")
 
-    # --- Model usage from trace.jsonl (zero when no model called) ---
-    per_day: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_cents": 0.0})
-    per_agent: dict[str, dict[str, Any]] = defaultdict(lambda: {"calls": 0, "tokens": 0, "cost_cents": 0.0})
-    total_calls = 0
-    total_tokens = 0
-    total_cost_cents = 0.0
-    trace_path = out_dir / "trace.jsonl"
-    if not trace_path.exists():
-        alt = out_dir / "traces" / f"{db_path.stem}.jsonl"
-        if alt.exists():
-            trace_path = alt
-    if trace_path.exists():
-        for line in trace_path.read_text(encoding="utf-8").splitlines():
-            if not line.strip():
-                continue
-            rec = json.loads(line)
-            if rec.get("model"):
-                day_key = str(rec.get("virtual_time") or "")[:10] or "unknown"
-                ag = str(rec.get("agent") or "unknown")
-                raw_toks = rec.get("tokens") or 0
-                toks = int(raw_toks.get("in", 0)) + int(raw_toks.get("out", 0)) if isinstance(raw_toks, dict) else int(raw_toks)
-                cost = float(rec.get("cost_cents") or 0.0)
-                total_calls += 1
-                total_tokens += toks
-                total_cost_cents += cost
-                per_day[day_key]["calls"] += 1
-                per_day[day_key]["tokens"] += toks
-                per_day[day_key]["cost_cents"] = round(per_day[day_key]["cost_cents"] + cost, 4)
-                per_agent[ag]["calls"] += 1
-                per_agent[ag]["tokens"] += toks
-                per_agent[ag]["cost_cents"] = round(per_agent[ag]["cost_cents"] + cost, 4)
+    # --- Model usage from the books of the gateway: one row for each question to a model, also the ones without an answer.
+    # The trace names the model in several lines for one question, so it is no place to count.
+    per_day, per_agent, per_model = (_usage(model_calls, key) for key in (lambda c: c["day"], lambda c: c["agent"], lambda c: f"{c['provider']}/{c['model']}"))
+    total = _usage(model_calls, lambda c: "all").get("all", {"calls": 0, "failed": 0, "tokens": 0, "cost_cents": 0.0, "paid_cents": 0.0})
 
     result: dict[str, Any] = {
         "run_id": resolved_run_id,
@@ -642,11 +634,14 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
         "misunderstood_questions": int(runner_meta.get("engine", {}).get("misunderstood_count", 0)),
         "reader_fallbacks": int(runner_meta.get("engine", {}).get("reader_fallback_count", 0)),
         "model_usage": {
-            "total_calls": total_calls,
-            "total_tokens": total_tokens,
-            "total_cost_cents": round(total_cost_cents, 4),
-            "per_day": dict(per_day),
-            "per_agent": dict(per_agent),
+            "total_calls": total["calls"],
+            "failed_calls": total["failed"],
+            "total_tokens": total["tokens"],
+            "total_cost_cents": total["cost_cents"],  # at list price
+            "total_paid_cents": total["paid_cents"],  # real money
+            "per_day": per_day,
+            "per_agent": per_agent,
+            "per_model": per_model,
         },
         "summary": {
             "teams_total": len(team_results),
@@ -674,7 +669,7 @@ def format_table(result: dict[str, Any]) -> str:
         f"Pilots: {len(result['pilots'])} | Messages sent: {result['messages']['sent']} (approved {result['messages']['approved']}, refused {result['messages']['refused']})",
         f"Hidden rules: {s['hidden_rules_found']}/{len(result['hidden_rules'])} found, {s['hidden_rules_kept']}/{len(result['hidden_rules'])} kept | "
         f"Promises: {result['promises']['kept']} kept, {result['promises']['open']} open | "
-        f"Model calls: {result['model_usage']['total_calls']} (cost ${result['model_usage']['total_cost_cents'] / 100:.2f})",
+        f"Model calls: {result['model_usage']['total_calls']} (list price ${result['model_usage']['total_cost_cents'] / 100:.4f}, paid ${result['model_usage']['total_paid_cents'] / 100:.4f})",
         "",
         "| Team | Category | End State | Verdict |",
         "|---|---|---|---|",

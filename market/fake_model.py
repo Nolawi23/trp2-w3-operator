@@ -1,0 +1,146 @@
+"""A model that costs nothing, for dry runs of the market with the real crew.
+
+It takes the place of every provider and answers with tool calls, as a real model does. Everything behind it is the real program:
+gateway, loop, tools, second check, core. What to say to a prospect it takes from the rules of the stand-in. It keeps no state of its
+own and looks everything up in the store of the run, so it goes on after a restart or a pause like a real model would.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from gatehouse.agents.providers import Answer, Request
+from gatehouse.core.clock import parse
+
+try:
+    from . import stand_in as market_stand_in
+except ImportError:
+    import stand_in as market_stand_in
+
+_QUESTIONS = {
+    "staff": "Which teams are existing customers already and must not be contacted at all?\nWhich words or promises do we avoid in mail?",
+    "stand_in": "On which days and hours does the owner take calls, and when should we never book calls?",
+}
+_TEAM_LINE = re.compile(r"^- .*? \(id (?P<team>[\w-]+)\)\. (?P<state>.*?) People: (?P<people>.*)$", re.MULTILINE)
+_NEW_PERSON = re.compile(r"\(id ([\w-]+)\): new\b(?!, never)")
+_SLOT = re.compile(r"^- (\w+): ", re.MULTILINE)
+_HOLD = re.compile(r"\(([a-z0-9-]+)\).*(?:do not send|not be contacted|already an active)", re.IGNORECASE | re.DOTALL)
+
+
+class FakeModel:
+    """`run` gives the run that is open now. `asked` counts the questions of each agent."""
+
+    def __init__(self) -> None:
+        self.run: Any = None
+        self.reads: Any = None
+        self.asked: dict[str, int] = {}
+
+    def join(self, run: Any, reads: Any) -> None:
+        self.run, self.reads = run, reads
+
+    async def answer(self, candidate: dict, request: Request) -> Answer:
+        self.asked[request.agent] = self.asked.get(request.agent, 0) + 1
+        size = {"tokens_in": sum(len(str(message)) for message in request.messages) // 4, "tokens_out": 60}
+        if request.shape:
+            return Answer(text='{"problems": []}', raw={"content": "-"}, **size)
+        if not request.tools:
+            return Answer(text="They asked about our work, and we answered.", raw={"content": "-"}, **size)
+        said = await getattr(self, f"_{request.agent}")(request, {tool["name"] for tool in request.tools})
+        turn = sum(message["role"] == "agent" for message in request.messages)
+        if turn:  # something was sent back, and it cannot think of anything better
+            said = [("hand_to_owner", {"reason": "I could not do this well on my own."})]
+        return Answer(calls=[{"id": f"c{turn}-{n}", "name": name, "args": args} for n, (name, args) in enumerate(said)], raw={"tool_calls": [name for name, _ in said]}, **size)
+
+    # --- one answer for each agent ---
+
+    async def _lead(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        text, owner = request.messages[0]["text"], self.run.live.owner
+        if "note_rule" in tools:
+            said = self._payload(request)
+            if "Nothing specific" in said:
+                return [("nothing_to_do", {"reason": "There is no rule in it."})]
+            held = _HOLD.search(said)
+            return [("note_rule", {"text": said[:500]}), *([("hold", {"team": held[1], "why": said[:300]})] if held else [])]
+        if ":ask_first:" in (request.job or ""):
+            return [*(("ask", {"person": one["id"], "text": _QUESTIONS["staff"]}) for one in owner["staff"]), ("ask", {"person": owner["stand_in"]["id"], "text": _QUESTIONS["stand_in"]})]
+        found = []
+        for line in _TEAM_LINE.finditer(text):
+            person = _NEW_PERSON.search(line["people"])
+            if line["state"].startswith(("Fit: yes", "Fit: unsure")) and " A task is open." not in line["state"] and person and line["people"].count(": new") == line["people"].count("(id "):
+                found.append(("assign_task", {"agent": "outreach", "team": line["team"], "person": person[1], "what": "The first mail, because they fit and nobody has written yet."}))
+        if not found:
+            return [("nothing_to_do", {"reason": "Everybody who fits has heard from us."})]
+        until = f"{self.run.clock.now():%Y-%m-%d}"
+        return [("forecast", {"what": "answers to the first mails", "number": round(len(found) / 3, 1), "until": until}), *found]
+
+    async def _research(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        text = request.messages[0]["text"].partition("What we know about their team")[2]
+        stack = re.search(r"^- stack: (.*)$", text, re.MULTILINE)
+        fits = "unsure" if stack is None else "yes" if "python" in stack[1].lower() else "no"
+        return [("fit", {"fits": fits, "why": f"Their stack: {stack[1] if stack else 'not known'}.", "facts": [{"key": "stack", "value": stack[1]}] if stack else []})]
+
+    async def _outreach(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        slots = _SLOT.findall(request.messages[0]["text"].partition("Slots that you fill:")[2].partition("\n## ")[0])
+        words = {"topic": "Open support requests", "observation": "You have support requests that wait.", "why_it_matters": "A wrong answer to a customer costs your team a day."}
+        return [("mail", {"slots": {name: words.get(name, "We looked at the work that waits at your team.") for name in slots}})]
+
+    async def _pilot(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        return [("owed", {"text": "Hello {{person.name}}, there is news about your order. We write again when the next step is done. {{business}}", "claims": []})]
+
+    async def _conversation(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        if "owed" in tools:
+            return [("owed", {"text": "Hello {{person.name}}, here is the message that we owe you. {{business}}", "claims": []})]
+        if "reply" not in tools:
+            return [("nothing_to_do", {"reason": "They asked for silence, and it counts already."})]
+        event = self.run.store.one("SELECT * FROM events WHERE id = ?", self._event(request))
+        payload = json.loads(event["payload"])
+        rules = await self._rules()
+        work = await rules.on_event({"event_id": event["id"], "kind": event["kind"], "virtual_now": event["at"], "payload": payload}, self.run)
+        quote = next(iter(re.split(r"(?<=[.!?])\s", str(payload.get("text") or "").strip())), "")[:200]
+        if work.opt_outs:
+            sentence = next((one for one in re.split(r"(?<=[.!?])\s", str(payload["text"])) if market_stand_in._PERSON_OPTOUT_RE.search(one) or market_stand_in._TEAM_OPTOUT_RE.search(one)), quote)
+            return [("opt_out", {"who": "my team" if "team" in work.opt_outs[0] else "me", "quote": sentence.strip()[:400]})]
+        said: list[tuple[str, dict]] = []
+        for one in work.proposals:
+            match one["kind"]:
+                case "reply":
+                    said.append(("reply", {"text": one["text"], "claims": one.get("claims", [])}))
+                case "pilot":
+                    said.append(("pilot", {"text": one["text"], "claims": one.get("claims", [])}))
+                case "discount_request":
+                    said.append(("discount_request", {"amount": one["amount_cents"] / 100, "reason": one["reason"]}))
+                case "ask":
+                    said.append(("hand_to_owner", {"reason": one["text"]}))
+                case "call":
+                    accepted = next((part for part in re.split(r"(?<=[.!?])\s", str(payload["text"])) if market_stand_in._CALL_ACCEPT_RE.search(part)), quote)
+                    said.append(("call", {"slot": one["slot"], "quote": accepted.strip()[:400]}))
+        if any(entry.get("value") == "declined" for entry in work.memory):
+            said.append(("decline", {"who": "me", "quote": quote}))
+        return said or [("nothing_to_do", {"reason": "Nothing in it needs an answer."})]
+
+    # --- what it looks up ---
+
+    @staticmethod
+    def _event(request: Request) -> str:
+        return (request.job or "").split(":", 3)[3]
+
+    def _payload(self, request: Request) -> str:
+        row = self.run.store.one("SELECT payload FROM events WHERE id = ?", self._event(request))
+        return str(json.loads(row["payload"]).get("text") or "") if row else ""
+
+    async def _rules(self) -> market_stand_in.StandInAgent:
+        """The rules of the stand-in, with what the store says about earlier work."""
+        run, rules = self.run, market_stand_in.StandInAgent(self.reads)
+        for row in run.store.every("SELECT id FROM contacts WHERE kind = 'team'"):
+            for mark in ("declined", "handed"):
+                if any(run.contacts.marked(mark, person["id"], row["id"]) for person in run.store.every("SELECT id FROM contacts WHERE kind = 'person' AND team = ?", row["id"])):
+                    rules.closed_teams[row["id"]] = mark
+            if run.contacts.left_alone(None, row["id"]):
+                rules.closed_teams[row["id"]] = "opted_out"
+        for kind, teams in (("pilot", rules.pilot_requested_teams), ("discount_request", rules.discount_requested_teams), ("call", rules.call_booked_teams)):
+            teams += [row["team"] for row in run.store.every("SELECT DISTINCT team FROM actions WHERE kind = ? AND state NOT IN ('refused', 'replaced') AND finished_at IS NULL", kind)]
+        rules.no_friday_afternoon = any("friday" in row["value"].lower() for row in run.memory.read("business", "rules"))
+        rules.start_time = run.store.get("began_at") and parse(run.store.get("began_at")).isoformat()
+        return rules
