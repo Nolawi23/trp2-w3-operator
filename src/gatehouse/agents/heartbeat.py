@@ -115,7 +115,7 @@ class Heartbeat:
         ) is None
 
     def _plan(self) -> int:
-        """Once a day at most, only when something changed since the last plan, and not while research is still at work."""
+        """Once a day at most, only when something changed since the last plan or that one failed, and not while research is still at work."""
         receiver, today = self._crew.receiver("plan"), stamp(self._office.clock.now())[:10]
         if receiver is None or not self.may_write_first() or self._store.one("SELECT 1 FROM jobs WHERE id = ?", f"job:{receiver[0]}:plan:{today}"):
             return 0
@@ -124,10 +124,13 @@ class Heartbeat:
             return 0
         tables = ("SELECT person, stage FROM stages ORDER BY person", "SELECT what, id, lifted_at FROM marks ORDER BY n", "SELECT id FROM memory WHERE key = 'fit' AND replaced_by IS NULL ORDER BY id")
         seen = hash_of([teams, self._store.get("campaign"), *([list(row) for row in self._store.every(sql)] for sql in tables)])
-        if seen == self._store.get("plan_saw"):
+        last = self._store.one("SELECT json_extract(outcome, '$.end') AS end FROM jobs WHERE kind = 'plan' AND state = 'done' ORDER BY n DESC LIMIT 1")
+        failed = last["end"] if last and last["end"] != "enough" else None  # nothing came of it, so what it saw is still to be planned
+        if seen == self._store.get("plan_saw") and not failed:
             return 0
         self._store.set("plan_saw", seen)
-        return self._crew.add(receiver[0], "plan", today, task={"what": "Plan this day: who gets a first mail, from whom do we expect what. If nobody should get one today, use `nothing_to_do`.", **_skill(receiver)})
+        what = "Plan this day: who gets a first mail, from whom do we expect what. Call `forecast` once and `assign_task` for every such team, all in one answer. If nobody should get one today, use `nothing_to_do`."
+        return self._crew.add(receiver[0], "plan", today, task={"what": what, **({"last_time": failed} if failed else {}), **_skill(receiver)})
 
     async def stages(self) -> None:
         """Where we are with every person, worked out from what happened. A change becomes one record in the pipeline."""

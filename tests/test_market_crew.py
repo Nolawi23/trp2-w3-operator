@@ -141,3 +141,46 @@ async def test_30_teams_over_28_days_with_all_trouble_and_both_restarts(tmp_path
     assert rows(tmp_path, "SELECT id FROM events WHERE handled_at IS NULL") == []
     news = rows(tmp_path, "SELECT team, count(*) AS n FROM events WHERE kind = 'delivery.updated' GROUP BY team")
     assert news and all(row["n"] <= 5 for row in news)  # the customer hears of milestones, not of every step of every change
+
+
+def test_the_owner_says_which_product_a_team_gets(week):
+    from datetime import UTC, datetime
+
+    script = market_runner.market_owner.OwnerScript(market_runner.market_owner.load_owner_script(), market_runner.market_teams.load_teams().teams, start_time=datetime(2026, 12, 28, tzinfo=UTC))
+    asked = "No first mail can start: it is not clear which of our products {} needs: delivery-harness or spec-clinic. Their need: x. Please decide it."
+    assert "gets spec-clinic" in script.which_product(asked.format("Andes Specialty Roasters")).text
+    assert "Alpine Energy Metering gets delivery-harness" in script.which_product(asked.format("Alpine Energy Metering")).text
+    assert script.which_product("The goal is in danger.") is None
+
+
+def test_nobody_answers_a_vague_question_for_ever():
+    from datetime import UTC, datetime
+
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    config, teams = market_runner.market_owner.load_owner_script(), market_runner.market_teams.load_teams().teams
+    script = market_runner.market_owner.OwnerScript(config, teams, start_time=now)
+    said = [script.receive_question("selam", f"Anything else to know, part {n}?", now).text for n in range(4)]
+    assert said[0] and said[1] and said[2:] == ["", ""]
+    script = market_runner.market_owner.OwnerScript.from_dict(config, teams, script.to_dict())  # also after a pause
+    assert script.receive_question("selam", "And now?", now).text == ""
+    assert "Friday" in script.receive_question("biniam", "At which hours does the owner take calls?", now).text
+
+
+async def test_a_team_without_a_clear_product_gets_its_mail_after_the_owner_has_said_it(tmp_path):
+    model = FakeModel()
+    inner = model._research
+
+    async def unclear(request, tools):
+        [(name, args)] = await inner(request, tools)
+        return [(name, {key: value for key, value in args.items() if key != "product" or "alpine" not in request.job})]
+
+    model._research = unclear
+    await play(tmp_path, fake_desk(tmp_path, model), days=3)
+    assert [mail["recipient"] for mail in to_prospects(tmp_path)].count("matthias") == 1
+
+
+def test_time_does_not_press_in_our_market(tmp_path):
+    import desk as market_desk
+
+    timing = market_desk.open_desk("fake", tmp_path, calls=1, usd=0).timing
+    assert min(timing.slice_s, timing.start_slice_s) >= 3600

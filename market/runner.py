@@ -393,9 +393,9 @@ async def run_simulation(
             text = msg["text"]
             data = msg["data"]
             if recipient in own_people:
-                if _is_system_alert(text) or _written_by_code(run, msg):
+                staff_reply = owner_script.which_product(text) if _written_by_code(run, msg) else None if _is_system_alert(text) else owner_script.receive_question(recipient, text, now)
+                if staff_reply is None or not staff_reply.text:
                     continue
-                staff_reply = owner_script.receive_question(recipient, text, now)
                 _push(
                     now + timedelta(hours=staff_reply.wait_hours),
                     "mail.received",

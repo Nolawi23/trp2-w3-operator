@@ -59,6 +59,10 @@ class FakeModel:
         text, owner = request.messages[0]["text"], self.run.live.owner
         if "note_rule" in tools:
             said = self._payload(request)
+            if given := re.match(r"(.+) gets ([\w-]+)\. Please write", said):
+                team = next(id for id, one in self.reads._teams.items() if one["name"] == given[1])
+                task = {"agent": "outreach", "team": team, "person": self.reads._teams[team]["people"][0]["id"], "what": "The owner has said what they need.", "product": given[2]}
+                return [("forecast", {"what": "an answer to this mail", "number": 0.3, "until": f"{self.run.clock.now():%Y-%m-%d}"}), ("assign_task", task)]
             if "Nothing specific" in said:
                 return [("nothing_to_do", {"reason": "There is no rule in it."})]
             held = _HOLD.search(said)

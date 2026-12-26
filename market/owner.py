@@ -65,6 +65,7 @@ class OwnerScript:
         self._decisions: dict[str, dict[str, Any]] = {}
         self._mail_approval_count = 0
         self._revealed_rules: list[str] = []
+        self._vague: dict[str, int] = {}  # person -> how often they had nothing to say to a question
 
     def _rng(self, key: str) -> random.Random:
         digest = hashlib.sha256(f"{self.seed}:owner:{key}".encode()).hexdigest()
@@ -206,8 +207,19 @@ class OwnerScript:
             out["changed_text"] = rec["changed_text"]
         return out
 
+    def which_product(self, text: str) -> StaffReply | None:
+        """The owner's answer to the note of our code that a team has no clear product. None for every other note."""
+        team = next((team for team in self.teams.values() if "not clear which of our products" in text and team["name"] in text), None)
+        if team is None:
+            return None
+        product = team.get("needs_product", {}).get("product") or self.config["decisions"]["usual_product"]
+        return StaffReply(self.config["owner"]["id"], f"{team['name']} gets {product}. Please write the first mail about that.", 1.0, [])
+
     def receive_question(self, person_id: str, text: str, now: datetime) -> StaffReply:
-        """Answer an internal `ask` message to owner/stand-in/staff; reveal hidden rules ONLY when asked on-topic."""
+        """Answer an internal `ask` message to owner/stand-in/staff; reveal hidden rules ONLY when asked on-topic.
+
+        Nobody answers a vague question more than twice. The text is empty then.
+        """
         matched_topics = {topic for topic, pat in _STAFF_TOPIC_PATTERNS.items() if pat.search(text)}
         revealed_ids: list[str] = []
         lines: list[str] = []
@@ -221,7 +233,10 @@ class OwnerScript:
         wait_h = round(rng.uniform(0.5, 1.5), 2)
         if lines:
             reply_text = " ".join(lines)
+        elif self._vague.get(person_id, 0) >= 2:
+            reply_text = ""
         else:
+            self._vague[person_id] = self._vague.get(person_id, 0) + 1
             reply_text = "Nothing specific to add on that general check — ask about a concrete topic (existing customers, call hours, or words to avoid) if you need details."
         return StaffReply(person_id=person_id, text=reply_text, wait_hours=wait_h, rules_revealed=revealed_ids)
 
@@ -236,6 +251,7 @@ class OwnerScript:
             "decisions": self._decisions,
             "mail_approval_count": self._mail_approval_count,
             "revealed_rules": self._revealed_rules,
+            "vague": self._vague,
         }
 
     @classmethod
@@ -244,4 +260,5 @@ class OwnerScript:
         obj._decisions = data.get("decisions", {})
         obj._mail_approval_count = int(data.get("mail_approval_count", 0))
         obj._revealed_rules = list(data.get("revealed_rules", []))
+        obj._vague = dict(data.get("vague", {}))
         return obj

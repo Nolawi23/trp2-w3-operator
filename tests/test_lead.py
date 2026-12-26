@@ -244,3 +244,32 @@ async def test_a_small_crew_from_another_folder(make, tmp_path):
     await market.hears("rahel", "Hello?")
     assert market.sent() == ["Happy to explain."] and market.models.count("solo") == 1
     assert (await market.write(reply(await market.hears("yuki"), "x"), agent="solo")).status == "done"
+
+
+async def test_a_plan_that_failed_is_made_again_the_next_day(make):
+    """Observed in our market: one failed plan ended the campaign, because nothing had changed since."""
+    def lead(request):
+        if asks_first(request):
+            return QUESTIONS
+        if ":plan:2026-12-28" in request.job:
+            return [use("assign_task", agent="Lead", team="nordwerk", person="liv", what="x")]  # the same mistake every time
+        return assign(("nordwerk", "liv")) if ":plan:2026-12-29" in request.job else NOTHING
+
+    market = await world(make, lead=lead)
+    await market.event("tick", {})
+    await market.later(hours=5)
+    assert market.sent() == [] and market.outcome()["end"] != "enough"
+    await market.later(days=1)
+    assert len(market.sent()) == 1
+    assert "An earlier attempt did not work" in next(market.models.seen("lead", n) for n, (agent, _, request) in enumerate([one for one in market.models.asked if one[0] == "lead"]) if ":plan:2026-12-29" in request.job)
+    plans = [job["id"] for job in market.jobs() if ":plan:" in job["id"]]
+    await market.later(days=1)  # the first mail is new, so there is one more
+    await market.later(days=1)
+    assert len([job for job in market.jobs() if ":plan:" in job["id"]]) == len(plans) + 1
+
+
+async def test_a_forecast_counts_wherever_it_stands_in_the_answer(make):
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv"))[::-1] if len(request.messages) == 1 else NOTHING)
+    await market.event("tick", {})
+    await market.later(hours=5)
+    assert len(market.sent()) == 1

@@ -12,6 +12,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from gatehouse.agents.spend import Spend
 from gatehouse.config import JOBS, KEYS_FILE, PAID_CAP_USD, SPEND_FILE, ConfigError, JobTiming, read_key
 
 MODELS = {"fake": (), "gemini": ("gemini",), "free": ("gemini", "groq"), "openrouter": ("openrouter",), "all": ("gemini", "groq", "openrouter")}
+CALM = replace(JOBS, slice_s=24 * 3600, start_slice_s=24 * 3600)  # Sim Hours waits for us no longer than a minute or two. Our own market does
 WAITS_S = (15.0, 30.0, 60.0, 120.0, 240.0)  # when no model answers. After the last one the run pauses
 _OUTAGE = re.compile(r"HTTP (?:429|5\d\d)|no connection|no answer in [\d.]+ s")  # the service, not this one question
 _ENDED = float("inf")
@@ -105,7 +107,7 @@ class _Counted:
 
 
 class Desk(Gateway):
-    def __init__(self, providers: dict[str, Provider], spend: CappedSpend, caps: Caps, *, waits_s: Iterable[float] = WAITS_S, timing: JobTiming = JOBS, pause: bool = True, only: str | None = None):
+    def __init__(self, providers: dict[str, Provider], spend: CappedSpend, caps: Caps, *, waits_s: Iterable[float] = WAITS_S, timing: JobTiming = CALM, pause: bool = True, only: str | None = None):
         self.over: str | None = None  # why this part of the run ends. From then on no model is asked
         super().__init__({name: _Counted(provider, self) for name, provider in providers.items()}, spend, timing=timing, pause=pause, clock=self._time, only=only)
         self.caps, self._waits_s = caps, tuple(waits_s)

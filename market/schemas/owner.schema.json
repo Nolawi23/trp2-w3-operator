@@ -67,7 +67,8 @@
         "yes_with_edit_mail_index": { "type": "integer", "minimum": 1 },
         "no_with_comment_text": { "type": "string", "minLength": 5 },
         "yes_with_edit_comment": { "type": "string", "minLength": 5 },
-        "yes_with_edit_suffix": { "type": "string", "minLength": 5 }
+        "yes_with_edit_suffix": { "type": "string", "minLength": 5 },
+        "usual_product": { "type": "string", "minLength": 1 }
       }
     },
     "timed_events": {

@@ -21,6 +21,7 @@ decisions:
   discount_wait_hours: 6
   pilot_wait_hours: 4
   mail_wait_hours: 2
+  usual_product: delivery-harness  # what a team gets when we ask and its file names no other need
   no_with_comment_mail_index: 2
   yes_with_edit_mail_index: 3
   no_with_comment_text: "Keep the note shorter and state the evidence file upfront before asking for a call."

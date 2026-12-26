@@ -182,9 +182,9 @@ class Desk:
         return "call one of " + ", ".join(f"`{tool['name']}`" for tool in self.shown() if tool["name"] in ends)
 
     async def take(self, calls: list[dict]) -> list[Outcome]:
-        """Every call of one answer, checked together. Opt-outs come first: nothing goes to somebody who asked for silence in the same mail."""
+        """Every call of one answer, checked together. Opt-outs come first: nothing goes to somebody who asked for silence in the same mail. Then a forecast, which every first mail needs."""
         outcomes: dict[int, Outcome] = {}
-        for n, call in sorted(enumerate(calls), key=lambda one: one[1]["name"] != "opt_out"):
+        for n, call in sorted(enumerate(calls), key=lambda one: {"opt_out": 0, "forecast": 1}.get(one[1]["name"], 2)):
             outcomes[n] = outcome = await self._one(call["name"], call["args"])
             if outcome.ok and outcome.keep:
                 self.kept[outcome.keep["key"]] = {"tool": call["name"], **outcome.keep}
