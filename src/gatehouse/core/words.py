@@ -154,6 +154,31 @@ def typed_money(text: str, *, outside: bool = False) -> list[str]:
     return [found[0].strip() for pattern in ((_TYPED, _BARE, _PROMISED) if outside else (_TYPED,)) for found in pattern.finditer(text)]
 
 
+_ALSO_A_WORD = set("Will May Mark Grace Hope Faith Joy Rose Lily Iris Ivy April June August Summer Autumn Dawn Eve Art Bill Rich Frank Grant Chase Chance Drew Sky Max Price Page Cook Baker Miller Smith Young Long Short Little Best Good Day Weeks Lead Case Field Church Street Park Hill Wood Stone Banks King".split())
+_ALONE = ("founder", "co-founder", "owner", "ceo")  # nobody else in a team has this part of a role
+
+
+def about_the_reader(text: str, name: str, role: str = "", team: str = "") -> str | None:
+    """Words that speak about the person who will read them: their name, or their role as in "your founder". A part of a name counts only
+    with a capital, and not if it is a common word or belongs to the name of the team."""
+    text = " ".join(clean(text).split())
+    if found := re.search(r"\{\{\s*person\.name\s*\}\}", text):
+        return found[0]
+    if team:
+        text = re.sub(rf"(?<!\w){re.escape(team)}(?!\w)", " ", text, flags=re.IGNORECASE)
+    if name and (found := re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)):
+        return found[0]
+    for part in name.split():
+        if len(part) > 2 and part[0].isupper() and part not in _ALSO_A_WORD and part not in team.split() and (found := re.search(rf"(?<!\w){re.escape(part)}(?!\w)", text)):
+            return found[0]
+    roles = [one.strip() for one in re.split(r"[,/&]|\band\b", role) if one.strip()]
+    roles += [one.split()[-1] for one in roles if one.split()[-1].lower() in _ALONE]
+    for one in roles:
+        if found := re.search(rf"\b(?:the|your|their)\s+{re.escape(one)}(?!\w)", text, re.IGNORECASE):
+            return found[0]
+    return None
+
+
 def listed(words: Iterable[str], text: str) -> list[str]:
     """Which of these words or phrases stand in the text, in any case, as whole words."""
     text = clean(text)

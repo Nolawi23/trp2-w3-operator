@@ -101,10 +101,10 @@ class Run:
     def add_team(self, id: str, name: str, fields: dict | None = None) -> None:
         self.contacts.add_team(id, name, fields)
 
-    def add_person(self, id: str, team: str | None, name: str, address: str | None = None) -> None:
+    def add_person(self, id: str, team: str | None, name: str, address: str | None = None, role: str | None = None) -> None:
         """Somebody we may write to. The owner's own people are no prospects."""
         if id not in self.live.own_people:
-            self.contacts.add_person(id, team, name, address)
+            self.contacts.add_person(id, team, name, address, role)
 
     def leave_alone(self, *, person: str | None = None, team: str | None = None, because: str) -> None:
         if person in self.live.own_people:

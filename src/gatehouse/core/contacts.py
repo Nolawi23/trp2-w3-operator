@@ -29,8 +29,8 @@ class Contacts:
     def add_team(self, id: str, name: str, fields: dict | None = None) -> None:
         self._add("team", id, None, name, None, fields)
 
-    def add_person(self, id: str, team: str | None, name: str, address: str | None = None) -> None:
-        self._add("person", id, team, name, address, None)
+    def add_person(self, id: str, team: str | None, name: str, address: str | None = None, role: str | None = None) -> None:
+        self._add("person", id, team, name, address, {"role": one_line(role)} if role else None)
 
     def _add(self, kind: str, id: str, team: str | None, name: str, address: str | None, fields: dict | None) -> None:
         """Adding someone again brings their data up to date. It never touches an opt-out."""

@@ -230,6 +230,8 @@ def mail(live, template: dict, *, slots: dict[str, str], person: dict, team: dic
         elif len(value) > MAX_SLOT:
             writer.problem(f"slot '{name}' has {len(value)} characters, {MAX_SLOT} at most")
         writer.plain(value)
+        if about := words.about_the_reader(value, person["name"], person.get("role", ""), team["name"]):
+            writer.problem(f"'{about}' in slot '{name}' speaks about {person['name']}, who reads this mail. Say 'you' and 'your team'")
     writer.slots = slots
     writer.write(f"{template['subject']}\n\n{template['body']}", "owner")
     return writer.finish()

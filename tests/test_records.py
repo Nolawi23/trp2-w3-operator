@@ -136,4 +136,4 @@ async def test_an_owner_change_to_an_agent_is_checked_the_same_way(market):
     await market.changes(entry="agent", id="outreach", set={"triggers": [{"event": "mail.received", "from": "prospect"}]})
     notes = market.notes("item")
     assert len(notes) == 2 and "moon.rises" in notes[0] and "conversation" in notes[1]
-    assert market.run.live.get("agent", "outreach")["version"] == 8
+    assert market.run.live.get("agent", "outreach")["version"] == 9

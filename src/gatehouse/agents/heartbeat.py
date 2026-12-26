@@ -78,7 +78,7 @@ class Heartbeat:
                 self._run.add_team(team["id"], known.get("name") or team.get("name") or team["id"], fields | ({"notes": known["notes"]} if known.get("notes") else {}))
                 for person in known.get("people") or ():
                     if self._office.contacts.get("person", person["id"]) is None:
-                        self._run.add_person(person["id"], team["id"], person.get("name") or person["id"], person.get("address"))
+                        self._run.add_person(person["id"], team["id"], person.get("name") or person["id"], person.get("address"), person.get("role"))
                 self._research(team["id"])
                 found += 1
         if teams:

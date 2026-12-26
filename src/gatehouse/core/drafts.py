@@ -21,7 +21,8 @@ def currency(office: Office, aim: Aim) -> str:
 def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved: Callable[[str], dict | None]) -> Finished:
     """The text as it would leave now. `problems` says why it has to go back to the agent."""
     live, contacts, kind = office.live, office.contacts, proposal["kind"]
-    person, team = {"name": office.name(aim.person)}, {"name": contacts.name("team", aim.team)}
+    role = ((contacts.get("person", aim.person) or {}).get("fields") or {}).get("role")
+    person, team = {"name": office.name(aim.person), "role": str(role or "")}, {"name": contacts.name("team", aim.team)}
     values = {"person": person, "team": team, "claims": proposal.get("claims", ()), "approved": approved}
     match kind:
         case "ask" | "approval_request" | "report" if by_code:
