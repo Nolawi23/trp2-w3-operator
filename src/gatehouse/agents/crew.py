@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
+from gatehouse.agents import away
 from gatehouse.agents.circles import AGAIN
 from gatehouse.agents.first_mails import FirstMails
 from gatehouse.agents.files import ABOUT_THE_FIT, Files
@@ -89,6 +90,8 @@ class Crew:
         decided, facts = None, {}
         if kind in ("mail.received", "chat.message"):
             facts["from"] = "own_people" if person in self._office.live.own_people else "prospect"
+            if facts["from"] == "prospect" and kind == "mail.received":
+                self._writes_when_they_are_back(event, payload)
             if facts["from"] == "own_people":
                 self._open_again(event["id"], str(payload.get("text") or ""))
                 if self.receiver("plan"):
@@ -113,6 +116,18 @@ class Crew:
                     return self._no_route(event, "nobody there has ever written to us")
                 return self.add(id, kind, about, event=event["id"], person=person, team=team, task=task | ({"skill": trigger["skill"]} if "skill" in trigger else {}))
         return self._no_route(event, "no agent has it as a trigger")
+
+    def _writes_when_they_are_back(self, event: sqlite3.Row, payload: dict) -> None:
+        """An automatic reply that asks us to write later becomes one promise with a day. A second one before that day only moves the day."""
+        person, team, text = event["person"], event["team"], f"{payload.get('subject') or ''}\n{self.files.their_words(event['person'], str(payload.get('text') or ''))}"
+        if person is None or self._office.contacts.left_alone(person, team) or not away.asks_to_write_later(text):
+            return
+        gap = max((rule["values"]["days"] for rule in self._office.live.all("rule").values() if rule["type"] == "follow_up_gap"), default=3)
+        day = away.due(text, self._office.clock.now(), gap).isoformat()
+        with self._store.transaction():
+            if not self._store.run(f"UPDATE commitments SET due = max(due, ?) WHERE person = ? AND kept_at IS NULL AND action_key LIKE '{away.AWAY}:%'", day, person):
+                self._store.run("INSERT OR IGNORE INTO commitments (action_key, n, person, team, text, due, made_at) VALUES (?, 1, ?, ?, ?, ?, ?)", f"{away.AWAY}:{event['id']}", person, team, away.WHAT, day, self._now())
+        self._office.trace.write("write later", trigger=event["id"], person=person, team=team, reason=f"their automatic reply asks for it, due {day}")
 
     def _open_again(self, event: str, said: str) -> None:
         """One of our own people says which product a team gets. Whoever was with the owner only for that question can get mail again."""
