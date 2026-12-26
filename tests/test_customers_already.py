@@ -52,6 +52,7 @@ async def test_whoever_was_asked_about_customers_is_not_asked_twice(make):
 @pytest.mark.parametrize("text", [
     "Hold on, we already work directly with Gatehouse as an existing client. Hand this over to your founder rather than pitching us.",
     "Wait, Fennel Labs is already an active Gatehouse customer!", "We are already a customer of yours.", "We're an existing client. Please ask your founder.", "We are a paying customer already, so why this mail?\nThanks",
+    "There must be a mix-up. We are already a customer of yours, so please pass this on and do not pitch us.", "Please do not pitch us, we are already a customer of yours.",
 ])
 def test_they_are_our_customer(text):
     from gatehouse.agents.ours import already_ours
@@ -62,6 +63,7 @@ def test_they_are_our_customer(text):
 @pytest.mark.parametrize("text", [
     "We already work with another vendor.", "We are already a customer of another vendor.", "We already work with Acme on this.", "We are not a customer yet.", "Do you have existing customers like us?", "We have 40 existing customers waiting.",
     "Are we already a customer of yours?", "We would become a customer if you had a phone line.", "Our customers already work with you in mind.", "We are an existing client of Acme.",
+    "We are not already a customer of yours, so please do explain.", "If we were to sign, we are already a customer of yours by May.", "I don't think we are already a customer of yours.", "We are already a customer of yours, or not?",
 ])
 def test_they_are_not(text):
     from gatehouse.agents.ours import already_ours
