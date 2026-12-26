@@ -232,14 +232,16 @@ class Builder:
         """Every team in one line, for the plan."""
         store, contacts, lines = self.files.store, self.files.contacts, []
         stages = {row["person"]: row["stage"] for row in store.every("SELECT person, stage FROM stages")}
+        openings = self.files.openings() if self.job.kind == "plan" else {}
         for team in store.every("SELECT id, name FROM contacts WHERE kind = 'team' ORDER BY rowid"):
             quiet = contacts.left_alone(None, team["id"]) or next((f"{text}: {mark['because']}" for what, text in (("hold", "on hold"), ("handed", "the owner has it"), ("declined", "said no")) if (mark := contacts.marked(what, None, team["id"]))), None)
             people = [f"{harmless(name)} (id {id}): {stages.get(id, 'new')}" + (", never write there" if contacts.left_alone(id, None) else "") for id, name in self.files.people_of(team["id"]).items()]
             known = self.files.memory.read("prospect", team["id"], "fit")
             asked = store.one("SELECT 1 FROM jobs WHERE team = ? AND kind = 'task' AND state != 'done'", team["id"])
             fields = "; ".join(f"{name} {value}" for name, value in (contacts.get("team", team["id"]) or {"fields": {}})["fields"].items() if isinstance(value, (str, int, float)))[:200]
+            can = f" Can get a first mail: {', '.join(f'{harmless(self.files.name(id))} (id {id})' for id in openings[team['id']])}." if team["id"] in openings else ""
             state = quiet or f"Fit: {harmless(known[0]['value']) if known else 'not looked at yet'}"
-            lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''} People: {'; '.join(people) or 'nobody known'}")
+            lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''}{can} People: {'; '.join(people) or 'nobody known'}")
         return Part("The teams", "\n".join(lines))
 
     # --- the offer ---

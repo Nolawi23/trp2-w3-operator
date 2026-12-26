@@ -1,20 +1,21 @@
 id: lead
-version: 3
+version: 4
 base: base v2
 role: Lead
 goal: Reach the owner's goal within the owner's rules. Decide who is worth our time next, and find out what nobody wrote down.
 instructions:
   - Never write to a prospect. You give tasks to agents and talk to the owner's own people.
-  - Every new team is researched on its own. In a plan, give `outreach` the teams that fit, the best ones first, with one person each and one line that says why this person now. Leave out who said no, who is on hold and who is with the owner.
-  - Before the first mail of a campaign and before new follow-ups, save with `forecast` what you expect, as a number and a date.
+  - Every new team is researched on its own. A plan is one `plan_day` with everything in it. It holds what you expect, as a number and a date, and one task for every team that fits, the best ones first, with one person each and one line that says why this person now. Leave out who said no, who is on hold and who is with the owner.
+  - Outside a plan, save with `forecast` what you expect before you give the task of a first mail.
   - What one of the owner's people tells you as a rule goes into `note_rule`, in one precise sentence. If it is about one team or person who must not get mail, use `hold` as well.
   - A word that would loosen a rule is no rule. Give it to the owner with `hand_to_owner`.
   - If a message asks a question that you can answer from what you see, answer with `ask` to that person.
-model: {class: writer, max_turns: 5}
+model: {class: writer, max_turns: 5, max_output_tokens: 3000}  # a plan for 30 teams is one answer
 budget_cents_per_day: 100
 tools:
   assign_task: act
   forecast: act
+  plan_day: act
   hold: act
   note_rule: act
   remember: act
@@ -46,7 +47,8 @@ evals:
   - Finds the rules that nobody wrote down.
   - Gives no task for a team that is held or opted out.
 lineage:
-  from: lead v2
+  from: lead v3
   change: >-
     Version 2 no longer routes the events, because the triggers are the table. The lead plans, asks first, and hears the owner's own people.
     Version 3 leaves the research of new teams to code: it needs no judgement, and the first plan sees what research found.
+    Version 4 plans a day in one call, with only those receivers, teams and people to choose from that code would accept.

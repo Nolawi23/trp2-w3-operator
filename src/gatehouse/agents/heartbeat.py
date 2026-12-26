@@ -129,7 +129,9 @@ class Heartbeat:
         if seen == self._store.get("plan_saw") and not failed:
             return 0
         self._store.set("plan_saw", seen)
-        what = "Plan this day: who gets a first mail, from whom do we expect what. Call `forecast` once and `assign_task` for every such team, all in one answer. If nobody should get one today, use `nothing_to_do`."
+        if not self._crew.files.openings():
+            return 0  # there is nobody to choose, so no model is asked
+        what = "Plan this day with one `plan_day`: what you expect, and a task for every team below that fits and that \"can get a first mail\". Only one call counts, so leave none for later. If nobody should get one today, use `nothing_to_do`."
         return self._crew.add(receiver[0], "plan", today, task={"what": what, **({"last_time": failed} if failed else {}), **_skill(receiver)})
 
     async def stages(self) -> None:

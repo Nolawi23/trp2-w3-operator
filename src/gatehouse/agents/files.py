@@ -161,6 +161,21 @@ class Files:
         refused = self.dry_run(Job("", agent, "task", person=person, team=team, task=task))
         return task, refused
 
+    def writers(self) -> list[str]:
+        """The agents that take the task of a first mail."""
+        return [id for id, agent in sorted(self.live.all("agent").items()) if agent["tools"].get("mail", "never") != "never" and any(trigger.get("task") for trigger in agent["triggers"])]
+
+    def openings(self) -> dict[str, list[str]]:
+        """Who can get a first mail now, by team: the same check that a task has to pass."""
+        found, writer = {}, next(iter(self.writers()), None)
+        for row in self.store.every("SELECT id FROM contacts WHERE kind = 'team' ORDER BY rowid") if writer else ():
+            team = row["id"]
+            named = [None] if len(self.products) < 2 or product_of(self.store, self.live, team) else self.products  # not clear yet: the lead may name one
+            people = [person for person in self.people_of(team) if any(self.may_assign(writer, team, person, "x", product=product, forecast=True)[1] is None for product in named)]
+            if people:
+                found[team] = people
+        return found
+
     @property
     def campaign(self) -> str:
         return self.store.get("campaign", "1")

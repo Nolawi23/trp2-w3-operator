@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 import yaml
 
@@ -22,7 +24,12 @@ def fit(product="unclear", verdict="yes"):
 
 
 def assign(team, person, **more):
+    """What the lead says when an own person has written."""
     return [FORECAST, use("assign_task", agent="outreach", team=team, person=person, what="Now.", **more)]
+
+
+def plans(*who, **more):
+    return [use("plan_day", forecast={"what": "answers", "number": 1, "until": "2027-01-05"}, tasks=[{"agent": "outreach", "team": team, "person": person, "what": "Now.", **more} for team, person in who])]
 
 
 @pytest.fixture
@@ -56,20 +63,20 @@ def about(market, team):
 
 
 async def test_the_first_mail_is_about_the_product_that_research_named(two):
-    market = await two(lambda request: fit("second" if "sudhaus" in request.job else "delivery-harness"), [*assign("nordwerk", "liv"), *assign("sudhaus", "pia")[1:]])
+    market = await two(lambda request: fit("second" if "sudhaus" in request.job else "delivery-harness"), plans(("nordwerk", "liv"), ("sudhaus", "pia")))
     assert about(market, "sudhaus") == ["second"] and about(market, "nordwerk") == ["delivery-harness"]
     assert "second-first-mail" in " ".join(market.models.seen("outreach", n) for n in range(2))
     assert "Fit: yes, second. They write long orders." in market.models.seen("lead")
 
 
 async def test_the_task_of_the_lead_comes_before_what_was_noted(two):
-    market = await two(fit("delivery-harness"), assign("sudhaus", "pia", product="second"))
+    market = await two(fit("delivery-harness"), plans(("sudhaus", "pia"), product="second"))
     assert about(market, "sudhaus") == ["second"]
     assert product_of(market.run.store, market.run.live, "sudhaus") == "second"  # from now on our last mail says it
 
 
 async def test_without_a_clear_answer_nothing_goes_out_and_the_owner_is_asked_once(two):
-    market = await two(fit(), assign("nordwerk", "liv"))
+    market = await two(fit(), plans(("nordwerk", "liv")))
     assert market.sent() == [] and "not clear which of our products" in " ".join(market.models.told("lead"))
     asked = [text for text in market.sent(to="selam") if "which of our products" in text]
     assert len(asked) == len(DIRECTORY) and any("Nordwerk" in text and "delivery-harness" in text and "second" in text for text in asked)
@@ -78,7 +85,7 @@ async def test_without_a_clear_answer_nothing_goes_out_and_the_owner_is_asked_on
 
 
 async def test_the_answer_of_the_owner_starts_the_first_mail(two):
-    market = await two(fit(), assign("nordwerk", "liv"), hears=assign("nordwerk", "liv", product="second"))
+    market = await two(fit(), plans(("nordwerk", "liv")), hears=assign("nordwerk", "liv", product="second"))
     assert market.sent() == []
     await market.hears("selam", "Nordwerk gets the second product.")
     await market.later(hours=1)
@@ -88,13 +95,13 @@ async def test_the_answer_of_the_owner_starts_the_first_mail(two):
 async def test_a_product_without_an_approved_first_mail_goes_to_the_owner(two, tmp_path):
     files = with_a_second_product(tmp_path)
     del files.entries["template"]["second-first-mail"]
-    market = await two(fit("second"), assign("nordwerk", "liv"), files=files)
+    market = await two(fit("second"), plans(("nordwerk", "liv")), files=files)
     assert market.sent() == [] and any("no first mail about 'second'" in text for text in market.sent(to="selam"))
 
 
 async def test_a_verdict_without_a_product_is_sent_back(two):
     """Observed: a small model left the field out for six of six teams, though it wrote the product in its reason."""
-    market = await two(lambda request: fit(None if len(request.messages) == 1 else "second"), assign("nordwerk", "liv"))
+    market = await two(lambda request: fit(None if len(request.messages) == 1 else "second"), plans(("nordwerk", "liv")))
     assert "write again: name the `product`" in " ".join(market.models.told("research")) and about(market, "nordwerk") == ["second"]
     [tool] = [tool for tool in next(request for agent, _, request in market.models.asked if agent == "research").tools if tool["name"] == "fit"]
     assert set(tool["parameters"]["properties"]["product"]["enum"]) == {*market.crew.files.products, "unclear"} and "product" in tool["parameters"]["required"]
@@ -106,7 +113,7 @@ async def test_who_does_not_fit_needs_no_product(two):
 
 
 async def test_a_product_that_we_do_not_sell_is_sent_back(two):
-    market = await two(lambda request: fit("a-third" if len(request.messages) == 1 else "second"), assign("nordwerk", "liv", product="a-third"))
+    market = await two(lambda request: fit("a-third" if len(request.messages) == 1 else "second"), plans(("nordwerk", "liv"), product="a-third"))
     assert "we sell no product 'a-third'" in " ".join(market.models.told("research")) and "we sell no product 'a-third'" in " ".join(market.models.told("lead"))
 
 
@@ -139,8 +146,8 @@ async def test_with_one_product_nobody_sees_the_question(tmp_path):
     try:
         await market.event("tick", {})
         await market.later(hours=5)
-        tools = [tool for agent, _, request in market.models.asked if agent in ("lead", "research") for tool in request.tools if tool["name"] in ("fit", "assign_task")]
-        assert {tool["name"] for tool in tools} == {"fit", "assign_task"} and all("product" not in tool["parameters"]["properties"] for tool in tools)
+        tools = [tool for agent, _, request in market.models.asked if agent in ("lead", "research") for tool in request.tools if tool["name"] in ("fit", "assign_task", "plan_day")]
+        assert {tool["name"] for tool in tools} == {"fit", "assign_task", "plan_day"} and all("product\"" not in json.dumps(tool["parameters"]) for tool in tools)
         assert "Fit: yes. They write long orders." in market.models.seen("lead") and not any("which of our products" in text for text in market.sent(to="selam"))
     finally:
         await market.close()

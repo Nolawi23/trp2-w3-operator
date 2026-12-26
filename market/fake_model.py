@@ -73,11 +73,11 @@ class FakeModel:
         for line in _TEAM_LINE.finditer(text):
             person = _NEW_PERSON.search(line["people"])
             if line["state"].startswith(("Fit: yes", "Fit: unsure")) and " A task is open." not in line["state"] and person and line["people"].count(": new") == line["people"].count("(id "):
-                found.append(("assign_task", {"agent": "outreach", "team": line["team"], "person": person[1], "what": "The first mail, because they fit and nobody has written yet."}))
+                found.append({"agent": "outreach", "team": line["team"], "person": person[1], "what": "The first mail, because they fit and nobody has written yet."})
         if not found:
             return [("nothing_to_do", {"reason": "Everybody who fits has heard from us."})]
         until = f"{self.run.clock.now():%Y-%m-%d}"
-        return [("forecast", {"what": "answers to the first mails", "number": round(len(found) / 3, 1), "until": until}), *found]
+        return [("plan_day", {"forecast": {"what": "answers to the first mails", "number": round(len(found) / 3, 1), "until": until}, "tasks": found})]
 
     async def _research(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         text = request.messages[0]["text"].partition("What we know about their team")[2]

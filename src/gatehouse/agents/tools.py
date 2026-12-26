@@ -70,6 +70,20 @@ SPECS: dict[str, dict] = {
     ),
     "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT, product_=_PRODUCT),
     "forecast": _spec("Save what you expect, before it happens.", what=_SHORT, number={"type": "number"}, until={"type": "string", "description": "Day, like 2027-01-05."}),
+    "plan_day": _spec(
+        "Plan this day, all of it in this one call: what you expect, and one task for every team that gets a first mail today.",
+        forecast={
+            "type": "object", "additionalProperties": False, "required": ["what", "number", "until"], "description": "What you expect of these mails, before they go out.",
+            "properties": {"what": _SHORT, "number": {"type": "number"}, "until": {"type": "string", "description": "Day, like 2027-01-05."}},
+        },
+        tasks={
+            "type": "array", "minItems": 1, "description": "One entry for each team, the best one first. A team that is not in here gets no mail today.",
+            "items": {"type": "object", "additionalProperties": False, "required": ["agent", "team"], "properties": {
+                "agent": {"type": "string"}, "team": {"type": "string", "description": "Id of the team."}, "person": {"type": "string", "description": "Id of one person of that team."},
+                "what": {**_SHORT, "description": "Why this person now, in 15 words at most."}, "product": _PRODUCT,
+            }},
+        },
+    ),
     "hold": _spec("Nothing goes to this team or person on our own until the owner lifts it.", team_={"type": "string"}, person_={"type": "string"}, why=_SHORT),
     "note_rule": _spec("Keep a rule that one of the owner's people told us. It can only make us stricter.", text=_SHORT),
     "team_directory": _spec("What the directory says about the team of this job."),
@@ -116,7 +130,17 @@ class Desk:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
         tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
-        return [self._with_slots(tool) if tool["name"] == "mail" else tool for tool in tools]
+        changed = {"mail": self._with_slots, "plan_day": self._with_choices}
+        return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in tools]
+
+    def _with_choices(self, tool: dict) -> dict:
+        """Only receivers, teams and people that can be in a plan. Observed: a model gave tasks to itself, and to somebody who had our mail already.
+        The model sees every field as needed, but a task without one is left out alone and does not cost the others."""
+        fields = tool["parameters"]["properties"]
+        items, openings = fields["tasks"]["items"], self.files.openings()
+        choices = {"agent": self.files.writers(), "team": list(openings), "person": [person for people in openings.values() for person in people], "product": self.files.products}
+        named = {name: {**field, "enum": choices[name]} if choices.get(name) else field for name, field in items["properties"].items() if name != "product" or len(self.files.products) > 1}
+        return {**tool, "parameters": {**tool["parameters"], "properties": {**fields, "tasks": {**fields["tasks"], "items": {**items, "required": ["agent", "team", "person", "what"], "properties": named}}}}}
 
     def _with_products(self, name: str) -> dict:
         """The products by name. A verdict has to choose: a small model leaves out what it may leave out."""
@@ -145,7 +169,12 @@ class Desk:
         their_mail = job.kind == "mail.received" and job.event is not None
         if name in ("reply", "owed", "mail", "call", "pilot", "discount_request") and prospect and self.files.contacts.left_alone(job.person, job.team):
             return False  # they asked for silence already
+        in_one = job.kind == "plan" and self.record["tools"].get("plan_day", "never") != "never"  # the plan is one call, so its parts are no tools of their own
         match name:
+            case "plan_day":
+                return in_one
+            case "assign_task" | "forecast":
+                return not in_one
             case "reply":
                 return their_mail
             case "opt_out" | "decline" | "forget_me" | "call":
@@ -182,7 +211,7 @@ class Desk:
         if job.kind == "task":
             return ends | {"fit"}
         if job.kind == "plan":
-            return ends | {"assign_task"}
+            return ends | {"assign_task", "plan_day"}
         return set(SPECS) - {"remember", "forecast", *vocabulary.READ_TOOLS}
 
     def enough(self) -> bool:
@@ -371,6 +400,25 @@ class Desk:
         if wrong or agent in planned:
             return Outcome(False, f"not possible: {wrong or f'{agent} has a task for this team already'}")
         return self._note("assign_task", f"{agent} gets it", agent=agent, team=team, person=person, task=task)
+
+    async def _plan_day(self, forecast: dict, tasks: list[dict]) -> Outcome:
+        """Every task on its own, as if it had come alone. One that cannot be done is left out, and the others stay."""
+        self.kept = {key: one for key, one in self.kept.items() if one["tool"] not in ("forecast", "assign_task")}  # a second plan takes the place of the first
+        expected = await self._forecast(**forecast)
+        if not expected.ok:
+            return expected
+        self.kept[expected.keep["key"]] = {"tool": "forecast", **expected.keep}
+        given, left_out = 0, []
+        for task in tasks:
+            outcome = await self._assign_task(**{"what": "The first mail.", **task})
+            if outcome.ok:
+                given += 1
+                self.kept[outcome.keep["key"]] = {"tool": "assign_task", **outcome.keep}
+            else:
+                left_out.append(f"{task['team']}: {outcome.say.removeprefix('not possible: ')}")
+        if left_out and given:
+            self.files.office.trace.write("left out of the plan", trigger=self.job.trigger, agent=self.job.agent, reason="; ".join(left_out))
+        return Outcome(True, f"fits, {given} tasks are given") if given else Outcome(False, f"not possible: {'; '.join(left_out)}")
 
     async def _forecast(self, what: str, number: float, until: str) -> Outcome:
         if not re.fullmatch(r"\d{4}-\d\d-\d\d", until):

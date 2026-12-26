@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from crew import FILES, QUIET, Models, office, use
 from gatehouse.reads import LocalReads
-from market import SLOTS, call, mail, pilot, reply
+from market import SLOTS, TEAMS, call, mail, pilot, reply
 
 QUESTIONS = [use("ask", person="rahel", text="Which teams must not get mail from us?"), use("ask", person="biniam", text="Who decides when the owner is away?")]
 NOTHING = [use("nothing_to_do", reason="Nothing to do.")]
@@ -22,8 +24,15 @@ def fit(verdict):
 
 
 def assign(*who):
-    plan = [use("assign_task", agent="outreach", team=team, person=person, what="They answer mail by hand.") for team, person in who]
-    return [use("forecast", what="answers to the first mails", number=1, until="2027-01-05"), *plan]
+    return plan(*(task(team, person) for team, person in who))
+
+
+def task(team, person, **more):
+    return {"agent": "outreach", "team": team, "person": person, "what": "They answer mail by hand.", **more}
+
+
+def plan(*tasks, until="2027-01-05"):
+    return [use("plan_day", forecast={"what": "answers to the first mails", "number": 1, "until": until}, tasks=list(tasks))]
 
 
 @pytest.fixture
@@ -60,8 +69,8 @@ async def test_the_lead_asks_the_owners_people_once_before_anything_else(make):
 
 
 async def test_first_mails_wait_until_everybody_has_answered(make):
-    plan = assign(("nordwerk", "liv"))
-    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else plan if ":plan:" in request.job else NOTHING)
+    first = assign(("nordwerk", "liv"))
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else first if ":plan:" in request.job else NOTHING)
     await market.event("tick", {})
     assert market.models.count("research") == 2 and market.sent() == [] and not any("job:lead:plan" in job["id"] for job in market.jobs())
     await market.hears("rahel", "None that I know.")
@@ -103,8 +112,7 @@ async def test_a_plan_a_day_and_only_when_something_changed(make):
     ({"agent": "outreach", "team": "sudhaus", "person": "pia", "what": "x"}, "customer already"),
 ])
 async def test_code_checks_every_task(make, task, why):
-    plan = [[use("forecast", what="answers", number=1, until="2027-01-05"), use("assign_task", **task)], NOTHING]
-    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else plan[0] if len(request.messages) == 1 else NOTHING)
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else plan(task) if len(request.messages) == 1 else NOTHING)
     await market.event("tick", {})
     market.run.contacts.mark("hold", team="sudhaus", because="a customer already", source="t")
     await market.later(hours=5)
@@ -112,10 +120,70 @@ async def test_code_checks_every_task(make, task, why):
 
 
 async def test_no_first_mail_without_a_forecast(make):
-    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv"))[1:] if len(request.messages) == 1 else NOTHING)
+    for n, (wrong, why) in enumerate([([use("plan_day", tasks=[task("nordwerk", "liv")])], "'forecast' is a required"), (plan(task("nordwerk", "liv"), until="soon"), "is not a day")]):
+        market = await world(make if not n else lambda models: make(models, folder="b"), lead=lambda request, wrong=wrong: QUESTIONS if asks_first(request) else wrong if len(request.messages) == 1 else NOTHING)
+        await market.event("tick", {})
+        await market.later(hours=5)
+        assert why in " ".join(market.models.told("lead")) and market.sent() == []
+
+
+async def test_one_answer_plans_the_whole_day(make):
+    """Observed: gpt-oss-120b gave one task per turn, and the first one that fitted ended the plan. So one team a day got a mail."""
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv"), ("sudhaus", "pia")) if len(request.messages) == 1 else NOTHING)
     await market.event("tick", {})
     await market.later(hours=5)
-    assert "`forecast` first" in " ".join(market.models.told("lead")) and market.sent() == []
+    assert len(market.sent()) == 2
+    [request] = [request for agent, _, request in market.models.asked if agent == "lead" and ":plan:" in request.job]
+    names = {tool["name"]: tool for tool in request.tools}
+    assert "plan_day" in names and not {"assign_task", "forecast"} & set(names)
+    choices = names["plan_day"]["parameters"]["properties"]["tasks"]["items"]["properties"]
+    assert choices["agent"]["enum"] == ["outreach"] and {"nordwerk", "sudhaus"} <= set(choices["team"]["enum"]) and {"liv", "pia"} <= set(choices["person"]["enum"])
+    assert "Can get a first mail: Liv Dahl (id liv)" in request.messages[0]["text"] and "one `plan_day`" in request.messages[0]["text"]
+
+
+async def test_only_who_can_get_a_first_mail_can_be_chosen(make):
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("sudhaus", "pia")) if ":plan:" in request.job else NOTHING)
+    await market.event("tick", {})
+    market.run.contacts.mark("hold", team="nordwerk", because="a customer already", source="t")
+    await market.later(hours=5)
+    choices = next(tool for tool in next(request for agent, _, request in market.models.asked if ":plan:" in request.job).tools if tool["name"] == "plan_day")["parameters"]["properties"]["tasks"]["items"]["properties"]
+    assert "sudhaus" in choices["team"]["enum"] and "nordwerk" not in choices["team"]["enum"] and not {"liv", "selam"} & set(choices["person"]["enum"]) and len(market.sent()) == 1
+
+
+async def test_a_task_that_cannot_be_done_does_not_stop_the_others_and_stands_in_the_trace(make):
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else plan(task("nordwerk", "pia"), task("sudhaus", "pia"), task("nordwerk", "liv", agent="Lead")))
+    await market.event("tick", {})
+    await market.later(hours=5)
+    assert len(market.sent()) == 1 and "Pia Roth" in market.sent()[0]
+    assert market.models.count("lead") == 2, "one question for the plan, one for the first questions"
+    [left] = [line for line in market.trace() if line["step"] == "left out of the plan"]
+    assert "needs one person" in left["reason"] and "takes no tasks" in left["reason"]
+
+
+async def test_nobody_to_write_to_is_no_question_to_a_model(make):
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv"), ("sudhaus", "pia")))
+    await market.event("tick", {})
+    for team in TEAMS:
+        market.run.contacts.mark("hold", team=team, because="a customer already", source="t")
+    await market.later(hours=5)
+    asked = market.models.count("lead")
+    await market.later(days=1)  # both first mails are new, and nobody is left
+    await market.later(days=1)
+    assert market.models.count("lead") == asked and len(market.sent()) == 2
+
+
+async def test_thirty_teams_fit_into_one_answer(make):
+    """The plan of a big run: every task stands in one answer, and the limit of the record leaves room for it."""
+    many = {f"team-{n}": {"name": f"Team {n}", "fields": {"employees": n}, "people": [{"id": f"p{n}", "name": f"Person {n}", "address": f"p{n}@t{n}.example"}]} for n in range(30)}
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(*((f"team-{n}", f"p{n}") for n in range(30))))
+    market.reads.directory = many
+    await market.event("tick", {})
+    await market.later(hours=5)
+    assert len(market.sent()) == 30
+    said = json.dumps(assign(*((f"alpine-metering-{n}", f"person-{n}") for n in range(30)))[0][1])
+    assert len(said) / 3 < market.run.live.get("agent", "lead")["model"]["max_output_tokens"]
+    request = next(request for agent, _, request in market.models.asked if ":plan:" in request.job)
+    assert (len(request.system) + len(request.messages[0]["text"])) / 4 < market.run.live.get("agent", "lead")["context"]["size_budget_tokens"]
 
 
 async def test_a_forecast_is_saved(make):
@@ -252,7 +320,7 @@ async def test_a_plan_that_failed_is_made_again_the_next_day(make):
         if asks_first(request):
             return QUESTIONS
         if ":plan:2026-12-28" in request.job:
-            return [use("assign_task", agent="Lead", team="nordwerk", person="liv", what="x")]  # the same mistake every time
+            return plan(task("nordwerk", "liv", agent="Lead"))  # the same mistake every time
         return assign(("nordwerk", "liv")) if ":plan:2026-12-29" in request.job else NOTHING
 
     market = await world(make, lead=lead)
@@ -269,7 +337,11 @@ async def test_a_plan_that_failed_is_made_again_the_next_day(make):
 
 
 async def test_a_forecast_counts_wherever_it_stands_in_the_answer(make):
-    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv"))[::-1] if len(request.messages) == 1 else NOTHING)
+    """Outside a plan: an own person says what a team needs, and the lead gives the task at once."""
+    said = [use("assign_task", **task("nordwerk", "liv")), use("forecast", what="answers", number=1, until="2027-01-05")]
+    market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else said if ":mail.received:" in request.job else NOTHING)
     await market.event("tick", {})
+    await market.hears("biniam", "I do.")
+    await market.hears("rahel", "Please write to Nordwerk.")
     await market.later(hours=5)
     assert len(market.sent()) == 1

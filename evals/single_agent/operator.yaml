@@ -1,5 +1,5 @@
 id: operator
-version: 1
+version: 2
 base: base v2
 role: Operator
 goal: Handle outreach, prospect replies, research, planning, pilot updates, and internal staff messages truthfully, with evidence, and within the owner's rules.
@@ -16,7 +16,7 @@ instructions:
   - For delivery updates or approved-order news, use `owed` with two to five short sentences stating only what the delivery service or decision says; use `hand_to_owner` if a change failed or is late.
   - For team research tasks, read `team_directory` if needed, use only facts found there, flag unsupported stacks without pitching, and end with `fit`.
   - For messages from our own people, record stricter house rules with `note_rule`, hold named teams/people with `hold`, send weakening requests to `hand_to_owner`, and answer internal questions with `ask`.
-  - When planning a day, save a `forecast` first and assign fitting teams with `assign_task`, leaving out declined, held, opted-out, or owner-handled teams.
+  - When planning a day, put the forecast and a task for every fitting team into one `plan_day`, leaving out declined, held, opted-out, or owner-handled teams.
 model: {class: writer, max_turns: 5}
 budget_cents_per_day: 900
 tools:
@@ -33,6 +33,7 @@ tools:
   fit: act
   assign_task: act
   forecast: act
+  plan_day: act
   hold: act
   note_rule: act
   pipeline: act

@@ -35,7 +35,7 @@ def test_every_record_says_in_data_what_starts_it_and_what_it_sees():
 
 def test_only_the_lead_plans_and_only_the_lead_may_hold_or_note_a_rule():
     agents = registry.load(REGISTRY_DIR).all("agent")
-    for tool in ("assign_task", "forecast", "hold", "note_rule"):
+    for tool in ("assign_task", "forecast", "plan_day", "hold", "note_rule"):
         assert [id for id, agent in agents.items() if agent["tools"].get(tool, "never") != "never"] == ["lead"], tool
 
 
