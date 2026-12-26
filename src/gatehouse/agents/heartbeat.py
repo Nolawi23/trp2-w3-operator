@@ -9,6 +9,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
+from gatehouse.agents.away import AWAY
 from gatehouse.agents.context import Builder
 from gatehouse.agents.job import Job
 from gatehouse.agents.learning import Learning
@@ -220,6 +221,8 @@ class Heartbeat:
         found, busy = 0, {row["person"] for row in self._store.every("SELECT person FROM jobs WHERE kind = 'owed' AND state != 'done'")}
         rows = [(row["due"] and _day(row["due"]) or parse(row["made_at"]) + timedelta(days=1), row) for row in self._store.every("SELECT * FROM commitments WHERE kept_at IS NULL AND person IS NOT NULL ORDER BY made_at")]
         for due, row in sorted(rows, key=lambda one: one[0], reverse=True):  # the last one that is due takes the others along
+            if row["action_key"].startswith(f"{AWAY}:") and any(self._office.contacts.marked(mark, row["person"], row["team"]) for mark in ("hold", "declined", "handed")):
+                continue  # nobody of ours has said that we write, so whatever keeps us silent wins
             if now >= due and row["person"] not in busy and row["person"] not in self._office.live.own_people and not self._office.contacts.left_alone(row["person"], row["team"]):
                 answers = f"promise:{row['n']}:{row['action_key']}"
                 if self._crew.add(receiver[0], "owed", answers, person=row["person"], team=row["team"], task={"answers": answers, **_skill(receiver)}):

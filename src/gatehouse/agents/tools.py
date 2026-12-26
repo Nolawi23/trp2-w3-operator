@@ -11,12 +11,13 @@ import json
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from jsonschema import Draft202012Validator
 
 from gatehouse import vocabulary
-from gatehouse.agents import yes
+from gatehouse.agents import calls, yes
 from gatehouse.agents.files import ABOUT_THE_FIT, Files, in_lines, outside, plain, questions
 from gatehouse.agents.job import Job
 from gatehouse.agents.learning import MEASURES, week_ends
@@ -24,6 +25,7 @@ from gatehouse.core import weekdays, words
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import parse
 from gatehouse.core.store import hash_of
+from gatehouse.core.text import as_placeholders
 
 _TEXT, _SHORT = {"type": "string", "minLength": 1, "maxLength": 4000}, {"type": "string", "minLength": 1, "maxLength": 500}
 _CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of the claims that the text makes. Empty if it says nothing about the product."}
@@ -287,16 +289,26 @@ class Desk:
         if self.job.kind == "lesson":  # a forecast always, and after a wrong one also a change, or the word that it was chance
             tools = {one["tool"] for one in self.kept.values()}
             return "forecast" in tools and ("wrong" not in self.job.task or bool(tools & {"propose_change", "nothing_to_do"}))
-        return bool({one["tool"] for one in self.kept.values() if not one.get("not_the_writer")} & self._ends())
+        return bool({one["tool"] for one in self.kept.values() if not one.get("not_the_writer")} & self._ends()) and self._call_not_told() is None
+
+    def _call_not_told(self) -> datetime | None:
+        """The time of a call that this job books, as long as no answer names it. Observed: a call was booked, the job ended, and nobody told them."""
+        booked = next((parse(one["proposal"]["slot"]) for one in self.kept.values() if one["tool"] == "call" and "proposal" in one), None)
+        if booked is None or not self.files.names_times(self.job.person) or self._asked_for_silence() or any(one["proposal"].get("event") == self.job.event for one in self.files.wrote(self.job.person)):
+            return None
+        answer = next((one["proposal"]["text"] for one in self.kept.values() if one["tool"] == "reply" and "proposal" in one), "")
+        return None if calls.names(answer, booked) else booked
 
     def missing(self) -> str:
+        if booked := self._call_not_told():
+            return f"the call is booked, and they do not know it yet. Call `reply` and name the day and the time: {booked:%A, %Y-%m-%d at %H:%M} UTC"
         ends = self._ends()
         return "call one of " + ", ".join(f"`{tool['name']}`" for tool in self.shown() if tool["name"] in ends)
 
     async def take(self, calls: list[dict]) -> list[Outcome]:
-        """Every call of one answer, checked together. Opt-outs come first: nothing goes to somebody who asked for silence in the same mail. Then a forecast, which every first mail needs."""
+        """Every call of one answer, checked together. Opt-outs come first: nothing goes to somebody who asked for silence in the same mail. Then a forecast, which every first mail needs, and a call before the words about it."""
         outcomes: dict[int, Outcome] = {}
-        for n, call in sorted(enumerate(calls), key=lambda one: {"opt_out": 0, "forecast": 1}.get(one[1]["name"], 2)):
+        for n, call in sorted(enumerate(calls), key=lambda one: {"opt_out": 0, "forecast": 1, "call": 2}.get(one[1]["name"], 3)):
             outcomes[n] = outcome = await self._one(call["name"], call["args"])
             if outcome.ok and outcome.keep:
                 self.kept[outcome.keep["key"]] = {"tool": call["name"], **outcome.keep}
@@ -321,6 +333,8 @@ class Desk:
             limits = {name for product in self.files.live.all("product").values() for limit in product["limits"] for name in (limit["id"], limit["sentence"])}
             proposal["claims"] = [id for id in proposal["claims"] if id.strip("{}") not in limits]
         kind = proposal["kind"]
+        if kind in ("reply", "owed"):
+            proposal["text"] = as_placeholders(self.files.live, proposal["text"])
         if kind in ("reply", "owed", "call", "pilot") and (silent := self._asked_for_silence()):
             return Outcome(True, f"left out: {silent}. No answer, no apology, no last message")
         result = self.files.try_out(proposal, self.job)
@@ -328,9 +342,9 @@ class Desk:
             return Outcome(False, f"write again: {result.reason}")
         if result.status == "refused":
             return Outcome(False, f"not possible: {f'rule {result.rule}: ' if result.rule else ''}{result.reason}")
-        promise = kind == "owed" and not proposal["answers"].startswith(("decision:", "delivery:"))  # it goes out whatever the words are. For the other two code has words of its own
-        if kind in ("reply", "mail", "owed") and not promise and result.status != "done" and (at := self.files.said_before(proposal, result.key)):
-            return Outcome(False, f"write again: the same words went to them on {at[:10]} or are on their way. Say in other words what they need now")
+        if kind in ("reply", "mail", "owed") and result.status != "done" and (at := self.files.said_before(proposal, result.key)):
+            way_out = ". If there is nothing new to say, use `nothing_to_do`" if kind == "owed" and proposal["answers"].startswith("promise:") else ""
+            return Outcome(False, f"write again: the same words went to them on {at[:10]} or are on their way. Say in other words what they need now{way_out}")
         keep = {"key": result.key, "proposal": proposal}
         if result.status == "waiting":
             return Outcome(True, f"fits, {what} waits for the owner ({result.reason})", keep)
@@ -344,7 +358,29 @@ class Desk:
         return None
 
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
-        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": [*(promises or ()), *self._promised_in(text, promises or ())]}, "your answer")
+        if wrong := self._offers_a_wrong_call(text):
+            return Outcome(False, f"write again: {wrong}")
+        promises = [one for one in promises or () if not self._is_an_appointment(one)]
+        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": [*promises, *self._promised_in(text, promises)]}, "your answer")
+
+    def _is_an_appointment(self, promise: dict) -> bool:
+        """"See you on Monday" and a call that is booked are in the calendar, and nobody has to write on that day. Observed: they were saved as promises, and the customer
+        got the same mail once more. "We will call you on Monday" without a booked call stays a promise."""
+        if calls.is_an_appointment(promise["text"]):
+            return True
+        booked = [parse(one["proposal"]["slot"]) for one in self.kept.values() if one["tool"] == "call" and "proposal" in one] + self.files.calls_of(self.job.person)[0]
+        return calls.speaks_of_a_call(promise["text"]) and any(not promise.get("due") or promise["due"][:10] == f"{at:%Y-%m-%d}" for at in booked)
+
+    def _offers_a_wrong_call(self, text: str) -> str | None:
+        """While a call with them is ahead, the answer confirms that one. After two that have passed we offer none."""
+        if self.job.kind != "mail.received" or not self.files.names_times(self.job.person) or any(one["tool"] == "call" for one in self.kept.values()):
+            return None
+        ahead, _ = self.files.calls_of(self.job.person)
+        if ahead and calls.offers_another(text, ahead) and not self.files.moves_the_call(self.job, ahead):
+            return f"a call with them is booked for {ahead[0]:%A, %Y-%m-%d at %H:%M} UTC, and they do not ask to move it. Confirm that time, and offer no other one"
+        if self.files.no_more_calls(self.job.person) and calls.clocks(text):
+            return "two calls with them were booked and have passed, so offer no further time. Answer the rest of their mail, or use `hand_to_owner`"
+        return None
 
     def _promised_in(self, text: str, saved: list[dict]) -> list[dict]:
         """What the text promises for a day, if the agent did not save it: on that day nobody would remember it."""
@@ -380,12 +416,21 @@ class Desk:
             wanted = parse(slot)
         except ValueError:
             return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
+        ahead = self.files.calls_of(self.job.person)[0] if self.files.names_times(self.job.person) else []
+        if wanted in ahead:
+            return Outcome(True, f"nothing to book: this is their call, and it stands in the calendar. Confirm {wanted:%A, %Y-%m-%d at %H:%M} UTC in your answer")
+        if self.files.names_times(self.job.person) and self.files.no_more_calls(self.job.person):
+            return Outcome(False, "not possible: two calls with them were booked and have passed. Use `hand_to_owner`, a person has to talk to them")
         free = await self.files.read("free_slots")
         if free is None:
             return self._no_calendar(f"{wanted:%Y-%m-%dT%H:%MZ}")
         if wanted not in {parse(at) for at in free}:
-            return Outcome(False, f"write again: {slot} is not free. Free are: {', '.join(free[:8]) or 'no times at the moment'}")
+            return Outcome(False, f"write again: {slot} is not free. Free are: {', '.join(self._to_offer(free)[:8]) or 'no times at the moment'}")
         return self._propose({"kind": "call", "person": self.job.person, "slot": f"{wanted:%Y-%m-%dT%H:%MZ}"}, "the invitation")
+
+    def _to_offer(self, free: list[str]) -> list[str]:
+        """Where our agents name the times, those that are soon are left out: the answer often comes when they have passed."""
+        return [f"{at:%Y-%m-%dT%H:%MZ}" for at in calls.without_the_near_ones([parse(at) for at in free], self.files.clock.now())] if self.files.names_times(self.job.person) else free
 
     def _no_calendar(self, slot: str) -> Outcome:
         """Observed: a calendar that did not answer looked like a full one, and people read that no time was free."""
@@ -611,10 +656,16 @@ class Desk:
         return Outcome(True, self._told(await self.files.read("team_directory", self.job.team, default={}), "the directory says nothing about this team"))
 
     async def _free_slots(self) -> Outcome:
+        if self.files.names_times(self.job.person):
+            ahead, _ = self.files.calls_of(self.job.person)
+            if ahead and not self.files.moves_the_call(self.job, ahead):
+                return Outcome(True, f"a call with them is booked for {ahead[0]:%A, %Y-%m-%d at %H:%M} UTC, and they do not ask to move it. Confirm that one")
+            if self.files.no_more_calls(self.job.person):
+                return Outcome(True, "two calls with them were booked and have passed. Offer no further one, and use `hand_to_owner` if they ask for it")
         free = await self.files.read("free_slots")
         if free is None:
             return Outcome(True, f"{NOT_READ} Say that you will send them a time, and write that into `promises`")
-        return Outcome(True, ", ".join(free[:20]) or "no free times at the moment")
+        return Outcome(True, ", ".join(self._to_offer(free)[:20]) or "no free times at the moment")
 
     async def _order_status(self, number: int) -> Outcome:
         return Outcome(True, self._told(await self.files.read("order_status", self.job.team, number, default={}), "the service does not answer"))

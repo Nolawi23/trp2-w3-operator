@@ -154,7 +154,7 @@ async def test_a_mail_that_code_took_as_an_opt_out_is_still_read_but_not_answere
 
 
 async def test_a_call_needs_a_free_slot_and_an_answer_to_the_mail(make):
-    calls = [[use("call", slot="2026-12-29T03:00Z", quote="tomorrow")], [use("call", slot="2026-12-29T14:00Z", quote="tomorrow"), ANSWER]]
+    calls = [[use("call", slot="2026-12-29T03:00Z", quote="tomorrow")], [use("call", slot="2026-12-29T14:00Z", quote="tomorrow"), use("reply", text="See you on December 29 at 14:00 UTC.", claims=[])]]
     market = await make(Models(conversation=calls))
     await market.hears("hanna", "Yes, let us talk tomorrow.")
     assert "not free" in market.models.told("conversation")[0] and len(market.sent("calendar")) == 1 and len(market.sent()) == 1

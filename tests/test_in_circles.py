@@ -102,13 +102,14 @@ async def test_news_about_an_order_goes_out_in_the_words_of_code_when_the_agent_
     assert market.sent().count(news) == 1 and "changes done: 1" in market.sent()[-1]
 
 
-async def test_a_promised_message_goes_out_also_with_words_that_they_know(make):
+async def test_a_promised_message_does_not_repeat_their_last_mail_either(make):
+    """Until 2026-12-26 it went out whatever the words were. In the real run a customer then got the same mail twice. Now the owner has it if the agent finds no other words."""
     promise = [use("reply", text="We write to you again on 30 December.", claims=[], promises=[{"text": "Write to them again", "due": "2026-12-30"}])]
     market = await make(Models(conversation=lambda request: [use("owed", text="Here we are.", claims=[])] if ":owed:" in request.job else promise if ":in-1" in request.job else says("Here we are.")))
     await market.hears("hanna", "Please write later.")
     await market.hears("hanna", "Are you there?")
     await market.later(days=2)
-    assert market.sent()[1:] == ["Here we are."] * 2
+    assert market.sent()[1:] == ["Here we are."] and len(told(market, "could not finish")) == 1
 
 
 # --- circles ---

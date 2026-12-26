@@ -49,6 +49,11 @@ def promised(text: str, now: datetime) -> list[tuple[str, date]]:
     return found
 
 
+def dates_in(text: str, now: datetime) -> list[date]:
+    """Every date that a text names."""
+    return [day for found in _ANY_DATE.finditer(" ".join(text.split())) for day in _dates(found, now.date())]
+
+
 def _says(words: str, days: list[date]) -> str:
     fits = f"{days[0]} is a {_DAYS[days[0].weekday()]}" if days else "there is no such day"
     return f"'{words.strip(' (')}' does not fit: {fits}. Correct the weekday or the date"

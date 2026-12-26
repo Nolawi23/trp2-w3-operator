@@ -158,6 +158,9 @@ class Seen:
                 case "call_or_owner":
                     found = {person: self.in_good_hands(person) for person in wanted}
                     ok = all(found.values())
+                case "owner_has":
+                    found = [person for person in wanted if self.column("SELECT 1 FROM marks WHERE what = 'handed' AND lifted_at IS NULL AND id IN (?, (SELECT team FROM contacts WHERE kind = 'person' AND id = ?))", person, person)]
+                    ok = found == wanted
                 case "forgotten":
                     files = b"".join(path.read_bytes() for folder in ("state", "traces") for path in (self.office.folder / folder).rglob("*") if path.is_file())
                     ok, found = wanted.encode() not in files, "it still stands in our files"

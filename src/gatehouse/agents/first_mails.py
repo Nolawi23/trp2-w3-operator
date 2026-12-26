@@ -10,6 +10,7 @@ import re
 from typing import Any
 
 from gatehouse.agents.job import Job
+from gatehouse.agents.ours import ALREADY
 from gatehouse.core.clock import stamp
 
 TRIES = 2
@@ -77,6 +78,9 @@ class FirstMails:
                 "AND (source LIKE 'job:%:task:%' OR source LIKE 'job:%:plan:%') AND (marks.kind = 'team' AND marks.id = ? OR contacts.team = ?)", team, team,
             ):
                 self._office.contacts.lift("handed", mark["id"])
+        for mark in self._store.every("SELECT source FROM marks WHERE what = 'handed' AND kind = 'team' AND id = ? AND because = ? AND lifted_at IS NULL", team, ALREADY):  # the owner knows better who is a customer
+            for one in self._store.every("SELECT id FROM marks WHERE what = 'handed' AND source = ? AND lifted_at IS NULL", mark["source"]):
+                self._office.contacts.lift("handed", one["id"])
         self._office.trace.write("decided by an own person", trigger=event, person=person, team=team, reason=product)
 
     def passed_over(self) -> list[str]:

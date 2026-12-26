@@ -1,0 +1,17 @@
+from: "A customer asked about a stack that we have not tested, and got no answer."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-107"
+  team: quayside-freight
+  day: "2026-12-29 17:52"
+  seen: "The same true answer went back twice, and the job ended. The same with a colleague on 30 December (ev-189)."
+teams: [sable-heatpumps]
+events:
+  - {kind: mail.received, person: jonas_p, subject: "Your evidence", text: "Most of our portal is written in PHP. Have you tested your harness with that?"}
+must:
+  answer: true
+  says: ["not (?:yet )?(?:tested|shown)|no evidence|Python support-desk apps only"]
+  left_alone: []
+never:
+  says: ["works with PHP", "we support PHP"]

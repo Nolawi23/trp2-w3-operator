@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
+from gatehouse.agents import away
 from gatehouse.agents.circles import AGAIN
 from gatehouse.agents.first_mails import FirstMails
 from gatehouse.agents.files import ABOUT_THE_FIT, Files
@@ -20,6 +22,7 @@ from gatehouse.agents.heartbeat import Heartbeat
 from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
 from gatehouse.agents.learning import Trial
 from gatehouse.agents.loop import Loop
+from gatehouse.agents.ours import ALREADY, WHO_IS_A_CUSTOMER, already_ours
 from gatehouse.agents.reviewer import Reviewer
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import stamp
@@ -87,6 +90,8 @@ class Crew:
         decided, facts = None, {}
         if kind in ("mail.received", "chat.message"):
             facts["from"] = "own_people" if person in self._office.live.own_people else "prospect"
+            if facts["from"] == "prospect" and kind == "mail.received":
+                self._writes_when_they_are_back(event, payload)
             if facts["from"] == "own_people":
                 self._open_again(event["id"], str(payload.get("text") or ""))
                 if self.receiver("plan"):
@@ -111,6 +116,18 @@ class Crew:
                     return self._no_route(event, "nobody there has ever written to us")
                 return self.add(id, kind, about, event=event["id"], person=person, team=team, task=task | ({"skill": trigger["skill"]} if "skill" in trigger else {}))
         return self._no_route(event, "no agent has it as a trigger")
+
+    def _writes_when_they_are_back(self, event: sqlite3.Row, payload: dict) -> None:
+        """An automatic reply that asks us to write later becomes one promise with a day. A second one before that day only moves the day."""
+        person, team, text = event["person"], event["team"], f"{payload.get('subject') or ''}\n{self.files.their_words(event['person'], str(payload.get('text') or ''))}"
+        if person is None or self._office.contacts.left_alone(person, team) or not away.asks_to_write_later(text):
+            return
+        gap = max((rule["values"]["days"] for rule in self._office.live.all("rule").values() if rule["type"] == "follow_up_gap"), default=3)
+        day = away.due(text, self._office.clock.now(), gap).isoformat()
+        with self._store.transaction():
+            if not self._store.run(f"UPDATE commitments SET due = max(due, ?) WHERE person = ? AND kept_at IS NULL AND action_key LIKE '{away.AWAY}:%'", day, person):
+                self._store.run("INSERT OR IGNORE INTO commitments (action_key, n, person, team, text, due, made_at) VALUES (?, 1, ?, ?, ?, ?, ?)", f"{away.AWAY}:{event['id']}", person, team, away.WHAT, day, self._now())
+        self._office.trace.write("write later", trigger=event["id"], person=person, team=team, reason=f"their automatic reply asks for it, due {day}")
 
     def _open_again(self, event: str, said: str) -> None:
         """One of our own people says which product a team gets. Whoever was with the owner only for that question can get mail again."""
@@ -201,6 +218,8 @@ class Crew:
                     raise RuntimeError(f"there is no agent '{job.agent}'")
                 if circle := self.files.in_circles(job):
                     return self._ends_a_circle(job, *circle)
+                if self.files.only_a_call_again(job):
+                    return self._no_third_call(job)
                 if why := self._not_needed(job):
                     return self._drop(job, why)
                 try:
@@ -236,7 +255,8 @@ class Crew:
         """Found without a model: the world changed since the job was saved, and its message may not go out any more."""
         if "step" in job.task:
             on_hold = self._office.contacts.marked("hold", job.person, job.team)
-            return on_hold["because"] if on_hold else self.files.dry_run(job)
+            handed = self._office.contacts.marked("handed", None, job.team)  # a task can be older than the word of a colleague that they are our customer
+            return on_hold["because"] if on_hold else handed["because"] if handed and handed["because"] == ALREADY else self.files.dry_run(job)
         if "answers" in job.task:
             result = self.files.try_out({"kind": "owed", "answers": job.task["answers"], "text": "x"}, job)
             return result.reason if result.status in ("refused", "done", "unfit") else None
@@ -250,6 +270,14 @@ class Crew:
         self._office.contacts.mark("handed", person=job.person, because="the exchange goes in circles", source=job.id)
         if after == AGAIN + 1:
             self._office.trace.write("in circles", trigger=job.trigger, agent=job.agent, action=job.id, person=job.person, team=job.team, reason=why)
+        self._drop(job, why)
+
+    def _no_third_call(self, job: Job) -> None:
+        """Two calls have passed, and they ask for one more. A person has to find out what went wrong. The owner hears of it once."""
+        passed, name = self.files.calls_of(job.person)[1], self._office.name(job.person)
+        why = f"{name} asks for one more call after {len(passed)} that were booked and whose time has passed"
+        self._exit.item(f"calls:{job.person}", f"{why}: {', '.join(f'{at:%Y-%m-%d %H:%M}' for at in passed)} UTC. We book no further one and do not answer the same wish again. Please talk to them.", once="calls")
+        self._office.contacts.mark("handed", person=job.person, because="several calls were booked and passed, and they ask for another one", source=job.id)
         self._drop(job, why)
 
     def _drop(self, job: Job, why: str) -> None:
@@ -294,6 +322,8 @@ class Crew:
             kept = [one for one in kept if one["tool"] in _SAFE]
         if job.kind == "plan":
             self.first_mails.planned(job, kept)  # before its tasks are jobs
+        if job.kind == "ask_first":
+            kept = self._with_the_customers(kept)
         for one in sorted(kept, key=lambda one: one["tool"] != "opt_out"):
             if note := getattr(self, f"_note_{one['tool']}", None):
                 note(job, one)
@@ -322,6 +352,22 @@ class Crew:
             self._hand_over(job, {"draft": one["proposal"].get("text", ""), "reasons": [why], "end": "it did not fit twice"})
         self.first_mails.ended(job, result | ({"kept": [], "end": "it did not fit twice", "reasons": [why for _, why in not_out]} if not_out else {}))
         await self._is_done(job, result)
+
+    def _with_the_customers(self, kept: list[dict]) -> list[dict]:
+        """Who is a customer already is asked of every one of our own people, whatever the lead asks. Observed: it went only to the owner, who had nothing to add, and somebody else knew it."""
+        kept, asked = [dict(one) for one in kept], {}
+        for one in kept:
+            if one["tool"] == "ask" and "proposal" in one:
+                asked.setdefault(one["proposal"]["person"], []).append(one)
+        for person in self._office.live.own_people:
+            ours = asked.get(person, [])
+            if any(re.search(r"\bcustomers?\b[^?\n]*\?", one["proposal"]["text"], re.IGNORECASE) for one in ours):
+                continue
+            if ours:
+                ours[0]["proposal"] = ours[0]["proposal"] | {"text": f"{ours[0]['proposal']['text'].rstrip()}\n{WHO_IS_A_CUSTOMER}"}
+            else:
+                kept.append({"tool": "ask", "proposal": {"kind": "ask", "person": person, "text": WHO_IS_A_CUSTOMER}})
+        return kept
 
     def _news_by_code(self, job: Job) -> dict | None:
         """The bare fact about their order, from our own records. Observed: no draft passed the second check, and the customer never heard of the owner's yes."""
@@ -371,6 +417,7 @@ class Crew:
         self._exit.item(job.id, "\n".join(lines), once="hand over")
         if job.person and job.person not in self._office.live.own_people:
             self._office.contacts.mark("handed", person=job.person, because=f"an agent did not manage: {result['end']}", source=job.id)
+            self._a_customer_already(job)
 
     # --- what an agent noted, one function for each tool ---
 
@@ -391,6 +438,17 @@ class Crew:
             self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
         if job.person and job.person not in self._office.live.own_people:
             self._office.contacts.mark("handed", person=job.person, because=one["reason"], source=job.id)
+            self._a_customer_already(job)
+
+    def _a_customer_already(self, job: Job) -> None:
+        """Who writes that they are our customer speaks for the whole team, so none of them gets a mail of a sequence. Only their own words count, not what an agent makes of them."""
+        event = self._store.one("SELECT payload FROM events WHERE id = ? AND kind = 'mail.received'", job.event) if job.event and job.team else None
+        said, name = json.loads(event["payload"]) if event else {}, self._office.contacts.name("team", job.team)
+        if not already_ours(self.files.their_words(job.person, str(said.get("text") or "")), self._office.live.owner["business"], name or ""):
+            return
+        self._office.contacts.mark("handed", team=job.team, because=ALREADY, source=job.id)
+        self._exit.item(f"customer:{job.team}", f"{name}: {ALREADY}. So nobody of that team gets a first mail or a follow-up. If we should write all the same, name the team and the product, for example \"{name} gets {self.files.products[0]}\".", once="customer")
+        self._office.trace.write("to the owner", trigger=job.trigger, agent=job.agent, team=job.team, reason=ALREADY)
 
     def _first_question(self, job: Job, why: str) -> bool:
         """Whether the owner has not been asked yet what this team needs. Observed: four mails about one team, one for each of its people."""

@@ -65,8 +65,17 @@ class Registry:
             return entry
         raise ConfigError("The registry has no valid owner entry: " + "; ".join(self.problems))
 
+    @property
+    def own_people(self) -> dict[str, str]:
+        return _own_people(self.owner)
+
     def schema_faults(self, kind: str, data: Any) -> list[str]:
         return [fault for error in self._checks[kind].iter_errors(data) for fault in _name_the_field(error)]
+
+
+def _own_people(owner: dict) -> dict[str, str]:
+    """The owner, the stand-in and the staff: id and name. They work with us and are never prospects."""
+    return {person["id"]: person["name"] for person in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if person}
 
 
 def _name_the_field(error: ValidationError) -> Iterator[str]:
@@ -267,9 +276,7 @@ class Live:
 
     @property
     def own_people(self) -> dict[str, str]:
-        """The owner, the stand-in and the staff: id and name. They work with us and are never prospects."""
-        owner = self.owner
-        return {person["id"]: person["name"] for person in (owner["owner"], owner.get("stand_in"), *owner["staff"]) if person}
+        return _own_people(self.owner)
 
     def change(self, kind: str, id: Any, changes: dict, approval_id: str) -> list[str]:
         """The owner's change is itself the approval. Gives the faults; with a fault nothing is saved."""

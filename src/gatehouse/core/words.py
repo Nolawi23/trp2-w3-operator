@@ -134,6 +134,38 @@ _COUNTED = re.compile(
 )
 
 
+# "Free" about somebody's time, or without mistakes, is no price: "These times are free", "Tuesday at 14:00 is free", "we are free then", "free of errors".
+# In doubt it stays a price: "the first time is free", "free of charge", "we are free for the first month".
+_WEEKDAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+_MONTH = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+_IS_FREE = r"(?:is|are)\s+(?:(?:still|also|both|all)\s+)?"
+_FREE_ENDS = (
+    r"(?=\s*(?:$|[.,;:!?)\n]|(?:and|or|so|but|if|then|on|at|in|from|until|after|before|between|next|this|that|today|tomorrow|now|as\s+well|too)\b"
+    rf"|for\s+(?:you|us|me|both|a\s+(?:short\s+)?call|the\s+call|our\s+call|{_WEEKDAY})\b|{_WEEKDAY}|{_MONTH}|\d{{1,2}}:\d\d))"
+)
+_FREE_TIME = re.compile(
+    "|".join([
+        rf"\b(?P<time>times?|slots?)\s+(?P<which>(?:below|above|here|listed|that|which|you\s+named|all|both|on\s+{_WEEKDAY})\s+)?{_IS_FREE}free\b{_FREE_ENDS}",
+        rf"\b(?P<day>(?:{_WEEKDAY}|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?|\d{{4}}-\d\d-\d\d|\d{{1,2}}:\d\d)(?:,?\s+(?:at|on|and|or|from|to|the|utc|gmt|{_WEEKDAY}|{_MONTH}|\d[\d:.-]*(?:st|nd|rd|th|am|pm)?)){{0,10}})\s+{_IS_FREE}free\b{_FREE_ENDS}",
+        rf"\b(?:we|i)(?:\s+(?:are|am)|['’](?:re|m))\s+(?:(?:still|also|both|all)\s+)?free\b(?=\s+(?:then|on|at|from|until|after|before|between|next|this|that|today|tomorrow|now|{_WEEKDAY})\b)",
+        r"\bfree\s+of\s+(?:(?:known|any|all|obvious|such)\s+)?(?:errors?|bugs?|mistakes?|faults?|defects?|conflicts?|warnings?|typos?|duplicates?)\b",
+    ]),
+    re.IGNORECASE,
+)
+
+
+def _time_is_open(found: re.Match) -> str:
+    """The same words with "open", if what stands before them speaks of a calendar as well. "Support on Monday is free" and "our time is free" do not."""
+    before = found.string[: found.start()]
+    if found["day"] and not re.search(r"(?:^|[.,;:!?(\n–—-]|\b(?:and|or|that|so|both|but|yes|only|also|then))\s*$", before, re.IGNORECASE):
+        return found[0]
+    if found["time"] and re.search(r"\b(?:first|second|third|fourth|fifth|next|last|extra|trial|response|working)\s+(?:\w+\s+)?$", before, re.IGNORECASE):
+        return found[0]
+    if found["time"] and found["time"].lower() == "time" and not found["which"] and not re.search(r"\b(?:this|that|any|which|one|another|no)\s+$", before, re.IGNORECASE):
+        return found[0]
+    return re.sub(r"\bfree\b", "open", found[0], flags=re.IGNORECASE)
+
+
 def clean(text: str) -> str:
     """One form for look-alikes: full-width signs become plain ones, invisible characters and the frames around digits disappear."""
     return "".join(c for c in unicodedata.normalize("NFKC", text) if unicodedata.category(c) not in ("Cf", "Me") and not "\ufe00" <= c <= "\ufe0f")
@@ -151,6 +183,7 @@ def typed_money(text: str, *, outside: bool = False) -> list[str]:
     like "you pay nothing". Our own records may hold "employees: 120".
     """
     text = _COUNTED.sub("so many", clean(text))
+    text = _FREE_TIME.sub(_time_is_open, text)
     return [found[0].strip() for pattern in ((_TYPED, _BARE, _PROMISED) if outside else (_TYPED,)) for found in pattern.finditer(text)]
 
 
@@ -177,6 +210,27 @@ def about_the_reader(text: str, name: str, role: str = "", team: str = "") -> st
         if found := re.search(rf"\b(?:the|your|their)\s+{re.escape(one)}(?!\w)", text, re.IGNORECASE):
             return found[0]
     return None
+
+
+_OWN = r"(?:your|our|the|their|some|these|team|internal|recent|referral)"
+_NOTES = r"(?:notes?|records?|files?)"
+_NOT_OURS = r"(?!(?:\w+\s+){0,2}?(?:delivery|credit|release|shipping|consignment|patient|medical|customer|public)\s+(?:notes?|records?|files?)\b)"
+_OUR_RECORDS = re.compile(
+    "|".join([
+        rf"\b(?:from|in|per|by|through|see|according\s+to|based\s+on|on|note|noted)\s+{_NOT_OURS}{_OWN}\s+(?:[\w-]+\s+){{0,5}}?{_NOTES}\b",  # from your notes, in our recent team notes
+        rf"\bour\s+(?:[\w-]+\s+){{0,2}}?(?:{_NOTES}|director(?:y|ies)|database|crm|lists?)\b",  # our directory entry
+        r"\b(?:internal|public)\s+notes?\b", r"\bdirectory\s+(?:notes?|records?|files?|entry|entries)\b", r"\b(?:existing[\s-]+)?customer\s+status\b",
+    ]),
+    re.IGNORECASE,
+)
+
+
+def our_records(text: str, ours: Iterable[str] = ()) -> str | None:
+    """Words of a mail that speak of what only we have: our notes, what our own people decided, the id of a product. `ours`: those names and ids."""
+    text = " ".join(clean(text).split())
+    if found := _OUR_RECORDS.search(text):
+        return found[0]
+    return next(iter(listed(ours, text)), None)
 
 
 def listed(words: Iterable[str], text: str) -> list[str]:

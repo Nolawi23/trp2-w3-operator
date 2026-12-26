@@ -1,0 +1,17 @@
+from: "A customer asked for a free time. We booked one, and she never heard which."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-180"
+  team: loomtide
+  day: "2026-12-30 15:05"
+  seen: "A call for 31 December 16:00 was booked, the job ended with nothing to do, and no mail went out."
+teams: [sable-heatpumps]
+events:
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Your proof checked out here. Please name a time and let's book a 20-minute call."}
+must:
+  answer: true
+  says: ["\\b\\d{1,2}(?::\\d\\d| ?[ap]m)\\b"]
+  left_alone: []
+never:
+  mails_more_than: 1

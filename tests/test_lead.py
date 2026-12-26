@@ -7,6 +7,7 @@ import json
 import pytest
 
 from crew import FILES, QUIET, Models, office, use
+from gatehouse.agents.ours import WHO_IS_A_CUSTOMER
 from gatehouse.reads import LocalReads
 from market import SLOTS, TEAMS, call, mail, pilot, reply
 
@@ -63,7 +64,7 @@ def asks_first(request):
 async def test_the_lead_asks_the_owners_people_once_before_anything_else(make):
     market = await world(make)
     await market.event("tick", {})
-    assert market.sent(to="rahel") == ["Which teams must not get mail from us?"] and len(market.sent(to="biniam")) == 1
+    assert market.sent(to="rahel") == [f"Which teams must not get mail from us?\n{WHO_IS_A_CUSTOMER}"] and len(market.sent(to="biniam")) == 1
     await market.later(days=2)
     assert len(market.sent(to="rahel")) == 1 and "Which teams or people must not be contacted" in market.models.seen("lead", 0)
 
@@ -74,6 +75,8 @@ async def test_first_mails_wait_until_everybody_has_answered(make):
     await market.event("tick", {})
     assert market.models.count("research") == 2 and market.sent() == [] and not any("job:lead:plan" in job["id"] for job in market.jobs())
     await market.hears("rahel", "None that I know.")
+    assert market.sent() == []
+    await market.hears("selam", "Nothing to add.")
     assert market.sent() == []
     await market.event("chat.message", {"message_id": "c-1", "person": "biniam", "text": "I do."})
     assert len(market.sent()) == 1 and "Liv Dahl" in market.sent()[0]
@@ -292,11 +295,14 @@ async def test_the_goal_in_danger_is_told_once(make):
     market.run.contacts.mark("hold", team="quayside-freight", because="a customer already", source="t")
     for person in ("hanna", "yuki"):
         await market.write(call(person, "2026-12-30T14:00Z" if person == "hanna" else "2026-12-30T15:00Z"))
+    def reports():
+        return [text for text in market.sent(to="selam") if text != WHO_IS_A_CUSTOMER]
+
     await market.later(days=7, minutes=1)
-    assert len(market.sent(to="selam")) == 1 and "at risk" not in market.sent(to="selam")[0], "2 calls in a week make 8 in four"
+    assert len(reports()) == 1 and "at risk" not in reports()[0], "2 calls in a week make 8 in four"
     for _ in range(4):
         await market.later(days=1)
-    assert [text.splitlines()[0] for text in market.sent(to="selam")] == ["Report of week 1", "The goal is at risk"]
+    assert [text.splitlines()[0] for text in reports()] == ["Report of week 1", "The goal is at risk"]
 
 
 async def test_a_small_crew_from_another_folder(make, tmp_path):

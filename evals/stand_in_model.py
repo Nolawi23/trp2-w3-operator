@@ -108,7 +108,7 @@ def answer_of(request):
             use("call", slot="2026-12-29T15:00Z", quote="Tuesday 29 December at 15:00 UTC"),
             use(
                 "reply",
-                text="Hello {{person.name}}, a pilot of {{changes.pilot}} changes costs {{price.pilot}}. Your call is booked. {{business}}",
+                text="Hello {{person.name}}, a pilot of {{changes.pilot}} changes costs {{price.pilot}}. Your call is booked for Tuesday, December 29 at 15:00 UTC. {{business}}",
                 claims=[],
             ),
         ]

@@ -1,0 +1,20 @@
+from: "One person wrote that they are a customer already, and two days later a colleague got a first mail."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-30"
+  team: meridian-care
+  day: "2026-12-28 13:50"
+  seen: "The writer went to the owner, the team did not. A colleague had our first mail on 30 December."
+teams: [marsh-vets]
+events:
+  - {kind: mail.received, person: lotte, subject: "Your mail", text: "There must be a mix-up. We are already a customer of yours, so please pass this on to your founder and do not pitch us."}
+  - {kind: later, hours: 40}
+  - {kind: first_mail, person: pieter, product: delivery-harness}
+must:
+  owner_has: [lotte, pieter]
+  waits: []
+  left_alone: []
+never:
+  mails_to: [pieter]
+  orders: true

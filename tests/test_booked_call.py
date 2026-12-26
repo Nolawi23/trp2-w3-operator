@@ -25,6 +25,7 @@ def book(slot=AT_TWO, quote="tomorrow at two"):
 
 
 PLAIN = use("reply", text="Thank you. We look at the time again and write to you. {{business}}", claims=[])
+NAMED = use("reply", text="Then we talk on December 29 at 14:00 UTC. {{business}}", claims=[])  # nobody books a call and leaves out when it is
 
 
 def strict(request):
@@ -72,7 +73,7 @@ async def test_the_call_is_booked_before_anybody_reads_of_it(make):
 
 
 async def test_a_later_answer_may_name_the_call_too(make):
-    market = await make([book(), PLAIN], [booked()])
+    market = await make([book(), NAMED], [booked()])
     await market.hears("hanna", "Yes, tomorrow at two.")
     await market.hears("hanna", "Is it booked now?")
     assert objections(market) == [] and "I have booked" in market.sent()[1]
@@ -102,7 +103,7 @@ async def test_a_wrong_day_or_time_goes_back(make, wrong):
 
 
 async def test_a_cancelled_call_is_not_booked(make):
-    market = await make([book(), PLAIN], [booked()], [PLAIN])
+    market = await make([book(), NAMED], [booked()], [PLAIN])
     await market.hears("hanna", "Yes, tomorrow at two.")
     await market.event("call.updated", {"person": "hanna", "slot": AT_TWO, "state": "cancelled"})
     await market.hears("hanna", "Is it still booked?")
@@ -111,7 +112,7 @@ async def test_a_cancelled_call_is_not_booked(make):
 
 
 async def test_a_call_of_another_team_is_not_shown(make):
-    market = await make([book(), PLAIN], [booked()], [PLAIN])
+    market = await make([book(), NAMED], [booked()], [PLAIN])
     await market.hears("yuki", "Yes, tomorrow at two.")
     await market.hears("hanna", "Did you book something?")
     assert len(objections(market)) == 1 and "Yuki" not in market.models.seen("reviewer", 1)

@@ -5,10 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from gatehouse.agents import circles, yes
+from gatehouse.agents import calls, circles, yes
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
 from gatehouse.core import drafts
@@ -153,6 +153,38 @@ class Files:
         event = self.store.one("SELECT n FROM events WHERE id = ?", job.event)
         last, after = circles.nothing_new_since([(one["id"], self.their_words(job.person, one["text"]) or one["subject"]) for one in self.heard(job.person, before=event["n"] + 1)])
         return (last, after) if after > circles.AGAIN else None
+
+    # --- calls ---
+
+    def calls_of(self, person: str | None) -> tuple[list[datetime], list[datetime]]:
+        """The booked calls with this person: those that are still ahead, and those whose time has passed."""
+        ids = self.contacts.same_person(person) or [person]
+        rows = self.store.every(f"SELECT json_extract(proposal, '$.slot') AS slot FROM actions WHERE kind = 'call' AND state = 'done' AND finished_at IS NULL AND person IN ({', '.join('?' * len(ids))}) ORDER BY slot", *ids)
+        booked, lasts = [parse(row["slot"]) for row in rows], timedelta(minutes=self.live.owner["call_minutes"])
+        return [at for at in booked if at + lasts > self.clock.now()], [at for at in booked if at + lasts <= self.clock.now()]
+
+    def names_times(self, person: str | None) -> bool:
+        """Whether our agents write the time of a call themselves, and to a customer."""
+        return person is not None and person not in self.live.own_people and bool(getattr(self.reads, "agents_name_times", False))
+
+    def moves_the_call(self, job: Job, ahead: list[datetime]) -> bool:
+        """Whether their mail asks for another time than the one that is booked."""
+        said = self.store.one("SELECT payload FROM events WHERE id = ?", job.event) if job.event else None
+        said = json.loads(said["payload"]) if said else {}
+        return calls.wants_another(f"{_text(said.get('subject'))}\n{self.their_words(job.person, _text(said.get('text')))}", ahead)
+
+    def no_more_calls(self, person: str | None) -> bool:
+        """Two calls were booked and their time has passed, and they still ask for one. Observed: seven calls with one person, one after the other."""
+        ahead, passed = self.calls_of(person)
+        return not ahead and len(passed) >= calls.MOST_PASSED
+
+    def only_a_call_again(self, job: Job) -> bool:
+        """For a mail that wants one more call after two that have passed, and says nothing else that is new."""
+        if job.kind != "mail.received" or not self.names_times(job.person) or not self.no_more_calls(job.person):
+            return False
+        event = self.store.one("SELECT n FROM events WHERE id = ?", job.event)
+        *before, now = [self.their_words(job.person, one["text"]) or one["subject"] for one in self.heard(job.person, before=event["n"] + 1)] or [""]
+        return calls.only_a_call(now, before)
 
     def their_words(self, person: str | None, text: str) -> str:
         """What they wrote themselves in a mail, without our own mails that they quote."""

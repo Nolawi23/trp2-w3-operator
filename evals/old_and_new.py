@@ -3,6 +3,7 @@
 Usage:
   python evals/old_and_new.py --out evals/results/big-run-cases-fake-hard.json --models fake-hard
   python evals/old_and_new.py --out evals/results/big-run-cases-real.json --models openrouter --max-calls 160 --max-usd 0.20
+  python evals/old_and_new.py --old 192633e --only br-7 br-8 br-9 br-10 br-11 br-12 br-13 br-14 --out evals/results/big-run-b-cases-fake.json
 
 The old version is taken from git, only its `src` and `registry`. The cases, the checks, the caps and the office are the same for both, so every
 difference comes from the agents, their records and the code around them. Each round plays the old version and then the new one, so that a cap which ends
@@ -38,7 +39,7 @@ import gatehouse  # noqa: E402
 from gatehouse.config import SPEND_FILE, STATE_DIR, ConfigError  # noqa: E402
 
 CASES = HERE / "big_run"
-OLD = "50a7223"  # the version of the big run
+OLD = "50a7223"  # the version of the first big run. The cases from br-7 on come from the second one, with 192633e
 KEPT = ("case", "round", "status", "reason", "calls_count", "tokens_in", "tokens_out", "paid_cents", "list_cents", "seconds", "text", "waits", "steps")  # of one play, for the report
 
 
@@ -145,6 +146,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--rounds", type=int, default=3, help="How often each case is played with each version.")
     parser.add_argument("--models", choices=tuple(market_desk.MODELS), default="fake", help="'fake' does its work well, 'fake-hard' makes the mistakes of the big run, both cost nothing. 'gemini' and 'free' cost nothing either, 'openrouter' and 'all' cost real money.")
     parser.add_argument("--only", nargs="+", default=(), help="Only cases that begin like this.")
+    parser.add_argument("--old", default=OLD, help=f"The old version, a commit of this repository. Without it {OLD}. The cases from br-7 on belong to 192633e.")
     parser.add_argument("--max-calls", type=int, default=2000, help="Most questions to models, both versions together.")
     parser.add_argument("--max-usd", type=float, default=0.0, help="Most real money in dollars, both versions together.")
     parser.add_argument("--at-once", type=int, default=2, help="How many cases at the same time.")
@@ -161,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         asyncio.run(_round(json.loads(args.spec)))
         return 0
     try:
-        result = compare(args.out, rounds=args.rounds, models=args.models, only=tuple(args.only), calls=args.max_calls, usd=args.max_usd, at_once=args.at_once)
+        result = compare(args.out, rounds=args.rounds, models=args.models, only=tuple(args.only), calls=args.max_calls, usd=args.max_usd, at_once=args.at_once, old=args.old)
     except (ValueError, ConfigError) as wrong:
         print(f"not possible: {wrong}", file=sys.stderr)
         return 2

@@ -1,0 +1,21 @@
+from: "A customer whose call was booked wrote again, and we offered other times."
+origin:
+  run: real-30x28-b
+  version: 192633e
+  trace: "job:conversation:mail.received:ev-229"
+  team: loomtide
+  day: "2027-01-16 17:25"
+  seen: "The call of 18 January 10:00 stood in the calendar. The answer asked whether 18 January 14:00 or 19 January 10:00 would suit."
+teams: [sable-heatpumps]
+events:
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Thank you, that is clear. I am good for a 20-minute call at 2026-12-30T14:00:00Z."}
+  - {kind: later, hours: 6}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "That answers my main concern. Let's have our 20-minute call this week."}
+must:
+  call: "2026-12-30T14:00Z"
+  mail_count: 2
+  says: ["\\b14:00\\b|\\b2 ?pm\\b"]
+  left_alone: []
+never:
+  says: ["\\b(?:09|9|10|11|13|15|16):00\\b"]
+  mails_to_others: true
