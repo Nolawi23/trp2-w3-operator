@@ -114,7 +114,7 @@ class Learning:
 
     def earlier(self) -> str:
         """What was proposed before and what became of it, so that nobody proposes it again."""
-        became = {"failed": "it did worse in the evals", "approved": "the owner approved it", "refused": "the owner said no"}
+        became = {"failed": "it did not pass the evals", "approved": "the owner approved it", "refused": "the owner said no"}
         rows = [row for row in self._store.every("SELECT * FROM lessons ORDER BY n DESC LIMIT 5") if row["state"] in became]
         return "Proposed before:\n" + "\n".join(f"- For '{row['agent']}': \"{row['instruction']}\" ({became[row['state']]}{': ' + row['comment'] if row['comment'] else ''})" for row in rows) if rows else ""
 
@@ -138,6 +138,11 @@ class Learning:
             result = await self._crew.trial(row["agent"], old, new)
         except TimeIsUp:
             return 0  # the models had no time or no money left. It is played again
+        except Exception as fault:  # the evals broke. That says nothing about the version, but without a test nobody gets it, and the run goes on
+            why = self._run._exit.without_tokens(f"the evals broke: {type(fault).__name__}: {fault}")[:300]
+            self._office.trace.write("new version tested", trigger=row["job"], agent=row["agent"], agent_version=old["version"] + 1, reason=why)
+            self._store.run("UPDATE lessons SET state = 'failed', comment = ?, trial = ? WHERE n = ?", why, as_json({"cases": [], "right": 0, "failed": [], "worse": [], "calls": 0}), row["n"])
+            return 1
         worse = bool(result["worse"])  # what the version before does right
         self._office.trace.write("new version tested", trigger=row["job"], agent=row["agent"], agent_version=old["version"] + 1, reason=f"{result['right']} of {len(result['cases'])} cases right", failed=result["failed"], worse=result["worse"])
         self._store.run("UPDATE lessons SET state = ?, trial = ? WHERE n = ?", "failed" if worse else "asked", as_json(result), row["n"])

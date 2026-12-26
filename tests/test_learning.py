@@ -280,3 +280,19 @@ async def test_a_second_mail_that_is_still_to_come_is_work_ahead(make):
     await market.hears("liv", "Thank you, tell me more.")
     market.run.clock.move_to(market.run.clock.now() + timedelta(days=5))
     assert "outreach" in market.crew.files.can_learn(), "pia has not answered, so a second mail follows"
+
+
+async def test_an_error_in_the_evals_stops_neither_the_run_nor_the_agents(make):
+    """The big run has to go on when an eval breaks. The version was not tested, so nobody gets it."""
+    class Breaks(Trial):
+        async def __call__(self, *args):
+            self.asked.append(args)
+            raise RuntimeError("the folder is gone")
+
+    market = await make(trial=Breaks())
+    await market.later(days=7)
+    await market.later(hours=6)
+    assert [one["state"] for one in lessons(market)] == ["failed"] and len(market.crew.trial.asked) == 1 and market.open_items() == []
+    assert any(line["step"] == "new version tested" and "the folder is gone" in line["reason"] for line in market.trace())
+    await market.hears("liv", "What does it cost?")
+    assert market.jobs()[-1]["state"] == "done"
