@@ -39,7 +39,7 @@ def test_the_real_registry_loads_without_a_problem():
     assert found.get("product", "delivery-harness")["live_commit"] == "e4a03cdc4bacecc47947cda8258b25acf82d9146"
 
 
-WAITS_FOR_THE_OWNER = {"spec-clinic-first-mail"}  # a text that the owner has not approved. Every mail with it waits for a yes. Take it out when it is approved
+WAITS_FOR_THE_OWNER: set[str] = set()  # a text that the owner has not approved. Every mail with it waits for a yes. Take it out when it is approved
 
 
 def test_every_starting_entry_is_approved_by_the_owner():
