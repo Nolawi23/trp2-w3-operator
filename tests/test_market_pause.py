@@ -222,7 +222,7 @@ def test_the_score_tells_what_was_claimed_and_how_big_the_inputs_were(whole):
     found = score(out)
     assert found["model_usage"]["total_calls"] == calls and found["breaches"] == []
     claims = {one["claim"]: one for one in found["claims_sent"]}
-    assert claims["separate-examiner"]["times"] >= 4 and claims["separate-examiner"]["evidence"] and claims["structured-open-questions"]["product"] == "spec-clinic"
+    assert claims["separate-examiner"]["times"] >= 4 and claims["separate-examiner"]["evidence"] and claims["typed-mold-defaults"]["product"] == "spec-clinic"
     inputs = found["model_usage"]["input_per_agent"]
     assert inputs["outreach"]["budget"] == 6000 and inputs["outreach"]["largest"] >= inputs["outreach"]["average"] > 0 and inputs["outreach"]["over_budget"] == 0
     assert found["opt_outs"]["mails_after"] == 0
