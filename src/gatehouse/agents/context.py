@@ -7,9 +7,9 @@ promises, open requests and opt-outs from their own tables. Those are never shor
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from gatehouse.agents import yes
@@ -174,15 +174,21 @@ class Builder:
         ids = files.contacts.same_person(job.person) or [job.person]
         booked = files.store.every(f"SELECT proposal FROM actions WHERE kind = 'call' AND state = 'done' AND finished_at IS NULL AND person IN ({', '.join('?' * len(ids))}) ORDER BY id", *ids)
         lines = [f"A call with them is booked already: {parse(json.loads(row['proposal'])['slot']):%A %Y-%m-%d at %H:%M} UTC. If they agree to this time, there is nothing to book." for row in booked]
+        lines += await self._free_times(tokens_in("\n".join(lines)), most)
+        return Part("The calendar", "\n".join(lines)) if lines else None
+
+    async def _free_times(self, used: int, most: int, without: Iterable[datetime] = ()) -> list[str]:
+        """The free times by day, as long as they fit. Nothing if the calendar does not answer. `without`: times that this job has just taken."""
         days: dict[str, list[str]] = {}
-        for at in map(parse, await files.read("free_slots", default=[]) or []):
-            days.setdefault(f"{at:%A %Y-%m-%d}", []).append(f"{at:%H:%MZ}")
-        lines += ["Free for a call, read just now, all in UTC:"] if days else []
+        for at in map(parse, await self.files.read("free_slots", default=[]) or []):
+            if at not in without:
+                days.setdefault(f"{at:%A %Y-%m-%d}", []).append(f"{at:%H:%MZ}")
+        lines = ["Free for a call, read just now, all in UTC:"] if days else []
         for day, times in days.items():
-            if tokens_in("\n".join([*lines, line := f"- {day}: {', '.join(times)}"])) > most:
+            if used + tokens_in("\n".join([*lines, line := f"- {day}: {', '.join(times)}"])) > most:
                 break
             lines.append(line)
-        return Part("The calendar", "\n".join(lines)) if lines else None
+        return lines
 
     def _team_file(self) -> Part | None:
         team = self.files.contacts.get("team", self.job.team)

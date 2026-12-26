@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC
 
-from gatehouse.agents.context import Builder, Part
+from gatehouse.agents.context import Builder, Part, tokens_in
 from gatehouse.agents.files import Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.job import Job
 from gatehouse.agents.providers import Request
 from gatehouse.core import words as listed
+from gatehouse.core.clock import parse
 from gatehouse.core.proposals import Aim
 from gatehouse.core.text import money, reply
 from gatehouse.core.verdicts import REVIEWER, own_words
@@ -62,6 +64,18 @@ class _ForTheCheck(Builder):
         part.text = "\n".join(filter(None, map(_about_the_text, part.text.split("\n"))))
         return part
 
+    async def _calendar(self, most: int) -> Part | None:
+        """The free times that the writer sees, and how long a call lasts, for a text that can offer one. Only where our agents name the times.
+
+        It asks the calendar again and not the writer, so a time that went away in the meantime is not free here.
+        """
+        if self.job.task.get("kind") not in ("reply", "owed") or not getattr(self.files.reads, "agents_name_times", False):
+            return None
+        lines = [f"It is {self.files.office.clock.now().astimezone(UTC):%A %Y-%m-%d, %H:%M} UTC.", f"A call lasts {self.files.live.owner['call_minutes']} minutes."]
+        taken = [parse(one["slot"]) for one in self.job.task.get("accepted", ())]
+        free = await self._free_times(tokens_in("\n".join(lines)), most, taken)
+        return Part("Our calendar. Free is not booked", "\n".join([*lines, *(free or ["No time is known to be free."])]))
+
     def _order_text(self, row) -> str:
         """Only what code knows about an order. Its text is an agent's own, and it could hold the words of a prospect."""
         asked = self.files.exit.approvals.get(row["approval"]) if row["approval"] else None
@@ -92,7 +106,7 @@ class Reviewer:
         if record is None:
             raise NoAnswer(f"there is no agent '{REVIEWER}'")
         words, live = own_words(proposal), self._files.live
-        task = {"accepted": list(accepted)} | {name: proposal[name] for name in ("answers", "quote") if name in proposal}  # so it sees the decision that the text is about
+        task = {"kind": proposal["kind"], "accepted": list(accepted)} | {name: proposal[name] for name in ("answers", "quote") if name in proposal}  # so it sees the decision that the text is about
         context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team, task=task), record).build()
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))
