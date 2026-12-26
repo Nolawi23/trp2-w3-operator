@@ -215,7 +215,7 @@ def test_no_person_price_or_limit_is_written_in_code():
     owner = found.get("owner", "gatehouse")
     names = {word for p in (owner["owner"], owner["stand_in"], *owner["staff"]) for word in (p["id"], *p["name"].split())}
     amounts = {str(p["cents"]) for p in found.all("price").values()} | {str(found.get("rule", 12)["values"]["cents"])}
-    assert len(names) == 9 and len(amounts) == 3
+    assert len(names) == 9 and len(amounts) == len(found.all("price")) + 1 and len(amounts) >= 3
     for path in [*(REPO_ROOT / "src").rglob("*.py"), *(REPO_ROOT / "scripts").glob("*.py")]:
         words = set(re.findall(r"[A-Za-z]+|\d+", path.read_text(encoding="utf-8").replace("_", "")))
         assert not (names & {w.lower() for w in words} | names & words | amounts & words), path
@@ -248,13 +248,15 @@ def check_evidence(files, *options, env=None):
 
 
 def at_commit(files, commit, extra=()):
-    def change(d):
-        d["live_commit"] = commit
-        for claim in d["claims"]:
-            claim["commit"] = commit
-        d["claims"][0]["evidence"].extend(extra)
+    for path in sorted((files / "products").glob("*.yaml")):
+        def change(d, is_main=path.name == "delivery-harness.yaml"):
+            d["live_commit"] = commit
+            for claim in d["claims"]:
+                claim["commit"] = commit
+            if is_main:
+                d["claims"][0]["evidence"].extend(extra)
 
-    edit(files / "products" / "delivery-harness.yaml", change)
+        edit(path, change)
 
 
 def test_evidence_files_are_looked_up_at_their_commit(files, evidence_repo):
