@@ -130,7 +130,6 @@ _A_TIME = re.compile(  # somebody names a day or a time, or takes one that we of
     r"\d|\b(mon|tues|wednes|thurs|fri|satur|sun)day|\b(mon|tue|wed|thu|fri)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
     r"|\b(today|tomorrow|noon|morning|afternoon|evening|week|day|any ?time|whenever|either|first|second|third|last|that|then|one|two|three|four|five|nine|ten|eleven|twelve)\b", re.IGNORECASE,
 )
-_A_LENGTH = re.compile(r"\b(?:\d+|[a-z]+ty|ten|fifteen)[\s-]*min(?:ute)?s?\b", re.IGNORECASE)  # "a 20-minute call" names no time
 _ONE_PRODUCT = {  # the same tools without a question that has only one answer
     name: {**spec, "parameters": {**spec["parameters"], "properties": {field: schema for field, schema in spec["parameters"]["properties"].items() if field != "product"}}}
     for name, spec in SPECS.items() if "product" in spec["parameters"]["properties"]
@@ -409,7 +408,7 @@ class Desk:
         return outcome
 
     async def _call(self, slot: str, quote: str) -> Outcome:
-        if not _A_TIME.search(_A_LENGTH.sub(" ", quote)):
+        if not _A_TIME.search(quote):
             return Outcome(False, f"write again: '{quote[:80]}' names no day or time, so they have not chosen one. Offer two or three free times in your answer instead")
         if not self._stands_there(quote):
             return Outcome(False, f"write again: '{quote[:80]}' does not stand in their mail. Quote their exact words")

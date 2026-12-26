@@ -105,11 +105,11 @@ async def test_a_booked_call_needs_an_answer_that_names_the_time(make):
     assert "they do not know it yet" in market.models.seen("conversation")
 
 
-async def test_the_length_of_a_call_is_no_time(make):
-    """The cause of the silent one: "20-minute" counted as a time that she had named."""
-    market = await make([books("2026-12-30T14:00Z", "let's book a 20-minute call")], [says("December 30 at 14:00 UTC is free. Does it suit you?")])
+async def test_who_leaves_the_time_to_us_hears_which_one_it_is(make):
+    """As in the run: a call was booked for somebody who had named no time, and the job ended without a word to them."""
+    market = await make([books("2026-12-30T14:00Z", "let's book a 20-minute call"), use("nothing_to_do", reason="It is booked.")], [says("We talk on Wednesday, December 30 at 14:00 UTC.")])
     await market.hears("hanna", "Send over a free slot and let's book a 20-minute call.")
-    assert booked(market) == [] and "names no day or time" in market.models.told("conversation")[0]
+    assert booked(market) == ["2026-12-30T14:00Z"] and market.sent() == ["We talk on Wednesday, December 30 at 14:00 UTC. Gatehouse"]
 
 
 # --- d: no third one ---
