@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
+from gatehouse.agents.first_mails import FirstMails
 from gatehouse.agents.files import ABOUT_THE_FIT, Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, Moved, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.heartbeat import Heartbeat
@@ -47,6 +48,7 @@ class Crew:
         self.files = Files(self._office, self._exit, self._reads, self.timing)
         self.reviewer = Reviewer(self.files, self.gateway)
         self.loop = Loop(self.files, self.gateway, self.reviewer, self._store.path.with_name(f"{self._store.path.stem}.jobs.db"), self._at)
+        self.first_mails = FirstMails(self, run)
         self.heartbeat = Heartbeat(self, run)
         run.second_check(self.reviewer.ask)
 
@@ -275,6 +277,8 @@ class Crew:
         kept, done_well = result["kept"], result["end"] == "enough"
         if not done_well:
             kept = [one for one in kept if one["tool"] in _SAFE]
+        if job.kind == "plan":
+            self.first_mails.planned(job, kept)  # before its tasks are jobs
         for one in sorted(kept, key=lambda one: one["tool"] != "opt_out"):
             if note := getattr(self, f"_note_{one['tool']}", None):
                 note(job, one)
@@ -301,6 +305,7 @@ class Crew:
             return await self._once_more(job, "; ".join(f"{one['tool']}: {why}" for one, why in not_out))
         for one, why in not_out:
             self._hand_over(job, {"draft": one["proposal"].get("text", ""), "reasons": [why], "end": "it did not fit twice"})
+        self.first_mails.ended(job, result | ({"kept": [], "end": "it did not fit twice", "reasons": [why for _, why in not_out]} if not_out else {}))
         await self._is_done(job, result)
 
     def _news_by_code(self, job: Job) -> dict | None:
@@ -335,6 +340,7 @@ class Crew:
                 self._run.event_done(job.event)
             if any(one["tool"] == "forget_me" for one in result["kept"]):
                 self._run.forget_person(job.person, job.trigger)
+                self._store.run("DELETE FROM control WHERE key = ?", f"no_mail:{job.team}")  # it may say why nobody wrote to them
         self._over += 1
         self._at("before_thread_deleted", job.id)
         await self.loop.forget(job.thread)
@@ -411,10 +417,16 @@ class Crew:
             self._remember(job, "prospect", one["team"], "fit", f"yes, {product}. {self._office.name(job.person)} decided it.")
         about = f"{one['person']}:{self.files.campaign}:{one['task']['step']}" if one.get("person") and "step" in one["task"] else one["team"]
         task = one["task"] | {"plan": job.id}  # so a forecast is scored with the people of its own plan
-        before = self._store.one("SELECT outcome FROM jobs WHERE id = ? AND state = 'done'", f"job:{one['agent']}:task:{about}")
-        if before and "hand_to_owner" in (json.loads(before["outcome"] or "{}").get("tools") or ()):  # it wrote nothing, and the owner has answered since
+        if why := [f"{self._office.name(old['person'])}: {old['why']}" for old in self.files.tries(one["team"]) if old["person"]]:
+            task["last_time"] = f"no mail came of it. {'; '.join(why)}"
+        if self._store.one("SELECT 1 FROM jobs WHERE id = ? AND state = 'done'", f"job:{one['agent']}:task:{about}"):  # it wrote nothing, else this person could not get a first mail now
             about = f"{about}:{job.trigger}"
-        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=task)
+        if self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=task):
+            return
+        there = self._store.one("SELECT state, json_extract(task, '$.plan') AS plan FROM jobs WHERE id = ?", f"job:{one['agent']}:task:{about}")
+        if there["plan"] != job.id:  # after a crash it is there because of this very job
+            why = "the same task is still open" if there["state"] != "done" else "the same task is over already"
+            self._office.trace.write("task not given", trigger=job.trigger, agent=job.agent, action=job.id, team=one["team"], person=one.get("person"), reason=f"{one['agent']}: {why}")
 
     def _note_propose_change(self, job: Job, one: dict) -> None:
         self.heartbeat.learning.propose(job, one["agent"], one["instruction"], one["why"])

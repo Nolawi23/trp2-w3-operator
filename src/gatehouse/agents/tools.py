@@ -174,7 +174,7 @@ class Desk:
         """Only receivers, teams and people that can be in a plan. Observed: a model gave tasks to itself, and to somebody who had our mail already.
         The model sees every field as needed, but a task without one is left out alone and does not cost the others."""
         fields = tool["parameters"]["properties"]
-        items, openings = fields["tasks"]["items"], self.files.openings()
+        items, openings = fields["tasks"]["items"], self.files.choices()
         choices = {"agent": self.files.writers(), "team": list(openings), "person": [person for people in openings.values() for person in people], "product": self.files.products}
         named = {name: {**field, "enum": choices[name]} if choices.get(name) else field for name, field in items["properties"].items() if name != "product" or len(self.files.products) > 1}
         return {**tool, "parameters": {**tool["parameters"], "properties": {**fields, "tasks": {**fields["tasks"], "items": {**items, "required": ["agent", "team", "person", "what"], "properties": named}}}}}
@@ -530,8 +530,12 @@ class Desk:
         if not expected.ok:
             return expected
         self.kept[expected.keep["key"]] = {"tool": "forecast", **expected.keep}
-        given, left_out = 0, []
+        given, left_out, first = 0, [], self.files.without_a_mail()
+        wait = [team for team in first if team not in {task["team"] for task in tasks}]
         for task in tasks:
+            if wait and task["team"] not in first and self.files.in_touch(task["team"]):
+                left_out.append(f"{task['team']}: they have a mail already, and teams without one come first: {', '.join(wait[:12])}")
+                continue
             outcome = await self._assign_task(**{"what": "The first mail.", **task})
             if outcome.ok:
                 given += 1

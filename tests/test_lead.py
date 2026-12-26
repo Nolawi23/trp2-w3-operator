@@ -90,7 +90,11 @@ async def test_after_some_hours_they_go_out_without_the_answers(make):
 
 
 async def test_a_plan_a_day_and_only_when_something_changed(make):
+    """When every team has its mail or is held. As long as one is left there is a plan every day: tests/test_no_team_is_forgotten.py."""
     market = await world(make, lead=lambda request: QUESTIONS if asks_first(request) else assign(("nordwerk", "liv")) if ":plan:2026-12-28" in request.job else NOTHING)
+    market.reads.directory = {"nordwerk": {**DIRECTORY["nordwerk"], "people": [*DIRECTORY["nordwerk"]["people"], {"id": "ola", "name": "Ola Berg", "address": "ola@nordwerk.example"}]}}
+    for team in TEAMS:
+        market.run.contacts.mark("hold", team=team, because="a customer already", source="t")
     await market.event("tick", {})
     await market.later(hours=5)
     plans = [job["id"] for job in market.jobs() if ":plan:" in job["id"]]
@@ -285,6 +289,7 @@ async def test_a_report_every_week_with_numbers_from_the_store(make):
 
 async def test_the_goal_in_danger_is_told_once(make):
     market = await make(Models(lead=NOTHING))
+    market.run.contacts.mark("hold", team="quayside-freight", because="a customer already", source="t")
     for person in ("hanna", "yuki"):
         await market.write(call(person, "2026-12-30T14:00Z" if person == "hanna" else "2026-12-30T15:00Z"))
     await market.later(days=7, minutes=1)

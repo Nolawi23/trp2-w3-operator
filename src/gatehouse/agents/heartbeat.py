@@ -119,7 +119,8 @@ class Heartbeat:
         ) is None
 
     def _plan(self) -> int:
-        """Once a day at most, only when something changed since the last plan or that one failed, and not while research is still at work."""
+        """Once a day at most, and not while research is still at work. As long as teams without a first mail are left there is a plan every day, whatever else
+        changed. Observed: 20 of 30 teams were left, nothing changed, and there was no plan for three weeks. Without them only when something changed or a plan failed."""
         receiver, today = self._crew.receiver("plan"), stamp(self._office.clock.now())[:10]
         if receiver is None or not self.may_write_first() or self._store.one("SELECT 1 FROM jobs WHERE id = ?", f"job:{receiver[0]}:plan:{today}"):
             return 0
@@ -128,14 +129,19 @@ class Heartbeat:
             return 0
         tables = ("SELECT person, stage FROM stages ORDER BY person", "SELECT what, id, lifted_at FROM marks ORDER BY n", "SELECT id FROM memory WHERE key = 'fit' AND replaced_by IS NULL ORDER BY id")
         seen = hash_of([teams, self._store.get("campaign"), *([list(row) for row in self._store.every(sql)] for sql in tables)])
-        last = self._store.one("SELECT json_extract(outcome, '$.end') AS end FROM jobs WHERE kind = 'plan' AND state = 'done' ORDER BY n DESC LIMIT 1")
-        failed = last["end"] if last and last["end"] != "enough" else None  # nothing came of it, so what it saw is still to be planned
-        if seen == self._store.get("plan_saw") and not failed:
+        ends = [row["end"] for row in self._store.every("SELECT json_extract(outcome, '$.end') AS end FROM jobs WHERE kind = 'plan' AND state = 'done' ORDER BY n DESC LIMIT 2")]
+        failed = ends[0] if ends and ends[0] != "enough" else None  # nothing came of it, so what it saw is still to be planned
+        twice, left = len(ends) == 2 and "enough" not in ends, self._crew.first_mails.left()
+        if seen == self._store.get("plan_saw") and not left and (not failed or twice):
             return 0
         self._store.set("plan_saw", seen)
         if not self._crew.files.openings():
             return 0  # there is nobody to choose, so no model is asked
+        if left:
+            self._office.trace.write("teams left", reason=left)
         what = "Plan this day with one `plan_day`: what you expect, and a task for every team below that fits and that \"can get a first mail\". Only one call counts, so leave none for later. If nobody should get one today, use `nothing_to_do`."
+        if again := self._crew.first_mails.passed_over():
+            what += f" These teams were left out before: {', '.join(again)}. Whoever is left out once more goes to the owner."
         return self._crew.add(receiver[0], "plan", today, task={"what": what, **({"last_time": failed} if failed else {}), **_skill(receiver)})
 
     async def stages(self) -> None:

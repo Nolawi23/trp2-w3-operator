@@ -264,7 +264,7 @@ class Builder:
         """Every team in one line, for the plan. Whom it can choose stands first. The lines get shorter until all of them fit:
         observed, the cut in the middle of a long list took out six teams, and two that fitted never got a mail."""
         most = next(source["max_tokens"] for source in self.record["context"]["sources"] if source["id"] == "stages")
-        choices = self.files.openings() if self.job.kind == "plan" else {}
+        choices = self.files.choices() if self.job.kind == "plan" else {}
         for width in (200, 120, 60, 0):
             text = "\n".join(self._team_lines(choices, width))
             if tokens_in(text) <= most:
@@ -288,7 +288,8 @@ class Builder:
             fit = harmless(known[0]["value"]) if known else "not looked at yet"
             state = quiet or (f"Closed: {fit}" if self.files.closed(team["id"]) else f"Fit: {fit}")
             state = state if width == 200 or len(state) <= width + 80 else f"{state[:width + 80].rstrip()}..."
-            lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''}{can} People: {'; '.join(people) or 'nobody known'}")
+            tried = "".join(f" No mail came of it on {one['at'][:10]} for {harmless(self.files.name(one['person']))}: {harmless(one['why'][:width + 60])}" for one in self.files.tries(team["id"])[-2:] if one["person"]) if team["id"] in openings else ""
+            lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''}{tried}{can} People: {'; '.join(people) or 'nobody known'}")
         return lines
 
     # --- the offer ---

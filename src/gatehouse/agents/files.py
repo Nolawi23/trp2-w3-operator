@@ -240,18 +240,45 @@ class Files:
         """The agents that take the task of a first mail."""
         return [id for id, agent in sorted(self.live.all("agent").items()) if agent["tools"].get("mail", "never") != "never" and any(trigger.get("task") for trigger in agent["triggers"])]
 
-    def openings(self) -> dict[str, list[str]]:
-        """Who can get a first mail now, by team: the same check that a task has to pass."""
+    def openings(self, *, untouched: bool = False) -> dict[str, list[str]]:
+        """Who can get a first mail now, by team: the same check that a task has to pass. `untouched`: only teams that have heard nothing from us."""
         found, writer = {}, next(iter(self.writers()), None)
         for row in self.store.every("SELECT id FROM contacts WHERE kind = 'team' ORDER BY rowid") if writer else ():
             team = row["id"]
-            if self.closed(team):
+            if self.closed(team) or untouched and self.in_touch(team):
                 continue
             named = [None] if len(self.products) < 2 or product_of(self.store, self.live, team) else self.products  # not clear yet: the lead may name one
             people = [person for person in self.people_of(team) if any(self.may_assign(writer, team, person, "x", product=product, forecast=True)[1] is None for product in named)]
             if people:
                 found[team] = people
         return found
+
+    def in_touch(self, team: str | None) -> bool:
+        """Whether anything of ours has gone to this team, or waits to go: a first mail, or an answer or a call because they wrote first."""
+        return self.store.one("SELECT 1 FROM actions WHERE kind IN ('mail', 'reply', 'owed', 'call', 'pilot') AND state NOT IN ('refused', 'replaced') AND team = ?", team) is not None
+
+    def has_first_mail(self, person: str | None) -> bool:
+        return self.store.one("SELECT 1 FROM actions WHERE kind = 'mail' AND state NOT IN ('refused', 'replaced') AND person = ?", person) is not None
+
+    def tries(self, team: str | None) -> list[dict]:
+        """What came to nothing for this team: {job, person, why, at}. Without a person the lead left the team out of a plan."""
+        return self.store.get(f"no_mail:{team}", [])
+
+    def without_a_mail(self) -> dict[str, list[str]]:
+        """The teams that can get a first mail and have heard nothing from us, those with a try behind them first. A team whose product the owner was asked about is with the owner."""
+        def is_with_the_owner(team: str) -> bool:
+            return len(self.products) > 1 and product_of(self.store, self.live, team) is None and self.store.get(f"unclear:{team}") is not None
+
+        found = {}
+        for team, people in self.openings(untouched=True).items():
+            if not is_with_the_owner(team):
+                tried = {one["person"] for one in self.tries(team)}
+                found[team] = sorted(people, key=lambda person: person in tried)  # the second try goes to somebody else, if there is one
+        return dict(sorted(found.items(), key=lambda one: -len(self.tries(one[0]))))
+
+    def choices(self) -> dict[str, list[str]]:
+        """Whom a plan can choose. Second people of a team come when every team has had its turn."""
+        return self.without_a_mail() or self.openings()
 
     @property
     def campaign(self) -> str:
