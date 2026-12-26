@@ -281,7 +281,7 @@ async def test_after_a_stop_no_model_is_asked_and_after_the_resume_the_job_goes_
 
 
 async def test_a_slot_that_is_taken_by_now_gets_one_new_attempt(make):
-    calls = [[use("call", slot="2026-12-29T14:00Z", quote="tomorrow at two"), *ANSWER], [use("call", slot="2026-12-29T15:00Z", quote="tomorrow at two"), *ANSWER]]
+    calls = [[use("call", slot=f"2026-12-29T{hour}:00Z", quote="tomorrow at two"), use("reply", text=f"Hello {{{{person.name}}}}, we talk tomorrow at {hour}:00 UTC. {{{{business}}}}", claims=[])] for hour in (14, 15)]
     market = await make(Models(conversation=calls))
     inner = market.run._exit.perform
 
