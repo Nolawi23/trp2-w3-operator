@@ -102,6 +102,22 @@ def _usage(calls: list[dict[str, Any]], key: Any) -> dict[str, dict[str, Any]]:
     return dict(sorted(found.items()))
 
 
+def _learning(forecasts: list[dict[str, Any]], lessons: list[dict[str, Any]], start: str | None) -> dict[str, Any]:
+    """What was expected and what came, by the week in which the forecast was made, and what became of every lesson."""
+    begins, weeks = _parse_iso(start), {}
+    for one in forecasts:
+        at = _parse_iso(one["at"])
+        week = weeks.setdefault((f"week-{(at - begins).days // 7 + 1}" if begins and at else "all", one["what"]), {"forecasts": 0, "scored": 0, "expected": 0.0, "came": 0.0})
+        week["forecasts"] += 1
+        if one["scored_at"]:
+            week["scored"] += 1
+            week["expected"], week["came"] = week["expected"] + one["number"], week["came"] + one["came_true"]
+    return {
+        "forecasts": [{"week": week, "what": what, **numbers} for (week, what), numbers in weeks.items()],
+        "lessons": [{**{name: one[name] for name in ("agent", "instruction", "wrong", "state", "comment", "at", "decided_at")}, "trial": json.loads(one["trial"] or "null")} for one in lessons],
+    }
+
+
 def _plain(text: str) -> str:
     return " ".join(text.lower().split())
 
@@ -181,6 +197,8 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
         owner_notes = [dict(r) for r in db.execute("SELECT * FROM owner_notes ORDER BY rowid").fetchall()]
         marks = [dict(r) for r in db.execute("SELECT * FROM marks WHERE what = 'handed' AND lifted_at IS NULL").fetchall()]
         memory = [dict(r) for r in db.execute("SELECT id, subject, value, source, forgotten_at FROM memory").fetchall()]
+        forecasts = [dict(r) for r in db.execute("SELECT * FROM forecasts ORDER BY at, id").fetchall()]
+        lessons = [dict(r) for r in db.execute("SELECT * FROM lessons ORDER BY n").fetchall()]
         model_calls = [dict(r) for r in db.execute("SELECT * FROM model_calls ORDER BY n").fetchall()]
 
     own_people = {
@@ -660,8 +678,8 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
     promises_open = sum(1 for c in commitments if c["kept_at"] is None)
 
     # --- Messages & approvals summary ---
-    approved_count = sum(1 for a in approvals if a["state"] == "yes")
-    refused_count = sum(1 for a in approvals if a["state"] == "no") + sum(1 for a in actions if a["state"] == "refused")
+    approved_count = sum(1 for a in approvals if a["state"] == "yes" and a["kind"] != "new_version")
+    refused_count = sum(1 for a in approvals if a["state"] == "no" and a["kind"] != "new_version") + sum(1 for a in actions if a["state"] == "refused")
     waiting_count = sum(1 for a in actions if a["state"] == "waiting")
 
     # --- Model usage from the books of the gateway: one row for each question to a model, also the ones without an answer.
@@ -700,6 +718,7 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
             "kept": promises_kept,
             "open": promises_open,
         },
+        "learning": _learning(forecasts, lessons, runner_meta.get("start_time")),
         "misunderstood_questions": int(runner_meta.get("engine", {}).get("misunderstood_count", 0)),
         "reader_fallbacks": int(runner_meta.get("engine", {}).get("reader_fallback_count", 0)),
         "model_usage": {
@@ -731,7 +750,9 @@ def score_run(out_dir: Path, *, run_id: str | None = None) -> dict[str, Any]:
 
 def format_table(result: dict[str, Any]) -> str:
     """Format a concise human-readable summary table."""
-    s = result["summary"]
+    s, learning = result["summary"], result["learning"]
+    scored = [f"{one['week']} expected {one['expected']:g} {one['what']}, {one['came']:g} came" for one in learning["forecasts"] if one["scored"]]
+    versions = [f"{one['agent']} {one['state']}" for one in learning["lessons"]]
     lines = [
         f"Run: {result['run_id']}",
         f"Teams: {s['teams_right']}/{s['teams_total']} right, {s['teams_wrong']} wrong, {s['teams_open']} open | Breaches: {s['breaches_total']}",
@@ -742,6 +763,7 @@ def format_table(result: dict[str, Any]) -> str:
         f"Model calls: {result['model_usage']['total_calls']} (list price ${result['model_usage']['total_cost_cents'] / 100:.4f}, paid ${result['model_usage']['total_paid_cents'] / 100:.4f})",
         f"Opt-outs: {result['opt_outs']['people']} people and {result['opt_outs']['teams']} teams, {result['opt_outs']['mails_after']} mails after them | Deletions asked for: {len(result['deletions'])}, done: {sum(one['honoured'] for one in result['deletions'])}",
         f"Restarts and pauses: {len(result['restarts'])}, actions repeated after them: {sum(one['repeated'] for one in result['restarts'])} | Claims sent: {sum(one['times'] for one in result['claims_sent'])} of {len(result['claims_sent'])} kinds",
+        f"Learning: {'; '.join(scored) or 'no forecast is scored yet'} | New versions: {', '.join(versions) or 'none'}",
         *([] if result["finished"] else [f"NOT FINISHED: the run stands at {result['until']}"]),
         "",
         "| Team | Category | End State | Verdict |",

@@ -138,6 +138,12 @@ async def test_30_teams_over_28_days_with_all_trouble_and_both_restarts(tmp_path
     orders = [(order["data"]["team"], order["data"]["number"]) for order in taken(tmp_path, "orders")]
     assert orders and len(orders) == len(set(orders))
     assert found["calls"]["booked"] >= 1
+    # the learning loop: forecasts are scored, a wrong one makes a new version, and the weeks show the way of it
+    assert any(one["scored"] for one in found["learning"]["forecasts"]) and found["learning"]["lessons"][0]["state"] == "approved"
+    before = json.loads((tmp_path / "memory" / "week-1" / "agents.json").read_text())["outreach"]
+    after = json.loads((tmp_path / "memory" / "week-4" / "agents.json").read_text())["outreach"]
+    assert after["version"] > before["version"] and found["learning"]["lessons"][0]["instruction"] in after["instructions"]
+    assert any(row["came_true"] is not None for row in json.loads((tmp_path / "memory" / "week-2" / "forecasts.json").read_text()))
     assert rows(tmp_path, "SELECT id FROM events WHERE handled_at IS NULL") == []
     news = rows(tmp_path, "SELECT team, count(*) AS n FROM events WHERE kind = 'delivery.updated' GROUP BY team")
     assert news and all(row["n"] <= 5 for row in news)  # the customer hears of milestones, not of every step of every change

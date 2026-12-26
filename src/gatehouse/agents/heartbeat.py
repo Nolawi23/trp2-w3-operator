@@ -11,6 +11,7 @@ from typing import Any
 
 from gatehouse.agents.context import Builder
 from gatehouse.agents.job import Job
+from gatehouse.agents.learning import Learning
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.proposals import CODE, FIRST_CAMPAIGN, behind, product_of
 from gatehouse.core.store import hash_of
@@ -19,6 +20,7 @@ from gatehouse.core.store import hash_of
 class Heartbeat:
     def __init__(self, crew: Any, run: Any):
         self._crew, self._run, self._store, self._office = crew, run, run.store, run._office
+        self.learning = Learning(crew, run)
 
     async def beat(self) -> None:
         """One look at everything. What it finds becomes an event or a job with a fixed id, so looking twice does no harm."""
@@ -26,7 +28,7 @@ class Heartbeat:
             return
         found = {
             "decisions": await self._decisions(), "news of orders": await self._orders(), "new teams": await self._teams(), "questions to our own people": self._ask_first(),
-            "promises": self._promises(), "follow-ups": self._follow_ups(), "reports": await self._reports(), "plan": self._plan(),
+            "lessons": await self.learning.beat(), "promises": self._promises(), "follow-ups": self._follow_ups(), "reports": await self._reports(), "plan": self._plan(),
         }
         due = {name: n for name, n in found.items() if n}
         self._office.trace.write("heartbeat", reason=", ".join(f"{n} {name}" for name, n in due.items()) or "nothing is due")
@@ -185,9 +187,11 @@ class Heartbeat:
             return 0
         waiting = self._store.every("SELECT id, item FROM approvals WHERE state = 'open' ORDER BY rowid")
         stages = self._store.every("SELECT stage, count(*) AS n FROM stages GROUP BY stage ORDER BY n DESC")
+        learned = [f"We expected {one['expected']:g} {one['what']}, {one['came']:g} came." for one in self.learning.summary()]
+        learned += [f"New for the agent '{row['agent']}' since {row['decided_at'][:10]}: {row['instruction']}" for row in self._store.every("SELECT * FROM lessons WHERE state = 'approved' ORDER BY n")]
         lines = [
             f"Report of week {week}" if weekly else "The goal is at risk", "", f"{self._office.live.owner['goal']['text']}: {numbers['calls']} of {numbers['target']} so far. Day {numbers['day']} of {numbers['days']}.",
-            f"At this pace we end with {numbers['pace']:g}." + (" The goal is at risk." if at_risk and weekly else ""), *(["", "People: " + ", ".join(f"{row['n']} {row['stage'].replace('_', ' ')}" for row in stages)] if stages else []),
+            f"At this pace we end with {numbers['pace']:g}." + (" The goal is at risk." if at_risk and weekly else ""), *(["", "People: " + ", ".join(f"{row['n']} {row['stage'].replace('_', ' ')}" for row in stages)] if stages else []), *(["", *learned] if learned else []),
             "", *(["Waits for you:", *(f"- {json.loads(row['item'])['action']} ({row['id']})" for row in waiting)] if waiting else ["Nothing waits for you."]),
         ]
         await self._run.perform({"kind": "report", "about": f"week-{week}" if weekly else f"risk-{stamp(self._office.clock.now())[:10]}", "text": "\n".join(lines)}, CODE)

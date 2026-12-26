@@ -42,6 +42,8 @@ def write_week(out_dir: Path, week: int, run: Run, stages: dict[str, Any], begin
     _write(folder / "stages.json", stages)
     _write(folder / "marks.json", [dict(row) for row in every("SELECT * FROM marks ORDER BY n")])
     _write(folder / "forecasts.json", [dict(row) for row in every("SELECT * FROM forecasts ORDER BY at, id")])
+    _write(folder / "lessons.json", [{**dict(row), "trial": json.loads(row["trial"] or "null")} for row in every("SELECT * FROM lessons ORDER BY n")])
+    _write(folder / "agents.json", {id: {name: record[name] for name in ("version", "instructions", "lineage")} for id, record in sorted(run.live.all("agent").items())})
     _lines(folder / "trace.jsonl", (line for line in read_trace(out_dir, run) if begins <= line["virtual_time"] < ends))
     forgotten = {entry["id"] for entry in memory if entry["forgotten_at"]}
     for older in sorted(Path(out_dir).glob("memory/week-*/memory.json")):

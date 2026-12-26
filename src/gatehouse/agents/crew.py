@@ -17,6 +17,7 @@ from gatehouse.agents.files import Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, Moved, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.heartbeat import Heartbeat
 from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
+from gatehouse.agents.learning import Trial
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.reviewer import Reviewer
 from gatehouse.core.alike import alike
@@ -27,7 +28,7 @@ from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.reads import Reads
 from gatehouse.registry import rule_text
 
-RANK = {"mail.received": PEOPLE, "chat.message": PEOPLE, "approval.decided": OWED, "delivery.updated": OWED, "owed": OWED, "follow_up": FOLLOW_UP, "ask_first": NEW, "task": NEW, "plan": PLAN}
+RANK = {"mail.received": PEOPLE, "chat.message": PEOPLE, "approval.decided": OWED, "delivery.updated": OWED, "owed": OWED, "follow_up": FOLLOW_UP, "ask_first": NEW, "task": NEW, "plan": PLAN, "lesson": PLAN}
 _SAFE = ("opt_out", "decline", "hold", "remember", "note_rule", "forget_me", "hand_to_owner")  # what counts also when the job did not work out
 _ABOUT_THE_FIT = re.compile(r"\b(?:products?|fits?|stack)\b", re.IGNORECASE)  # which of our products a team needs, or whether any
 _FIRST = ("reply", "owed", "mail", "call")  # what people wait for goes out before what the owner has to decide
@@ -37,6 +38,7 @@ class Crew:
     def __init__(self, gateway: Gateway, reads: Reads | None = None):
         self.gateway, self._reads, self.timing = gateway, reads, gateway.timing
         self._tasks: dict[str, tuple[Job, asyncio.Task]] = {}
+        self.trial: Trial | None = None  # plays the evals with a new version of an agent record. Without it no version is proposed to the owner
         self._over = 0  # jobs that ended, to see whether something new can be due
 
     def join(self, run: Any) -> None:
@@ -397,7 +399,10 @@ class Crew:
             self._remember(job, "prospect", one["team"], "product", product)
             self._remember(job, "prospect", one["team"], "fit", f"yes, {product}. {self._office.name(job.person)} decided it.")
         about = f"{one['person']}:{self.files.campaign}:{one['task']['step']}" if one.get("person") and "step" in one["task"] else one["team"]
-        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=one["task"])
+        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=one["task"] | {"plan": job.id})  # so a forecast is scored with the people of its own plan
+
+    def _note_propose_change(self, job: Job, one: dict) -> None:
+        self.heartbeat.learning.propose(job, one["agent"], one["instruction"], one["why"])
 
     def _note_note_rule(self, job: Job, one: dict) -> None:
         who, live = self._office.live.own_people.get(job.person, "Somebody of your team"), self._office.live

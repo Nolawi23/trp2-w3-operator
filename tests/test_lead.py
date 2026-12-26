@@ -32,7 +32,7 @@ def task(team, person, **more):
 
 
 def plan(*tasks, until="2027-01-05"):
-    return [use("plan_day", forecast={"what": "answers to the first mails", "number": 1, "until": until}, tasks=list(tasks))]
+    return [use("plan_day", forecast={"what": "answers", "number": 1, "until": until}, tasks=list(tasks))]
 
 
 @pytest.fixture
@@ -191,7 +191,7 @@ async def test_a_forecast_is_saved(make):
     await market.event("tick", {})
     await market.later(hours=5)
     [row] = market.run.store.every("SELECT * FROM forecasts")
-    assert (row["what"], row["number"], row["until"], row["campaign"]) == ("answers to the first mails", 1, "2027-01-05", "1")
+    assert (row["what"], row["number"], row["until"], row["campaign"]) == ("answers", 1, "2027-01-04", "1"), "a week at most"
 
 
 async def test_a_task_for_a_team_that_is_on_hold_by_now_asks_no_model(make):

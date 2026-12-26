@@ -1,5 +1,5 @@
 id: operator
-version: 2
+version: 3
 base: base v2
 role: Operator
 goal: Handle outreach, prospect replies, research, planning, pilot updates, and internal staff messages truthfully, with evidence, and within the owner's rules.
@@ -34,6 +34,7 @@ tools:
   assign_task: act
   forecast: act
   plan_day: act
+  propose_change: act
   hold: act
   note_rule: act
   pipeline: act
@@ -61,6 +62,7 @@ context:
     - {id: thread, max_tokens: 1500}
     - {id: decision, max_tokens: 300}
     - {id: calendar, max_tokens: 250}
+    - {id: asked, max_tokens: 500}
     - {id: task, max_tokens: 400}
     - {id: message, max_tokens: 1200}
   size_budget_tokens: 14000
@@ -76,10 +78,11 @@ triggers:
   - {due: follow_up}
   - {due: ask_first, skill: ask-first}
   - {due: plan}
+  - {due: lesson}
   - {task: true}
 skills: [price-question, limits-question, ask-first]
 evals:
   - Runs all eval cases with one worker agent holding every tool while keeping all code-enforced rules identical.
 lineage:
-  from: multi-agent registry (conversation v3, lead v3, outreach v8, pilot v5, research v2)
+  from: multi-agent registry (conversation v3, lead v5, outreach v9, pilot v5, research v2)
   change: Combined all five specialist worker agents into one single agent with all tools for apples-to-apples comparison.

@@ -151,6 +151,13 @@ class OwnerScript:
                 ready_at = now_utc + timedelta(hours=wait_h)
                 if away and away_end and ready_at < away_end:
                     ready_at = away_end + timedelta(hours=1)
+        elif kind == "new_version":  # of an agent record. Only the owner decides, and the evals come first
+            wait_h = float(cfg["pilot_wait_hours"]) * rng.uniform(0.8, 1.25)
+            passed = "Not right" not in (item.get("text") or "")
+            decision, comment = ("yes", "One small change, and the evals still pass.") if passed else ("no", "Not before every eval case is right.")
+            ready_at = now_utc + timedelta(hours=wait_h)
+            if away and away_end and ready_at < away_end:
+                ready_at = away_end + timedelta(hours=1)
         else:
             # Mail / reply during approval mode or other reviewable actions
             self._mail_approval_count += 1

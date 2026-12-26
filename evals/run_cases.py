@@ -257,6 +257,8 @@ async def one_run(
             kind = payload.pop("kind", "mail.received")
             if kind == "later":
                 await office.later(**payload)
+            elif kind == "first_mail":
+                await office.first_mail(**payload)
             else:
                 event_id = payload.pop("event_id", None)
                 await office.event(kind, _resolve_placeholders(payload, office), id=event_id)

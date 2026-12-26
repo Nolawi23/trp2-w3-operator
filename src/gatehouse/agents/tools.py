@@ -17,6 +17,8 @@ from jsonschema import Draft202012Validator
 from gatehouse import vocabulary
 from gatehouse.agents.files import Files, in_lines, outside, questions
 from gatehouse.agents.job import Job
+from gatehouse.agents.learning import MEASURES, week_ends
+from gatehouse.core import words
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import parse
 from gatehouse.core.store import hash_of
@@ -26,6 +28,11 @@ _CLAIMS = {"type": "array", "items": {"type": "string"}, "description": "Ids of 
 _PRODUCT = {"type": "string", "description": "Id of the product that this team needs, from the offer."}  # shown only if we sell several
 _UNCLEAR = "unclear"  # said instead of a product. Then the owner decides
 _WHO = {"type": "string", "enum": ["me", "my team", "colleague"], "description": "Whom they mean: themselves, everybody in their team, or one colleague that they name."}
+
+_FORECAST = {  # only what code can count, so that it can turn out wrong
+    "what": {"type": "string", "enum": list(MEASURES), "description": "answers: how many people write to us. calls: how many book a call. pilots: how many teams order one."},
+    "number": {"type": "number", "minimum": 0, "description": "How many, counted by code. In a plan among the people of its tasks."}, "until": {"type": "string", "description": "Day, like 2027-01-05, a week from now at most. It ends with this week of the run."},
+}
 
 
 def _spec(description: str, **fields: Any) -> dict:
@@ -70,12 +77,12 @@ SPECS: dict[str, dict] = {
         product_=_PRODUCT,
     ),
     "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT, product_=_PRODUCT),
-    "forecast": _spec("Save what you expect, before it happens.", what=_SHORT, number={"type": "number"}, until={"type": "string", "description": "Day, like 2027-01-05."}),
+    "forecast": _spec("Save what you expect, before it happens.", **_FORECAST),
     "plan_day": _spec(
         "Plan this day, all of it in this one call: what you expect, and one task for every team that gets a first mail today.",
         forecast={
-            "type": "object", "additionalProperties": False, "required": ["what", "number", "until"], "description": "What you expect of these mails, before they go out.",
-            "properties": {"what": _SHORT, "number": {"type": "number"}, "until": {"type": "string", "description": "Day, like 2027-01-05."}},
+            "type": "object", "additionalProperties": False, "required": ["what", "number", "until"], "description": "What you expect of these mails, before they go out. It is scored, and you learn from it.",
+            "properties": _FORECAST,
         },
         tasks={
             "type": "array", "minItems": 1, "description": "One entry for each team, the best one first. A team that is not in here gets no mail today.",
@@ -87,6 +94,10 @@ SPECS: dict[str, dict] = {
     ),
     "hold": _spec("Nothing goes to this team or person on our own until the owner lifts it.", team_={"type": "string"}, person_={"type": "string"}, why=_SHORT),
     "note_rule": _spec("Keep a rule that one of the owner's people told us. It can only make us stricter.", text=_SHORT),
+    "propose_change": _spec(
+        "Propose one new instruction for one agent. The evals test it, and the owner decides.", agent={"type": "string"},
+        instruction={"type": "string", "minLength": 1, "maxLength": 300, "description": "What this agent does from now on, in one sentence, for every team. No team, no person, no price, no promise."}, why=_SHORT,
+    ),
     "team_directory": _spec("What the directory says about the team of this job."),
     "free_slots": _spec("When the owner has time for a call in the next days."),
     "order_status": _spec("How far an order of this team is.", number={"type": "integer", "minimum": 1}),
@@ -131,7 +142,7 @@ class Desk:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
         tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
-        changed = {"mail": self._with_slots, "plan_day": self._with_choices}
+        changed = {"mail": self._with_slots, "plan_day": self._with_choices, "propose_change": self._with_learners}
         return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in tools]
 
     def _with_choices(self, tool: dict) -> dict:
@@ -142,6 +153,10 @@ class Desk:
         choices = {"agent": self.files.writers(), "team": list(openings), "person": [person for people in openings.values() for person in people], "product": self.files.products}
         named = {name: {**field, "enum": choices[name]} if choices.get(name) else field for name, field in items["properties"].items() if name != "product" or len(self.files.products) > 1}
         return {**tool, "parameters": {**tool["parameters"], "properties": {**fields, "tasks": {**fields["tasks"], "items": {**items, "required": ["agent", "team", "person", "what"], "properties": named}}}}}
+
+    def _with_learners(self, tool: dict) -> dict:
+        fields = tool["parameters"]["properties"]
+        return {**tool, "parameters": {**tool["parameters"], "properties": {**fields, "agent": {**fields["agent"], "enum": self.files.can_learn()}}}}
 
     def _with_products(self, name: str) -> dict:
         """The products by name. A verdict has to choose: a small model leaves out what it may leave out."""
@@ -171,9 +186,13 @@ class Desk:
         if name in ("reply", "owed", "mail", "call", "pilot", "discount_request") and prospect and self.files.contacts.left_alone(job.person, job.team):
             return False  # they asked for silence already
         in_one = job.kind == "plan" and self.record["tools"].get("plan_day", "never") != "never"  # the plan is one call, so its parts are no tools of their own
+        if job.kind == "lesson":
+            return name in ("forecast", "nothing_to_do") or name == "propose_change" and "wrong" in job.task
         match name:
             case "plan_day":
                 return in_one
+            case "propose_change":
+                return False
             case "assign_task" | "forecast":
                 return not in_one
             case "reply":
@@ -215,10 +234,15 @@ class Desk:
             return ends | {"fit"}
         if job.kind == "plan":
             return ends | {"assign_task", "plan_day"}
+        if job.kind == "lesson":
+            return {"forecast", "propose_change", "nothing_to_do"}
         return set(SPECS) - {"remember", "forecast", *vocabulary.READ_TOOLS}
 
     def enough(self) -> bool:
         """Whether the job has what it needs. An opt-out for a colleague is no answer to the person who wrote."""
+        if self.job.kind == "lesson":  # a forecast always, and after a wrong one also a change, or the word that it was chance
+            tools = {one["tool"] for one in self.kept.values()}
+            return "forecast" in tools and ("wrong" not in self.job.task or bool(tools & {"propose_change", "nothing_to_do"}))
         return bool({one["tool"] for one in self.kept.values() if not one.get("not_the_writer")} & self._ends())
 
     def missing(self) -> str:
@@ -433,7 +457,26 @@ class Desk:
     async def _forecast(self, what: str, number: float, until: str) -> Outcome:
         if not re.fullmatch(r"\d{4}-\d\d-\d\d", until):
             return Outcome(False, f"write again: '{until}' is not a day like 2027-01-05")
-        return self._note("forecast", "saved", what=what, number=number, until=until)
+        latest = f"{week_ends(self.files.store, self.files.clock.now()):%Y-%m-%d}"
+        return self._note("forecast", "saved", what=what, number=number, until=min(until, latest))
+
+    async def _propose_change(self, agent: str, instruction: str, why: str) -> Outcome:
+        """One sentence for every team. So it holds no name, no amount and nothing that only code may write."""
+        learners, live = self.files.can_learn(), self.files.live
+        if agent not in learners:
+            return Outcome(False, f"write again: '{agent}' is not one of {', '.join(learners)}")
+        if typed := words.typed_money(instruction, outside=True):
+            return Outcome(False, f"write again: '{typed[0]}' is an amount or an offer. Only the owner sets those")
+        if "{" in instruction or "}" in instruction:
+            return Outcome(False, "write again: no placeholder in an instruction")
+        names = {name for row in self.files.store.every("SELECT name, kind FROM contacts") for name in ([row["name"], *row["name"].split()] if row["kind"] == "person" else [row["name"]]) if len(name) > 2}
+        if named := sorted(name for name in names if re.search(rf"\b{re.escape(name)}\b", instruction)):
+            return Outcome(False, f"write again: '{named[0]}' is one team or person, and an instruction is for all of them")
+        if any(alike(instruction, line) for line in live.get("agent", agent)["instructions"]):
+            return Outcome(False, f"write again: '{agent}' is told that already")
+        if known := next((row for row in self.files.store.every("SELECT instruction FROM lessons WHERE agent = ?", agent) if alike(instruction, row["instruction"])), None):
+            return Outcome(False, f"write again: \"{known['instruction']}\" was proposed already")
+        return self._note("propose_change", "the evals test it, then the owner decides", agent=agent, instruction=" ".join(instruction.split()), why=why)
 
     async def _hold(self, why: str, team: str | None = None, person: str | None = None) -> Outcome:
         found = self.files.find(team=team, person=person)

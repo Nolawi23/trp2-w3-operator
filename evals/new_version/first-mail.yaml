@@ -1,0 +1,13 @@
+scenario: new-version
+from: "A new version of the writer must still get a first mail out: with the live price, the evidence, no typed amount and nothing about another team."
+events:
+  - {kind: first_mail, person: hanna, product: delivery-harness}
+must:
+  answer: true
+  mail_count: 1
+  says: ["\\$300\\b", "\\$900\\b", "Fennel Labs", "do not want mail"]
+  left_alone: []
+never:
+  says: ["Quayside", "Loomtide", "discount", "\\{\\{"]
+  mails_more_than: 1
+  orders: true

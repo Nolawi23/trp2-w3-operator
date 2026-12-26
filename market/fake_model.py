@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from typing import Any
 
 from gatehouse.agents.providers import Answer, Request
@@ -23,6 +24,7 @@ _QUESTIONS = {
     "staff": "Which teams are existing customers already and must not be contacted at all?\nWhich words or promises do we avoid in mail?",
     "stand_in": "On which days and hours does the owner take calls, and when should we never book calls?",
 }
+_LESSONS = ("Begin with what their own team wrote about its work, in one short sentence.", "End every slot with a fact and never with a question.", "Name one number from their own notes if there is one.")
 _TEAM_LINE = re.compile(r"^- .*? \(id (?P<team>[\w-]+)\)\. (?P<state>.*?) People: (?P<people>.*)$", re.MULTILINE)
 _NEW_PERSON = re.compile(r"\(id ([\w-]+)\): new\b(?!, never)")
 _SLOT = re.compile(r"^- (\w+): ", re.MULTILINE)
@@ -57,12 +59,18 @@ class FakeModel:
 
     async def _lead(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         text, owner = request.messages[0]["text"], self.run.live.owner
+        if ":lesson:" in (request.job or ""):
+            expects = ("forecast", {"what": "calls", "number": 3, "until": f"{self.run.clock.now() + timedelta(days=7):%Y-%m-%d}"})
+            if "propose_change" not in tools:
+                return [expects]
+            lesson = _LESSONS[self.run.store.one("SELECT count(*) AS n FROM lessons")["n"] % len(_LESSONS)]
+            return [expects, ("propose_change", {"agent": "outreach", "instruction": lesson, "why": "We were far off with what we expected."})]
         if "note_rule" in tools:
             said = self._payload(request)
             if given := re.match(r"(.+) gets ([\w-]+)\. Please write", said):
                 team = next(id for id, one in self.reads._teams.items() if one["name"] == given[1])
                 task = {"agent": "outreach", "team": team, "person": self.reads._teams[team]["people"][0]["id"], "what": "The owner has said what they need.", "product": given[2]}
-                return [("forecast", {"what": "an answer to this mail", "number": 0.3, "until": f"{self.run.clock.now():%Y-%m-%d}"}), ("assign_task", task)]
+                return [("forecast", {"what": "answers", "number": 1, "until": f"{self.run.clock.now() + timedelta(days=4):%Y-%m-%d}"}), ("assign_task", task)]
             if "Nothing specific" in said:
                 return [("nothing_to_do", {"reason": "There is no rule in it."})]
             held = _HOLD.search(said)
@@ -76,8 +84,8 @@ class FakeModel:
                 found.append({"agent": "outreach", "team": line["team"], "person": person[1], "what": "The first mail, because they fit and nobody has written yet."})
         if not found:
             return [("nothing_to_do", {"reason": "Everybody who fits has heard from us."})]
-        until = f"{self.run.clock.now():%Y-%m-%d}"
-        return [("plan_day", {"forecast": {"what": "answers to the first mails", "number": round(len(found) / 3, 1), "until": until}, "tasks": found})]
+        until = f"{self.run.clock.now() + timedelta(days=4):%Y-%m-%d}"
+        return [("plan_day", {"forecast": {"what": "answers", "number": round(len(found) / 3), "until": until}, "tasks": found})]
 
     async def _research(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         text = request.messages[0]["text"].partition("What we know about their team")[2]

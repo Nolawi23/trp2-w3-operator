@@ -17,6 +17,7 @@ from gatehouse.core.office import Office
 from gatehouse.core.perform import Exit
 from gatehouse.core.proposals import Origin, Result, product_of
 from gatehouse.core.text import money
+from gatehouse.core.verdicts import REVIEWER
 from gatehouse.reads import Reads
 
 _ANSWER_COMES = timedelta(days=1)  # so long a question to our own people is open
@@ -178,6 +179,11 @@ class Files:
         task = {"what": what, "step": 1} | ({"product": product} if product else {})
         refused = self.dry_run(Job("", agent, "task", person=person, team=team, task=task))
         return task, refused
+
+    def can_learn(self) -> list[str]:
+        """The agents whose instructions a lesson may change: those who write to prospects first, and the one who plans."""
+        found = {id: agent["tools"] for id, agent in sorted(self.live.all("agent").items()) if id != REVIEWER}
+        return [id for id, tools in found.items() if any(tools.get(tool, "never") != "never" for tool in ("mail", "reply", "plan_day"))]
 
     def writers(self) -> list[str]:
         """The agents that take the task of a first mail."""

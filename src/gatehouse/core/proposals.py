@@ -94,6 +94,7 @@ KINDS = {
     "pipeline": Kind("act", "pipeline", ("team", "follows", "slots"), ("person",)),
     "ask": Kind("act", "mail", ("person", "text")),
     "approval_request": Kind("act", "approvals", ("approval", "text"), by_code_only=True),
+    "new_version": Kind("wait", None, ("about", "number", "text"), by_code_only=True),  # of an agent record. A yes changes it, and nothing is sent
     "report": Kind("act", "mail", ("about", "text"), by_code_only=True),
     "record": Kind("act", "pipeline", ("what", "about", "slots"), ("person", "team"), by_code_only=True),  # what a service has to know: an opt-out, a new policy
 }
@@ -189,6 +190,8 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"], proposal["person"])
         case "report":
             return Aim(f"report:{_part(proposal['about'])}", live.owner["owner"]["id"], live.owner["owner"]["id"])
+        case "new_version":
+            return Aim(f"new_version:{_part(proposal['about'])}:{proposal['number']}", "")
         case "record":
             person, team = (_known(contacts, what, proposal[what])["id"] if what in proposal else None for what in ("person", "team"))
             return Aim(f"record:{_part(proposal['what'])}:{_part(proposal['about'])}", person or team or "", person, team)

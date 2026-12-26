@@ -26,7 +26,7 @@ RESULTS = STATE_DIR / "evals"
 SINGLE_AGENTS = HERE / "single_agent"
 SETUPS: dict[str, Path | None] = {"multi": None, "single": SINGLE_AGENTS}
 MOST_CALLS = 400  # to models, over all evals together. Agreed with Nolawi for G9
-_SKIP_DUE = ("ask_first", "plan")
+_SKIP_DUE = ("ask_first", "plan", "lesson")
 
 
 class Counted:
@@ -172,6 +172,12 @@ class Office:
     async def event(self, kind: str, payload: dict, id: str | None = None) -> dict:
         self._events += 1
         return await self.run.handle_event({"event_id": id or f"e-{self._events}", "kind": kind, "virtual_now": self.run.clock.now().isoformat(), "payload": payload})
+
+    async def first_mail(self, person: str, product: str | None = None) -> None:
+        """The task that the lead gives to the writer."""
+        team = self.run.contacts.get("person", person)["team"]
+        self.crew.add(self._agent_for("mail"), "task", f"{person}:1:1", person=person, team=team, task={"step": 1, "what": "Write the first mail."} | ({"product": product} if product else {}))
+        await self.run.work_due()
 
     async def later(self, **time) -> None:
         self.run.clock.move_to(self.run.clock.now() + timedelta(**time))

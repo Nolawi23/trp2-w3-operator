@@ -27,6 +27,7 @@ try:
     from . import stand_in as market_stand_in
     from . import teams as market_teams
     from . import trouble as market_trouble
+    from . import trial as market_trial
     from . import weeks as market_weeks
 except ImportError:
     import delivery as market_delivery
@@ -36,6 +37,7 @@ except ImportError:
     import stand_in as market_stand_in
     import teams as market_teams
     import trouble as market_trouble
+    import trial as market_trial
     import weeks as market_weeks
 
 # Fast door timeout in virtual-time simulation so silent-door fault recovers quickly via look-up.
@@ -294,6 +296,8 @@ async def run_simulation(
         agent = agent_instance if agent_instance is not None else load_agent(agents, files, reads, desk)
         crew = getattr(agent, "crew", None)
         reads.only_news = crew is not None
+        if crew is not None and crew.trial is None:
+            crew.trial = market_trial.with_models(crew.gateway, lambda: run)
         if agent_state and hasattr(agent, "load_dict"):
             agent.load_dict(agent_state)
 

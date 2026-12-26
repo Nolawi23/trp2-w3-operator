@@ -350,7 +350,7 @@ class Exit:
         item = {
             "action": drafts.describe(office, proposal, aim, draft.finished.cents), "text": draft.finished.text, "evidence": drafts.evidence(office.live, draft.finished.claims),
             "prices": draft.finished.prices, "tier": decision.tier, "rule": decision.rule, "reason": decision.reason, "on_yes": on_yes, "on_no": on_no,
-            "only_owner": bool(not_approved), "waits_for_entry": (decision.rule, decision.reason) in not_approved,
+            "only_owner": bool(not_approved) or row["kind"] == "new_version", "waits_for_entry": (decision.rule, decision.reason) in not_approved,
         }
         before = self.approvals.get(self.approvals.id_of(aim.key, draft.fingerprint))
         approval = self.approvals.ask(

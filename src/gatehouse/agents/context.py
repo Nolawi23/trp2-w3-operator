@@ -223,7 +223,7 @@ class Builder:
 
     def _asked(self) -> Part | None:
         """Without it an agent asks the same again: it never sees its earlier jobs."""
-        if self.job.kind == "plan":
+        if self.job.kind in ("plan", "lesson"):
             return None
         asked: dict[tuple[str, str], dict[str, None]] = {}
         for one in self.files.asked():

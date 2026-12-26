@@ -127,6 +127,12 @@ class Desk(Gateway):
         """When this part is over, every deadline is: the crew gives control back and keeps its jobs open as they are."""
         return _ENDED if self.over else time.monotonic()
 
+    def another(self) -> Desk:
+        """For the evals of a new version: its own office, and the same caps, books, waits and turns."""
+        one = Desk({name: counted._provider for name, counted in self._providers.items()}, self.spend, self.caps, waits_s=self._waits_s, timing=self.timing, pause=self._pause)
+        one._list, one._turns, one._last, one._rests = self._list, self._turns, self._last, self._rests
+        return one
+
     def end(self, why: str) -> None:
         self.over = self.over or why
 

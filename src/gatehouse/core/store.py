@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS summaries (person TEXT NOT NULL, covers TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS stages (person TEXT PRIMARY KEY, stage TEXT NOT NULL, follows TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS orders (team TEXT NOT NULL, number INTEGER NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (team, number));
 CREATE TABLE IF NOT EXISTS forecasts (id TEXT PRIMARY KEY, what TEXT NOT NULL, number REAL NOT NULL, until TEXT NOT NULL, campaign TEXT, job TEXT, at TEXT NOT NULL, came_true REAL, scored_at TEXT);
+CREATE TABLE IF NOT EXISTS lessons (
+    n INTEGER PRIMARY KEY, job TEXT NOT NULL UNIQUE, agent TEXT NOT NULL, instruction TEXT NOT NULL, why TEXT NOT NULL, wrong TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('proposed', 'failed', 'asked', 'approved', 'refused')), trial TEXT, comment TEXT, at TEXT NOT NULL, decided_at TEXT
+);
 CREATE TABLE IF NOT EXISTS owner_notes (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('told', 'item')), about TEXT, text TEXT NOT NULL, at TEXT NOT NULL
 );

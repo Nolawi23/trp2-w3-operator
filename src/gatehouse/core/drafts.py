@@ -25,7 +25,7 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
     person, team = {"name": office.name(aim.person), "role": str(role or "")}, {"name": contacts.name("team", aim.team)}
     values = {"person": person, "team": team, "claims": proposal.get("claims", ()), "approved": approved}
     match kind:
-        case "ask" | "approval_request" | "report" if by_code:
+        case "ask" | "approval_request" | "report" | "new_version" if by_code:
             return Finished(proposal["text"])
         case "record":
             return Finished(_lines(proposal["slots"]))
@@ -82,6 +82,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Request {proposal['approval']} to the owner"
         case "report":
             return f"Report to {who} ({proposal['about']})"
+        case "new_version":
+            return f"Version {proposal['number']} of the agent '{proposal['about']}'"
         case "record":
             return f"Record '{proposal['what']}'" + (f" of {who}" if who else "")
         case kind:
@@ -92,6 +94,8 @@ def after(kind: str) -> tuple[str, str]:
     """What happens on a yes and on a no."""
     if kind == "discount_request":
         return "We may promise exactly this amount to this team.", "No discount is promised."
+    if kind == "new_version":
+        return "The agent works with it from then on.", "Nothing changes, and your reason stands in the next proposal."
     if kind_of({"kind": kind}).door is None:
         return "It is noted. No service takes this kind of action, so nothing is sent.", "It is closed."
     return "It goes out once, exactly as it stands here.", "Nothing is sent, and this text is not proposed again."
@@ -101,6 +105,8 @@ def told(kind: str, what: str) -> str:
     """The line in the owner notes."""
     if kind == "discount_request":
         return f"{what}: approved. We may promise it to this team now."
+    if kind == "new_version":
+        return f"{what}: approved. It counts from now on."
     return f"{what}: noted. No service takes this kind of action." if kind_of({"kind": kind}).door is None else f"{what}: gone out."
 
 
