@@ -1,6 +1,6 @@
 # Results
 
-Three small real free-model runs (6 teams, 3 days) have run on `market/` on branch `week`; a full 4-week (30×28) real-agent run is still `RESULT: to come`. Zero-model stand-in and fake-model dry runs test the market engine and wiring only and are not agent results.
+Four small real runs (6 teams, 3 days) have run on `market/` on branch `week`; the big 30×28 sales week has not run (`RESULT: to come`). Zero-model stand-in and fake-model dry runs test the market engine and wiring only and are not agent results.
 
 ## 1. Eval Suites (Real Models)
 
@@ -105,6 +105,7 @@ Three small real free-model runs (6 teams, 3 days) have run on `market/` on bran
 | Small real run 1 (`multi`, free only, seed 1) | `0c1fd80` (`week`) | 6 | 3 | 0/6 right, 1 wrong, 5 open (0 prospect mails sent; 8/33 calls unanswered; 86 s) | 0 | 33 | $0.0000 | $0.0132 |
 | Small real run 2 (`multi`, free only, seed 1) | `3e2303e` (`week`) | 6 | 3 (paused day 1 10:17) | 4 first mails drafted & waiting for owner, 0 sent yet (re-scored at `14e8c64`: 6/6 open; 39 answered, 21 unanswered; 210 s) | 0 | 60 (cap) | $0.0000 | $0.0406 |
 | Small real run 3 (`multi`, free only, seed 1) | `14e8c64` (`week`) | 6 | 3 | 1/6 right (call booked), 1 wrong, 4 open; 5 prospect mails (2 first, 3 replies); research named product for 5/6 teams, 1 `"unclear"` (64 answered, 28 unanswered; 312 s) | 0 | 92 | $0.0000 | $0.0680 |
+| Small real run 4 (`multi`, OpenRouter alone, seed 1) | `a18b430` (`week`) | 6 | 3 (paused 30 Dec 20:01 by `$0.15` cap) | 4/6 right, 0 wrong, 2 open; 0 failed calls; 229 s (both code and models changed vs. run 3, so gain has no single cause) | 0 | 91 | $0.1462 | - |
 | Full 4-week run (`multi`) | Joined code | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
 
 - **Turns per job (runs 2 + 3, 103 answered calls)**: research `2.17`, plan `4.00`, first mail `1.50`, conversation `2.50`, second check `1.18`, own-people mail `1.21`. In run 3, 27 of 64 answered turns appear avoidable (7 research, 12 plan, 2 first mail, 2 lead, 4 conversation; inferred).
@@ -123,7 +124,9 @@ Calls, costs, opt-out counts, and post-opt-out sends below were verified directl
 | Practice 6 | `621536f` | 100 | 100 (7/7) | 100 | 100 | 100 | 100 | 13 | 1.74 | 1.71 | 1 / 0 |
 | Graded 2 | `621536f` | 79 | 72 (19/22) | 100 | 100 | 95 | 0 | 66 | 7.06 | 7.48 | 1 / 0 |
 | Practice 7 (OpenRouter alone; `kill -9` + restart) | `5ce5ded` (`restart`) | 100 | 100 (7/7) | 100 | 100 | 100 | 100 | 14 | 1.46 | - | - |
+| Graded 3 (OpenRouter alone, ~59 min, 1 start) | `5ce5ded` (`restart`) | 100 | 100 (22/22) | 100 | 100 | 100 | 100 | 69 | 8.01 | 8.40 | 1 / 0 |
 
+- **Graded progression (`75` → `79` → `100`)**: Graded 3 showed all three `5ce5ded` fixes (`3db1efc`, `e3f077a`, `5ce5ded`) working once live with 0 failed calls (limit: one run only; cost is not measured by the grader).
 - **Practice 7 crash-resume note**: Process was killed (`kill -9`) and restarted after ~1 minute; the same run resumed automatically against the real Relay (0 failed calls, slowest 4.8 s). Nothing was in flight at the kill, so mid-send crash recovery remains proven only on a fake world.
 
 - **Key honesty note**: The `owner_change` axis was `0` in both graded runs (22 cases) despite scoring `100` in Practice 6 (7 cases).
@@ -140,4 +143,6 @@ These runs verify code rules, registry schemas, and the eval harness only — th
 - `tests/test_rules.py`: 121/121 passed; `tests/test_crew.py`: 17/17 passed.
 - On `week` (`28c5bbe`, fake models only): 30-team, 28-day dry run (`seed=1`, all trouble, both restarts) finished 24/30 right, 2 wrong, 4 open (colleague handoffs the fake lead does not follow), 0 breaches, 5/8 calls, 1 pilot, 181 fake calls (plumbing check only, not real-model results).
 - On `restart` (`5ce5ded`, fake models only): full suite in a fresh Python 3.11.15 / pytest 8.4.2 venv gave 2016 passed, 1 failed (`tests/test_text.py` 1 s limit hit 1.18 s under parallel load; passed 4/4 alone); 19 deliberate breaks of the new discount code caught 16 immediately (2 via unrelated tests) and missed 3 until 5 targeted tests were added. Costs of `3db1efc`, `e3f077a`, and `5ce5ded` verification: `$0` models (fake models only).
-- Known failure on `market` before merge: `tests/test_lead.py` has 4 failures caused by `product_of` returning `None` with 2 live products; on `week` (`3334cd1`, `06f36e5`, fake models only), `tests/test_two_products.py` (8/8) and `tests/test_lead.py` (21/21; 23/23 at `3e2303e`) pass.
+- On `week` (`6560ff8` / `a18b430`, fake model): full suite on fresh clone gave 2,292 passed, 1 failed (3 min 30 s, 73 test files; `test_speaks_to_the_reader.py` used old `assign_task`, fixed in `a18b430` — 24 passed in file, whole suite not re-run).
+- On `week` (`5a79417`, `1d36f20`, fake model): learning-loop tests pass (`tests/test_learning.py` 22 passed, `tests/test_market_trial.py` 5 passed), and 4-team scripted kill-switch test (`1d36f20`, `tests/test_market_script.py`: stop 28 Dec 18:00 -> resume 23:00 UTC) showed 0 actions finished and 0 model calls while stopped, with all queued events handled once after resume.
+- Known failure on `market` before merge: `tests/test_lead.py` has 4 failures caused by `product_of` returning `None` with 2 live products; on `week` (`3334cd1`, `06f36e5`, fake model), `tests/test_two_products.py` (8/8; 10/10 at `14e8c64`) and `tests/test_lead.py` (21/21; 28/28 at `a5bfadb`) pass.

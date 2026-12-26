@@ -8,33 +8,32 @@ All agents inherit `base.yaml` (`ask`, `hand_to_owner`, `nothing_to_do`, `load_s
 
 | Agent | Role | Main tools | Blocked (`never`) |
 |---|---|---|---|
-| `lead` | Plans, staff rules | `assign_task`, `forecast`, `hold`, `note_rule`, `remember`, `pipeline` | `mail`, `reply`, `call`, `pilot`, `discount_request` |
-| `conversation` | Replies, opt-outs, calls | `reply`, `owed`, `call`, `discount_request`/`pilot` (`wait`), `opt_out`, `decline`, `forget_me`, `free_slots`, `read_message`, `remember`, `team_directory` | `mail` |
-| `outreach` | Template outreach | `mail`, `team_directory`, `remember` | `reply`, `call`, `pilot`, `discount_request` |
+| `lead` | Plans, staff rules | `plan_day`/`assign_task`, `forecast`, `hold`, `note_rule`, `remember`, `pipeline` | `mail`, `reply`, `call`, `pilot`, `discount_request` |
+| `conversation` | Replies, opt-outs, calls | `reply`, `owed`, `call`, `discount_request`/`pilot` (`wait`), `opt_out`, `decline`, `forget_me`, `free_slots`, `read_message`, `remember` | `mail` |
+| `outreach` | Template outreach | `mail`, `remember` | `reply`, `call`, `pilot`, `discount_request` |
 | `pilot` | Pilot updates | `owed`, `order_status`, `remember`, `pipeline` | `pilot`, `mail`, `reply`, `call`, `discount_request` |
-| `research` | Fit check | `team_directory`, `fit`, `remember`, `pipeline` | `mail`, `reply`, `call`, `pilot`, `discount_request` |
+| `research` | Fit check | `fit`, `remember`, `pipeline` | `mail`, `reply`, `call`, `pilot`, `discount_request` |
 | `reviewer` | Second check | Read-only (problem JSON) | `ask`, `hand_to_owner`, `nothing_to_do`, `load_skill` |
 
 ## How Work Moves
 
 1. **Save**: Events write to SQLite first; code handles clear-phrase opt-outs, decisions, owner changes, cancelled calls, and deliveries immediately.
-2. **Route**: Code routes by registry triggers (zero tokens) and polls due work (decisions, orders, new teams, promises, follow-ups, reports, plans). Up to 4 jobs run at once, one per lane, 1 kept for replies.
+2. **Route**: Code routes by registry triggers (zero tokens) and polls due work (decisions, orders, teams, promises, follow-ups, reports, plans). Up to 4 jobs run at once, 1 per lane, 1 kept for replies.
 3. **Loop**: LangGraph (`context -> model -> check`) dry-runs policy and `reviewer`. Nothing leaves inside the loop.
-4. **One exit**: Saved results apply opt-outs/memory, then `src/gatehouse/core/perform.py` checks fields, builds a fixed key, fills live prices/claims, re-checks facts, unread mail, and `reviewer` under a lock before sending, and saves state atomically.
+4. **One exit**: Saved results apply opt-outs/memory, then `src/gatehouse/core/perform.py` checks fields, builds a fixed key, fills live prices/claims, checks weekdays/reader/facts/unread/`reviewer` under lock, sends, and saves atomically.
 
 ## Decisions and Trade-offs
 
-- **Agents think, core acts**: Crashes send nothing. Cost: new actions need tool + rule.
-- **Single exit**: One place proves rules, prices, opt-outs. Cost: one extra read per send.
-- **Code routing**: Zero tokens, no misroutes. Cost: unmatched events only log a trace.
-- **Six agents vs. `operator` (`evals/single_agent/`)**: Narrower prompts, blocked tools (`lead` cannot mail; `outreach` sees one team). Cost: agents can disagree; effect: `RESULT: to come`.
-- **Separate `reviewer` (no `message`/`thread`)**: Injection cannot hit both models. Cost: extra call, false alarms.
-- **LangGraph for resume only (no `interrupt()`)**: Approvals bind one price and start a new job (`3db1efc`). Cost: extra job/re-ask on price change.
-- **SQLite `sync` checkpoints + fixed keys**: Avoids repeats and double sends. Cost: one disk sync per step.
-- **Two adapters (`market/`, `simhours/`)**: `build_market_adapter` runs the crew with step save/`--resume` and heartbeat delivery polling (`28c5bbe`, `27d6483`). In unseen markets, rejected orders state only the rule, undated calls take the earliest slot (`e3f077a`), and uncertain discount replies ask owner (`5ce5ded`).
+- **Agents think, core acts + single exit + code routing**: Crashes send nothing; one exit proves rules/prices/opt-outs; routing uses zero tokens. Cost: new actions need tool + rule; extra read per send; unmatched events only trace.
+- **Six agents vs. `operator` (`evals/single_agent/`)**: Narrower prompts, blocked tools (`lead` cannot mail; `outreach` sees one team). Cost: disagreement; effect: `RESULT: to come`.
+- **Separate `reviewer` (no `message`/`thread`)**: Injection cannot hit both models; sees decision/order/delivery (`d8931c4`). Cost: extra call, false alarms.
+- **LangGraph for resume only**: Approvals bind one price and start a new job (`3db1efc`). Cost: extra job/re-ask on price change.
+- **SQLite `sync` + fixed keys + `alike`**: Stops repeats, double sends, and duplicate staff questions (>=70% match, `9223136`). Cost: disk sync; reworded questions pass.
+- **Weekly learning loop (`5a79417`)**: Scores forecasts (weeks 1–3); if off by >=2 and >=50%, `lead` proposes 1 instruction edit tested by evals before owner approval (last 3 kept; never tools/limits/reviewer). Cost: 1 run/case.
+- **Two adapters (`market/`, `simhours/`)**: `build_market_adapter` runs step save/`--resume`, proactive mail (`a10efbf`), kill switch (`1d36f20`), heartbeat delivery polling (`28c5bbe`, `27d6483`). Unseen markets omit free times (`6560ff8`), book earliest undated slot (`e3f077a`), state only rules on rejected orders, and ask owner on uncertain discount replies (`5ce5ded`).
 
 ## Persistence, Tiers, and Registries
 
 - **Persistence**: WAL SQLite (`synchronous=FULL`, `secure_delete=ON`), LangGraph sync checkpoints, OS locks, mode-`0600` token file (`state/secret/<run>.json`).
-- **Tiers**: `never` first (opt-outs, gaps, blocked tools, past/overlapping calls, caps, prior `no`), then `wait` (discounts, pilots, approval mode, holds, unapproved entries, capacity), then stricter of kind and agent (`act`, `act_and_tell`).
-- **Registries**: Products, rules (`registry/rules.yaml`, `owner.changed`), and agents (`registry/agents/`, `agents_dir`) load via schemas. In joined code (`3334cd1`, `27d6483`), `product_of` resolves from last mail, research `fit`, or sole live product; `spec-clinic` first mail stays draft.
+- **Tiers**: `never` first (opt-outs, gaps, blocked tools, past/overlapping calls, caps, prior `no`), then `wait` (discounts, pilots, approval mode, holds, unapproved entries, capacity), then stricter of kind/agent.
+- **Registries**: Products, rules, agents load via schemas. Joined code (`3334cd1`, `efa77f7`): `product_of` checks last mail, `fit`, or sole live product; `spec-clinic` first mail is approved (`spec-clinic-mail-2026-12-26`).

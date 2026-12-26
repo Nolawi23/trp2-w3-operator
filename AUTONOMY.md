@@ -12,7 +12,7 @@ All writes leave via `src/gatehouse/core/perform.py`; tiers (`act`, `act_and_tel
 
 ## Waits for Owner (`wait`)
 
-- Discounts (Rule 4), pilots (Rule 7), and unapproved prices, templates (draft `spec-clinic-first-mail.yaml`), offers, or rules wait for exact-item approval. `TRACE: to come`
+- Discounts (Rule 4), pilots (Rule 7), and unapproved prices, templates, offers, or rules wait for exact-item approval. `TRACE: to come`
 - Agent `mail`, `reply`, and `owed` wait under `approval_mode` (Rule 9); own-people mail does not. `TRACE: to come`
 - Held teams, first mails after colleague reply, unknown filters/kinds, `wait`/unlisted tools, and orders past `capacity.at_once` wait. `TRACE: to come`
 - While owner is away, stand-in approves up to `$1,000` (Rule 12), never discounts, unapproved entries, or arrival checks. `TRACE: to come`
@@ -24,4 +24,4 @@ All writes leave via `src/gatehouse/core/perform.py`; tiers (`act`, `act_and_tel
 - Sending after `stop`; events during `stop` answer `ignored` and Sim Hours runs never resume. `TRACE: to come`
 - Breaking 3-day gap (Rule 2), mailing after reply/decline/handover, overlapping calls, or weekly caps. `TRACE: to come`
 - Typed prices/discounts, extra fields, unbacked claims, skipping `reviewer`, or sending after owner `no`. `TRACE: to come`
-- Non-owner edits, `never` tools, duplicate keys, daily list (`$10`; 80% people-only) / paid (`$1.00`) caps, or per-run `market/` call/USD caps. `TRACE: to come`
+- Non-owner edits, `never` tools, duplicate keys, daily list (`$10`; 80% people-only) / paid (`$2.00`, `9843045`) caps, or per-run `market/` call/USD caps. `TRACE: to come`

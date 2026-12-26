@@ -29,7 +29,7 @@ Note on test environment and load-sensitive tests: the suite passes on both `pyt
 
 ## Simulated Sales Week (`market/`)
 
-In joined code (`28c5bbe`, `27d6483`), `build_market_adapter` connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`. `spec-clinic` currently has a draft first-mail template (`registry/templates/spec-clinic-first-mail.yaml`, unapproved), so adding a second product needs only a registry entry for answers while first-mail outreach still requires owner approval of the template.
+In joined code (`28c5bbe`, `27d6483`, `efa77f7`), `build_market_adapter` connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`, and `registry/templates/spec-clinic-first-mail.yaml` is owner-approved (`spec-clinic-mail-2026-12-26`).
 
 Run a virtual-time sales simulation with the built-in zero-model stand-in agent:
 
