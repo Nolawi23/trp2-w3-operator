@@ -59,7 +59,7 @@ class JobTiming:
 
 JOBS = JobTiming()
 
-PAID_CAP_USD = 0.30  # real money for models, all runs together. Agreed with Nolawi on 2026-12-25
+PAID_CAP_USD = 1.00  # real money for models, all runs together. Raised from 0.30, agreed with Nolawi on 2026-12-25
 
 MAX_REPLY_BYTES = 65_536  # 64 KiB, relay limit
 MAX_SUMMARY_CHARS = 2_000  # operator@1.0.0

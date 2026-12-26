@@ -53,8 +53,8 @@ _ID = {"type": "string", "pattern": r"^[^\s\x00-\x1f]([^\x00-\x1f]*[^\s\x00-\x1f
 _TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
 _NUMBER = {"type": "integer", "minimum": 1}
 _FIELDS: dict[str, dict] = {
-    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID, "about": _ID,
-    "text": _TEXT, "reason": _TEXT, "slot": _ID,
+    "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID, "about": _ID, "what": _ID,
+    "text": _TEXT, "reason": _TEXT, "slot": _ID, "start": _ID,
     "slots": {"type": "object", "additionalProperties": {"type": "string"}},
     "claims": {"type": "array", "items": _ID},
     "promises": {
@@ -89,12 +89,13 @@ KINDS = {
     "reply": Kind("act_and_tell", "mail", ("event", "text"), ("claims", "promises"), contact=True),
     "owed": Kind("act_and_tell", "mail", ("answers", "text"), ("claims",), contact=True),
     "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
-    "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims",)),
+    "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims", "start")),
     "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
     "pipeline": Kind("act", "pipeline", ("team", "follows", "slots"), ("person",)),
     "ask": Kind("act", "mail", ("person", "text")),
     "approval_request": Kind("act", "approvals", ("approval", "text"), by_code_only=True),
     "report": Kind("act", "mail", ("about", "text"), by_code_only=True),
+    "record": Kind("act", "pipeline", ("what", "about", "slots"), ("person", "team"), by_code_only=True),  # what a service has to know: an opt-out, a new policy
 }
 OTHER = Kind("wait", None, (), tuple(_FIELDS))  # a kind that is not in the table waits, and no door takes it
 
@@ -188,6 +189,9 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             return Aim(f"ask:{_part(proposal['person'])}:{hash_of(proposal['text'])[:12]}", proposal["person"], proposal["person"])
         case "report":
             return Aim(f"report:{_part(proposal['about'])}", live.owner["owner"]["id"], live.owner["owner"]["id"])
+        case "record":
+            person, team = (_known(contacts, what, proposal[what])["id"] if what in proposal else None for what in ("person", "team"))
+            return Aim(f"record:{_part(proposal['what'])}:{_part(proposal['about'])}", person or team or "", person, team)
         case "approval_request":
             approval = store.one("SELECT action_key, fingerprint, team FROM approvals WHERE id = ?", proposal["approval"])
             return Aim(f"approval:{approval['action_key']}:{approval['fingerprint'][:16]}", live.owner["owner"]["id"], team=approval["team"])

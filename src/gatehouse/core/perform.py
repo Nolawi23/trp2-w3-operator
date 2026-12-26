@@ -279,7 +279,7 @@ class Exit:
             return self._result(self._get(id))
         if not self.is_due(row):
             return self._result(row)
-        if kind_of(for_the_rules(proposal, aim, self._office.live)).contact and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
+        if self._waits_for_mails(proposal, aim) and (mail := unread_mail(self._office, proposal, self._origin(row), aim)):
             return self._hold(row, mail, reason_before)
         if self.second_check and by_agent and not row["owner_text"] and self.verdicts.needed(proposal, aim):
             problems = self.verdicts.of(proposal, aim)
@@ -307,6 +307,10 @@ class Exit:
         )
         self._trace_row("sending", id)
         return self._message(row)
+
+    def _waits_for_mails(self, proposal: dict, aim: Aim) -> bool:
+        """What stays here as long as nobody has read a mail of theirs."""
+        return kind_of(for_the_rules(proposal, aim, self._office.live)).contact
 
     async def _read_again(self, id: int) -> bool:
         """Ask for the missing verdict, outside any transaction and without the lock. Without one the action stays where it is."""

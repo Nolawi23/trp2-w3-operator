@@ -20,8 +20,9 @@ from gatehouse.transport.redaction import redact_string
 logger = logging.getLogger(__name__)
 
 MCP_PROTOCOL_VERSION = "2025-03-26"
-# The relay worker repeats these itself, on its own clock.
-_TRIED_ONCE = frozenset({"endpoint_inbox_next", "endpoint_reply"})
+# The relay worker repeats the first two itself, on its own clock. A question to a person has no idempotency key, and the
+# world works on it for up to a minute (observed): asked again, it blocks the world longer.
+_TRIED_ONCE = frozenset({"endpoint_inbox_next", "endpoint_reply", "ask_person"})
 DEFAULT_MCP_TIMEOUT = httpx.Timeout(connect=20.0, read=30.0, write=15.0, pool=15.0)
 
 

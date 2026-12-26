@@ -1,6 +1,6 @@
 # Reads what the class `writer` wrote, before it may leave.
 id: check
-version: 2
+version: 3
 for: The second check of every free text.
 # gemini-3.1-flash-lite is ahead so far, but the comparison with gpt-5.6-luna is not finished (2026-12-25). gpt-oss-120b was not measured.
 candidates:
@@ -32,3 +32,25 @@ candidates:
     price_read: "2026-12-25"
     paid: true
     pause_s: 0.25
+# For --models openrouter: the program asks nobody but OpenRouter.
+openrouter_only:
+  - provider: openrouter
+    model: openai/gpt-5.6-luna
+    usd_in: 0.20
+    usd_out: 1.20
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25
+    thinking_tokens: 2500
+    thinking: low
+  - provider: openrouter
+    model: google/gemini-3.1-flash-lite
+    usd_in: 0.25
+    usd_out: 1.50
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25
+    thinking_tokens: 2500
+    thinking: low

@@ -20,7 +20,7 @@ HOUSE_RULES = ("business", "rules")  # scope and subject in memory: what the own
 
 def own_words(proposal: dict) -> dict[str, Any]:
     """What an agent wrote itself. Everything else in a message comes from approved entries."""
-    return {name: proposal[name] for name in ("text", "slots", "promises") if proposal.get(name)}
+    return {name: proposal[name] for name in ("text", "slots", "promises", "start") if proposal.get(name)}
 
 
 class Verdicts:

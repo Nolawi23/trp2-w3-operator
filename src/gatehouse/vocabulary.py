@@ -15,5 +15,5 @@ SOURCES = (  # what a context can hold
 KIND_TOOLS = ("mail", "reply", "owed", "call", "pilot", "discount_request", "ask")  # they end in an action of the core
 END_TOOLS = ("opt_out", "decline", "forget_me", "hand_to_owner", "nothing_to_do", "remember", "fit", "assign_task", "forecast", "hold", "note_rule")
 READ_TOOLS = ("team_directory", "free_slots", "order_status", "read_message", "load_skill")
-CODE_ONLY = ("approval_request", "pipeline", "report")  # kinds that code makes. A record may name them, and no model sees them
+CODE_ONLY = ("approval_request", "pipeline", "report", "record")  # kinds that code makes. A record may name them, and no model sees them
 TOOLS = (*KIND_TOOLS, *END_TOOLS, *READ_TOOLS, *CODE_ONLY)

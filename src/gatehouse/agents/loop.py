@@ -48,6 +48,8 @@ class State(TypedDict, total=False):
 
 
 class Loop:
+    builder = Builder  # what an agent sees
+
     def __init__(self, files: Files, gateway: Gateway, reviewer: Reviewer, path: Path, at: Callable[[str, str], None]):
         self._files, self._gateway, self._reviewer, self._path, self._at = files, gateway, reviewer, path, at
         self._db: aiosqlite.Connection | None = None
@@ -114,7 +116,7 @@ class Loop:
             return (await self._gateway.ask("small", request, until=until, for_people=job.answers_people)).text
 
         preloaded = tuple(filter(None, [job.task.get("skill")]))
-        context = await Builder(self._files, job, record, preloaded, summarize).build()
+        context = await self.builder(self._files, job, record, preloaded, summarize).build()
         self._at("context_built", job.id)
         return {
             "system": context.system, "sources": context.sources, "messages": [{"role": "user", "text": context.text}], "kept": {}, "loaded": list(preloaded), "wrong_quotes": 0, "turns": 0,

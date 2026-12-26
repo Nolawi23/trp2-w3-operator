@@ -24,10 +24,13 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
     match kind:
         case "ask" | "approval_request" | "report" if by_code:
             return Finished(proposal["text"])
+        case "record":
+            return Finished(_lines(proposal["slots"]))
         case "mail":
             done = text.mail(live, live.get("template", proposal["template"]), slots=proposal["slots"], **values)
         case "pilot":
-            done = text.order(live, proposal["text"], key=aim.key, product=aim.product, price=live.get("product", aim.product)["capacity"]["price"], **values)
+            start = f"\n\nStart: {proposal['start']}" if "start" in proposal else ""  # in the text, so that a yes of the owner covers it
+            done = text.order(live, proposal["text"] + start, key=aim.key, product=aim.product, price=live.get("product", aim.product)["capacity"]["price"], **values)
         case "call":
             done = Finished(describe(office, proposal, aim))
         case "discount_request":  # the reason is for the owner, who has to read what they asked for
@@ -74,6 +77,8 @@ def describe(office: Office, proposal: dict, aim: Aim, cents: int = 0) -> str:
             return f"Request {proposal['approval']} to the owner"
         case "report":
             return f"Report to {who} ({proposal['about']})"
+        case "record":
+            return f"Record '{proposal['what']}'" + (f" of {who}" if who else "")
         case kind:
             return f"'{kind}'" + (f" for {who}" if who else "")
 
@@ -116,8 +121,11 @@ def for_the_service(office: Office, proposal: dict, aim: Aim, cents: int, item: 
         case "pilot":
             price = office.live.get("price", office.live.get("product", aim.product)["capacity"]["price"])
             data |= {"product": aim.product, "number": proposal["number"], "cents": cents, "currency": currency(office, aim), "changes": price["changes"]}
+            data |= {"start": proposal["start"]} if "start" in proposal else {}
         case "pipeline":
             data["fields"] = proposal["slots"]
+        case "record":
+            data |= {"what": proposal["what"], "about": proposal["about"], "fields": proposal["slots"]}
         case "approval_request":
             data |= {"approval": proposal["approval"], "item": item}
     return data

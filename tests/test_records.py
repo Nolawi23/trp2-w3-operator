@@ -100,10 +100,13 @@ def test_a_model_has_a_price_and_says_where_and_when_it_was_read(files):
     assert sorted(found.all("model")) == sorted(vocabulary.CLASSES)
     for id, entry in found.all("model").items():
         assert entry["candidates"], id
-        for one in entry["candidates"]:
+        for one in [*entry["candidates"], *entry["openrouter_only"]]:
             assert one["usd_in"] > 0 and one["usd_out"] > 0 and one["price_from"] and one["price_read"], (id, one["model"])
     first = {id: (entry["candidates"][0]["provider"], entry["candidates"][0]["model"]) for id, entry in found.all("model").items()}
     assert first["writer"] != first["check"], "the second check starts with another model than the writer"
+    alone = {id: [one["model"] for one in entry["openrouter_only"]] for id, entry in found.all("model").items()}
+    assert all(len(models) == 2 for models in alone.values()) and not set(alone["writer"]) & set(alone["check"]), alone
+    assert all(one["provider"] == "openrouter" and one["paid"] for entry in found.all("model").values() for one in entry["openrouter_only"])
     edit(files / "models" / "writer.yaml", lambda d: d["candidates"][0].pop("price_read"))
     found = registry.load(files)
     assert found.get("model", "writer") is None and any("candidates[0].price_read" in p for p in found.problems)

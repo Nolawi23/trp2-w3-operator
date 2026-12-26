@@ -56,7 +56,8 @@ def test_only_the_one_exit_calls_a_door():
             if isinstance(node, (ast.Import, ast.ImportFrom)) and "gatehouse.doors" in ast.unparse(node):
                 users.add(name)
     assert callers == {"src/gatehouse/core/perform.py"}
-    assert users == {"src/gatehouse/core/perform.py", "src/gatehouse/doors/local.py"}
+    adapter = {"src/gatehouse/doors/simhours.py", *(f"src/gatehouse/simhours/{name}.py" for name in ("reads", "run", "session", "world"))}
+    assert users == {"src/gatehouse/core/perform.py", "src/gatehouse/doors/local.py"} | adapter
 
 
 async def test_a_first_mail_goes_out_once_and_the_owner_is_told(market):

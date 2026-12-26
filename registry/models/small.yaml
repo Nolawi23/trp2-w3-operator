@@ -1,5 +1,5 @@
 id: small
-version: 1
+version: 2
 for: Research, summaries of long threads, updates on orders.
 candidates:
   - provider: groq
@@ -20,6 +20,26 @@ candidates:
     price_read: "2026-12-25"
     paid: false
     pause_s: 4
+    thinking_tokens: 1024
+    thinking: low
+  - provider: openrouter
+    model: anthropic/claude-haiku-5.5
+    usd_in: 0.10
+    usd_out: 0.50
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25
+# For --models openrouter: the program asks nobody but OpenRouter.
+openrouter_only:
+  - provider: openrouter
+    model: google/gemini-3.5-flash-lite
+    usd_in: 0.30
+    usd_out: 2.50
+    price_from: https://openrouter.ai/api/v1/models
+    price_read: "2026-12-25"
+    paid: true
+    pause_s: 0.25
     thinking_tokens: 1024
     thinking: low
   - provider: openrouter
