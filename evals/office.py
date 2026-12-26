@@ -156,15 +156,17 @@ def load_files(
 class Office:
     """One run about the made-up teams of `teams.yaml` (or another teams file)."""
 
-    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None, teams_file: Path | None = None, only_teams: Sequence[str] = ()):
+    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None, teams_file: Path | None = None, only_teams: Sequence[str] = (), run_id: str = "eval", door_mode: str = "key", **options):
+        """`run_id`: the name that the run writes into every line of its trace. `options` go to `Run`."""
         self.world = yaml.safe_load((teams_file or (HERE / "teams.yaml")).read_text(encoding="utf-8"))
         if only_teams:
             self.world["teams"] = {id: self.world["teams"][id] for id in only_teams}
         directory = {id: {"name": t["name"], "fields": t["fields"], "people": t["people"], "notes": t.get("notes", "")} for id, t in self.world["teams"].items()}
-        self.doors = local_doors(folder / "outside")
+        self.doors = local_doors(folder / "outside", door_mode)
         self.reads = LocalReads(lambda: self.run.clock.now(), directory=directory, booked=self._booked)
         self.crew = Crew(desk, self.reads)
-        self.run = Run("eval", files or registry.load(REGISTRY_DIR), self.doors, state_dir=folder / "state", traces_dir=folder / "traces", crew=self.crew)
+        self.run = Run(run_id, files or registry.load(REGISTRY_DIR), self.doors, state_dir=folder / "state", traces_dir=folder / "traces", crew=self.crew, **options)
+        self.run_id, self._options = run_id, options
         self.folder, self._events, self._desk = folder, 0, desk
         self.schedulers = 1  # copies of the program that look for due work at the same moment
         self.switch: Callable[[Run], None] | None = None  # an old design, for every copy
@@ -259,7 +261,7 @@ class Office:
     def _another_copy(self) -> Run:
         """A second copy of the program on the same store and the same doors. The lock that keeps one out at the start is left off here."""
         desk = self._desk.another() if hasattr(self._desk, "another") else gateway(self._desk, timing=self._desk.timing, pause=self._desk._pause)
-        run = Run("eval", self.run.live.files, self.doors, state_dir=self.folder / "state", traces_dir=self.folder / "traces", crew=Crew(desk, self.reads), start_lock=False)
+        run = Run(self.run_id, self.run.live.files, self.doors, state_dir=self.folder / "state", traces_dir=self.folder / "traces", crew=Crew(desk, self.reads), start_lock=False, **self._options)
         if self.switch:
             self.switch(run)
         return run
@@ -271,5 +273,5 @@ class Office:
         return [one for one in self.sent("mail") if one["recipient"] not in self.run.live.own_people]
 
     def trace(self) -> list[dict]:
-        path = self.folder / "traces" / "eval.jsonl"
+        path = self.folder / "traces" / f"{self.run_id}.jsonl"
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
