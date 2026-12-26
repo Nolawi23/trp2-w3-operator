@@ -67,7 +67,7 @@ async def test_the_agent_is_told_before_and_corrects_it_when_code_says_so(make):
         return [use("mail", slots={"topic": "Mail by hand", "observation": "The founder answers mail by hand." if len(request.messages) == 1 else "You answer mail by hand."})]
 
     def lead(request):
-        plan = [use("forecast", what="answers", number=1, until="2027-01-05"), use("assign_task", agent="outreach", team="nordwerk", person="liv", what="By hand.")]
+        plan = [use("plan_day", forecast={"what": "answers", "number": 1, "until": "2027-01-05"}, tasks=[{"agent": "outreach", "team": "nordwerk", "person": "liv", "what": "By hand."}])]
         return plan if ":plan:" in request.job else [use("nothing_to_do", reason="x")]
 
     market = await make(Models(lead=lead, outreach=outreach, research=[use("fit", fits="yes", why="By hand.", product="delivery-harness")]), files=FILES)
