@@ -29,7 +29,7 @@ Note on test environment and load-sensitive tests: the suite passes on both `pyt
 
 ## Simulated Sales Week (`market/`)
 
-In joined code (`28c5bbe`, `27d6483`, `efa77f7`), `build_market_adapter` connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`, and `registry/templates/spec-clinic-first-mail.yaml` is owner-approved (`spec-clinic-mail-2026-12-26`).
+`build_market_adapter` (`28c5bbe`, `27d6483`, `efa77f7`) connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`, and `registry/templates/spec-clinic-first-mail.yaml` is owner-approved (`spec-clinic-mail-2026-12-26`). `scripts/sales_week.py` defaults to `--max-calls 60`, so pass `--max-calls` explicitly for multi-day model runs.
 
 Run a virtual-time sales simulation with the built-in zero-model stand-in agent:
 
@@ -65,7 +65,7 @@ Restarting with the same command resumes an open, unstopped run whose token in `
 
 ## Evals (`evals/` and `scripts/eval_tables.py`)
 
-`evals/cases/` holds 20 core eval cases; `evals/interim/` holds 18 cases derived from the three interim scenarios (6 per scenario) on fresh fictional companies. Both can run under the multi-agent setup (`registry/agents/`) or the single-agent setup (`evals/single_agent/`).
+`evals/cases/` holds 20 core eval cases; `evals/interim/` holds 18 cases derived from the three interim scenarios (6 per scenario) on fresh fictional companies (playable under old vs. new designs via `evals/before_after.py` / `evals/old_design.py`, `266530e`, `3ddc4b2`, `08f9752`, `35d0b6b`); and `evals/big_run/` holds 6 regression cases from `real-30x28` faults (playable on `50a7223` vs. current code via `evals/old_and_new.py`, `f30de18`). Both core and interim suites can run under the multi-agent setup (`registry/agents/`) or the single-agent setup (`evals/single_agent/`, `operator` v4 at `340f161`).
 
 ```bash
 # Real-model eval runs — not run
