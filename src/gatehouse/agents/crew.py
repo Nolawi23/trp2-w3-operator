@@ -203,6 +203,8 @@ class Crew:
                     raise RuntimeError(f"there is no agent '{job.agent}'")
                 if circle := self.files.in_circles(job):
                     return self._ends_a_circle(job, *circle)
+                if self.files.only_a_call_again(job):
+                    return self._no_third_call(job)
                 if why := self._not_needed(job):
                     return self._drop(job, why)
                 try:
@@ -252,6 +254,14 @@ class Crew:
         self._office.contacts.mark("handed", person=job.person, because="the exchange goes in circles", source=job.id)
         if after == AGAIN + 1:
             self._office.trace.write("in circles", trigger=job.trigger, agent=job.agent, action=job.id, person=job.person, team=job.team, reason=why)
+        self._drop(job, why)
+
+    def _no_third_call(self, job: Job) -> None:
+        """Two calls have passed, and they ask for one more. A person has to find out what went wrong. The owner hears of it once."""
+        passed, name = self.files.calls_of(job.person)[1], self._office.name(job.person)
+        why = f"{name} asks for one more call after {len(passed)} that were booked and whose time has passed"
+        self._exit.item(f"calls:{job.person}", f"{why}: {', '.join(f'{at:%Y-%m-%d %H:%M}' for at in passed)} UTC. We book no further one and do not answer the same wish again. Please talk to them.", once="calls")
+        self._office.contacts.mark("handed", person=job.person, because="several calls were booked and passed, and they ask for another one", source=job.id)
         self._drop(job, why)
 
     def _drop(self, job: Job, why: str) -> None:

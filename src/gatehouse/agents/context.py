@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from gatehouse.agents import yes
+from gatehouse.agents import calls, yes
 from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
@@ -171,19 +171,28 @@ class Builder:
         files, job = self.files, self.job
         if job.kind != "mail.received" or job.person in files.live.own_people or files.contacts.left_alone(job.person, job.team) or not getattr(files.reads, "agents_name_times", False):
             return None
-        ids = files.contacts.same_person(job.person) or [job.person]
-        booked = files.store.every(f"SELECT proposal FROM actions WHERE kind = 'call' AND state = 'done' AND finished_at IS NULL AND person IN ({', '.join('?' * len(ids))}) ORDER BY id", *ids)
-        lines = [f"A call with them is booked already: {parse(json.loads(row['proposal'])['slot']):%A %Y-%m-%d at %H:%M} UTC. If they agree to this time, there is nothing to book." for row in booked]
-        lines += await self._free_times(tokens_in("\n".join(lines)), most)
+        ahead, passed = files.calls_of(job.person)
+        lines = [f"A call with them was booked for {at:%A %Y-%m-%d at %H:%M} UTC. That time has passed." for at in passed[-2:]]
+        lines += [f"A call with them is booked already: {at:%A %Y-%m-%d at %H:%M} UTC. If they agree to this time, there is nothing to book: confirm it and name it." for at in ahead]
+        if ahead and not files.moves_the_call(job, ahead):
+            lines.append("They do not ask to move it, so offer no other time.")
+        elif files.no_more_calls(job.person):
+            lines.append("Offer and book no further call: the owner has to talk to them. If they ask for one, use `hand_to_owner`.")
+        else:
+            lines += await self._free_times(tokens_in("\n".join(lines)), most, offers=True)
         return Part("The calendar", "\n".join(lines)) if lines else None
 
-    async def _free_times(self, used: int, most: int, without: Iterable[datetime] = ()) -> list[str]:
-        """The free times by day, as long as they fit. Nothing if the calendar does not answer. `without`: times that this job has just taken."""
+    async def _free_times(self, used: int, most: int, without: Iterable[datetime] = (), *, offers: bool = False) -> list[str]:
+        """The free times by day, as long as they fit. Nothing if the calendar does not answer. `without`: times that this job has just taken.
+        `offers`: for the writer, who offers no time that has passed before they answer."""
         days: dict[str, list[str]] = {}
-        for at in map(parse, await self.files.read("free_slots", default=[]) or []):
-            if at not in without:
-                days.setdefault(f"{at:%A %Y-%m-%d}", []).append(f"{at:%H:%MZ}")
+        free = [at for at in map(parse, await self.files.read("free_slots", default=[]) or []) if at not in without]
+        shown = calls.without_the_near_ones(free, self.files.clock.now()) if offers else free
+        for at in shown:
+            days.setdefault(f"{at:%A %Y-%m-%d}", []).append(f"{at:%H:%MZ}")
         lines = ["Free for a call, read just now, all in UTC:"] if days else []
+        if len(shown) < len(free):
+            lines[0] = "Free for a call, read just now, all in UTC. Times in the next 24 hours are left out. If they name one of those, try `call` with it:"
         for day, times in days.items():
             if used + tokens_in("\n".join([*lines, line := f"- {day}: {', '.join(times)}"])) > most:
                 break
