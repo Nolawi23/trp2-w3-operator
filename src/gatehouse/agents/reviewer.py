@@ -81,19 +81,19 @@ class Reviewer:
             return False
         return True
 
-    async def read(self, proposal: dict, aim: Aim, *, job: str | None = None, until: float | None = None, for_people: bool = True) -> list[dict]:
-        """The problems of a text. A verdict that is there already is not asked for again."""
+    async def read(self, proposal: dict, aim: Aim, *, job: str | None = None, until: float | None = None, for_people: bool = True, accepted: tuple[dict, ...] = ()) -> list[dict]:
+        """The problems of a text. A verdict that is there already is not asked for again. `accepted`: calls of the same job, which are booked before this text leaves."""
         verdicts = self._files.exit.verdicts
         if not verdicts.needed(proposal, aim):
             return []
-        if (known := verdicts.of(proposal, aim)) is not None:
+        if (known := verdicts.of(proposal, aim, accepted)) is not None:
             return known
         record = self._files.live.get("agent", REVIEWER)
         if record is None:
             raise NoAnswer(f"there is no agent '{REVIEWER}'")
         words, live = own_words(proposal), self._files.live
-        answers = {"answers": proposal["answers"]} if "answers" in proposal else {}  # so it sees the decision that the text is about
-        context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team, task=answers), record).build()
+        task = {"accepted": list(accepted)} | ({"answers": proposal["answers"]} if "answers" in proposal else {})  # so it sees the decision that the text is about
+        context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team, task=task), record).build()
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))
         texts = {claim["id"]: claim["text"] for product in live.all("product").values() for claim in product["claims"]}
@@ -132,7 +132,7 @@ class Reviewer:
             for placeholder, shown in filled.items():
                 one["quote"] = one["quote"].replace(shown, placeholder)
         problems = [one for one in problems if _plain(_FILLED.sub(" ", one["quote"])) or one["kind"] == "price" and (_LESS.search(written) or _TERMS.search(written))]  # an objection to approved words alone is a mistake of the reviewer
-        verdicts.save(proposal, aim, problems, model=answer.by)
+        verdicts.save(proposal, aim, problems, model=answer.by, accepted=accepted)
         self._files.office.trace.write("second check", trigger=job, agent=REVIEWER, agent_version=record["version"], model=answer.by, reason="; ".join(f"{one['kind']}: {one['quote']}" for one in problems) or "fine")
         return problems
 

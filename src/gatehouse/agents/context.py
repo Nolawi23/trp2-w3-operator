@@ -16,12 +16,12 @@ from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
 from gatehouse.core.memory import EDITS
-from gatehouse.core.proposals import due_together
+from gatehouse.core.proposals import Aim, due_together
 from gatehouse.core.text import money
-from gatehouse.core.verdicts import HOUSE_RULES
+from gatehouse.core.verdicts import HOUSE_RULES, calls_with
 from gatehouse.registry import is_approved, rule_text
 
-_WHOLE = ("task", "promises", "decision", "owner_rules", "offer", "approved_order")  # never shortened
+_WHOLE = ("task", "promises", "decision", "owner_rules", "offer", "approved_order", "booked_call")  # never shortened
 _SHRINK_FIRST = ("thread", "stages", "owner_edits", "team_file", "prospect_file", "skills", "message")  # when all together is too much
 
 
@@ -341,6 +341,12 @@ class Builder:
 
     def _order_text(self, row: Any) -> str:
         return row["text"]
+
+    def _booked_call(self) -> Part | None:
+        """The calls with this team, written by code. `accepted` are those of a job that is still at work."""
+        calls = calls_with(self.files.office, Aim("", "", self.job.person, self.job.team), self.job.task.get("accepted", ()))
+        lines = [f"- With {harmless(self.files.name(person))}: {parse(at):%A}, {parse(at).day} {parse(at):%B %Y, %H:%M} UTC. State: {state}" for person, at, state in calls]
+        return Part("Our calls with them", "\n".join(lines)) if lines else None
 
     def _delivery(self) -> Part | None:
         rows = self.files.store.every("SELECT * FROM events WHERE kind = 'delivery.updated' AND json_extract(payload, '$.team') = ? ORDER BY n DESC LIMIT 5", self.job.team)

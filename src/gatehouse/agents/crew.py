@@ -283,7 +283,7 @@ class Crew:
             kept = [*kept, {"tool": "owed", "proposal": news}]
         elif not done_well:
             self._hand_over(job, result)
-        actions = sorted((one for one in kept if "proposal" in one), key=lambda one: one["tool"] not in _FIRST)
+        actions = sorted((one for one in kept if "proposal" in one), key=lambda one: (one["tool"] not in _FIRST, one["tool"] != "call"))  # a call is booked before anybody reads of it
         origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=result["usage"]["tokens_in"] + result["usage"]["tokens_out"], cost_cents=result["usage"]["list_cents"])
         not_out = []
         for n, one in enumerate(actions):

@@ -145,7 +145,8 @@ class Loop:
         outcomes = await desk.take(calls)
         for n, (call, outcome) in enumerate(zip(calls, outcomes, strict=True)):
             if outcome.ok and outcome.keep and (proposal := outcome.keep.get("proposal")):
-                if problems := await self._second_check(proposal, job, until):
+                accepted = tuple(one["proposal"] for one in desk.kept.values() if one["tool"] == "call" and "proposal" in one)
+                if problems := await self._second_check(proposal, job, until, accepted):
                     desk.kept.pop(outcome.keep["key"], None)
                     outcomes[n] = outcome = Outcome(False, f"write again: {'; '.join(in_words(problems))}")
             if not outcome.ok:
@@ -169,8 +170,8 @@ class Loop:
         self._files.office.trace.write("turn", trigger=job.trigger, agent=job.agent, agent_version=record["version"], model=state["by"], reason="; ".join(refused) or "everything fits", tools=[call["name"] for call in calls], end=end)
         return {"messages": messages, "kept": desk.kept, "loaded": desk.loaded, "wrong_quotes": desk.wrong_quotes, "sent_back": sent_back, "refused": refused, "draft": draft, "end": end}
 
-    async def _second_check(self, proposal: dict, job: Job, until: float | None) -> list[dict]:
-        return await self._reviewer.read(proposal, aim_at(proposal, self._files.office), job=job.id, until=until, for_people=job.answers_people)
+    async def _second_check(self, proposal: dict, job: Job, until: float | None, accepted: tuple[dict, ...]) -> list[dict]:
+        return await self._reviewer.read(proposal, aim_at(proposal, self._files.office), job=job.id, until=until, for_people=job.answers_people, accepted=accepted)
 
     def _desk(self, job: Job, record: dict, state: State) -> Desk:
         return Desk(self._files, job, record, kept=dict(state["kept"]), wrong_quotes=state["wrong_quotes"], loaded=list(state["loaded"]))
