@@ -1,0 +1,42 @@
+{
+  "schema": "gatehouse.market_turns.v1",
+  "runs_included": 2,
+  "total_answered_calls": 103,
+  "by_category": {
+    "ask_first": {
+      "answered_calls": 2,
+      "jobs": 2,
+      "turns_per_job": 1.0
+    },
+    "conversation": {
+      "answered_calls": 10,
+      "jobs": 4,
+      "turns_per_job": 2.5
+    },
+    "first_mail": {
+      "answered_calls": 15,
+      "jobs": 10,
+      "turns_per_job": 1.5
+    },
+    "own_people_mail": {
+      "answered_calls": 17,
+      "jobs": 14,
+      "turns_per_job": 1.21
+    },
+    "plan": {
+      "answered_calls": 20,
+      "jobs": 5,
+      "turns_per_job": 4.0
+    },
+    "research": {
+      "answered_calls": 26,
+      "jobs": 12,
+      "turns_per_job": 2.17
+    },
+    "second_check": {
+      "answered_calls": 13,
+      "jobs": 11,
+      "turns_per_job": 1.18
+    }
+  }
+}
