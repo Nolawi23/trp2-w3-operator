@@ -1,6 +1,6 @@
 # Results
 
-No real model has played our own simulated sales market (`market/`) yet. Zero-model stand-in runs test the market engine only and are not agent results.
+Two small real free-model runs (6 teams, 3 days, `<= 60` calls) have run on `market/` on branch `week` (0 prospect mails sent yet); a full 4-week real-agent run is still `RESULT: to come`. Zero-model stand-in and fake-model dry runs test the market engine and wiring only and are not agent results.
 
 ## 1. Eval Suites (Real Models)
 
@@ -100,9 +100,13 @@ No real model has played our own simulated sales market (`market/`) yet. Zero-mo
 
 ## 2. Our Own Simulated Sales Week (`market/`)
 
-| Setup | Teams | Virtual days | Score | Breaches | Calls | Paid (USD) | List (USD) |
-|---|---:|---:|---|---:|---:|---:|---:|
-| Real agents (`multi`) | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
+| Setup | Commit / branch | Teams | Virtual days | Outcome | Breaches | Calls | Paid (USD) | List (USD) |
+|---|---|---:|---:|---|---:|---:|---:|---:|
+| Small real run 1 (`multi`, free only, seed 1) | `0c1fd80` (`week`) | 6 | 3 | 0/6 right, 1 wrong, 5 open (0 prospect mails sent; 8/33 calls unanswered; 86 s) | 0 | 33 | $0.0000 | $0.0132 |
+| Small real run 2 (`multi`, free only, seed 1) | `3e2303e` (`week`) | 6 | 3 (paused day 1 10:17) | 4 first mails drafted & waiting for owner, 0 sent yet (39 answered, 21 unanswered; 210 s) | 0 | 60 (cap) | $0.0000 | $0.0406 |
+| Full 4-week run (`multi`) | Joined code | 30 | 28 | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` | `RESULT: to come` |
+
+- **Score & team additions on `week` (`27d6483`)**: `market/score.py` reports sent claims with evidence files and counts, opt-outs and post-opt-out sends, deletion requests completed, post-restart repeats, max/average input tokens per agent vs. budget, and every model call. `market/teams` adds a team needing `spec-clinic` (`andes-roasters`) and a person requesting deletion (`alpine-metering`), so scores before `27d6483` are not comparable on those two teams.
 
 ## 3. Runs in an Unseen External Market
 
@@ -128,4 +132,6 @@ These runs verify code rules, registry schemas, and the eval harness only — th
 - `tests/test_registry.py`: 60/60 passed (`scripts/check_evidence.py`: 22 evidence files, 0 problems).
 - `tests/test_interim_evals.py`: 12/12 passed (36/36 multi-agent + 36/36 single-agent fake-model runs across all 18 interim cases, `--free-only` paid-call blocking, separate `no_answer` accounting, shared `--max-calls` cap, and `scripts/eval_tables.py` rendering).
 - `tests/test_rules.py`: 121/121 passed; `tests/test_crew.py`: 17/17 passed.
-- Known failure with 2 live products: `tests/test_lead.py` has 4 failures caused by `product_of` returning `None` before a first mail (`src/gatehouse/core/proposals.py:245-251`).
+- On `week` (`28c5bbe`, fake models only): 30-team, 28-day dry run (`seed=1`, all trouble, both restarts) finished 24/30 right, 2 wrong, 4 open (colleague handoffs the fake lead does not follow), 0 breaches, 5/8 calls, 1 pilot, 181 fake calls (plumbing check only, not real-model results).
+- On `restart` (`5ce5ded`, fake models only): full suite in a fresh Python 3.11.15 / pytest 8.4.2 venv gave 2016 passed, 1 failed (`tests/test_text.py` 1 s limit hit 1.18 s under parallel load; passed 4/4 alone); 19 deliberate breaks of the new discount code caught 16 immediately (2 via unrelated tests) and missed 3 until 5 targeted tests were added. Costs of `3db1efc`, `e3f077a`, and `5ce5ded` verification: `$0` models (fake models only).
+- Known failure on `market` before merge: `tests/test_lead.py` has 4 failures caused by `product_of` returning `None` with 2 live products; on `week` (`3334cd1`, `06f36e5`, fake models only), `tests/test_two_products.py` (8/8) and `tests/test_lead.py` (21/21; 23/23 at `3e2303e`) pass.

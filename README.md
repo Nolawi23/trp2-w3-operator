@@ -25,9 +25,11 @@ Run the registry, second-product, and fake-model eval tests:
 .venv/bin/python -m pytest tests/test_registry.py tests/test_second_product.py tests/test_interim_evals.py -q
 ```
 
-Note on load-sensitive tests: timing assertions in `tests/test_text.py` (1 s limits), `tests/test_relay_timing.py` (0.5 s), and `tests/test_recovery.py` (two-copy lock check) can fail under heavy parallel load; run the suite without competing jobs.
+Note on test environment and load-sensitive tests: the suite passes on both `pytest 8.4.2` (`pyproject.toml` `<9`) and `pytest 9.2.0` / `pytest-asyncio 1.5.0`. Timing assertions in `tests/test_text.py` (1 s limits), `tests/test_relay_timing.py` (0.5 s), and `tests/test_recovery.py` (two-copy lock check) can fail under heavy parallel load; run the suite without competing jobs. (In `tests/test_simhours_call_words.py` at `e3f077a`, stores are closed in `finally` so a failed test cannot hang Python.)
 
 ## Simulated Sales Week (`market/`)
+
+In joined code (`28c5bbe`, `27d6483`), `build_market_adapter` connects the real crew, heartbeat, and core to `market/runner.py` with per-step persistence and `--resume`. `spec-clinic` currently has a draft first-mail template (`registry/templates/spec-clinic-first-mail.yaml`, unapproved), so adding a second product needs only a registry entry for answers while first-mail outreach still requires owner approval of the template.
 
 Run a virtual-time sales simulation with the built-in zero-model stand-in agent:
 

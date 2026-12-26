@@ -1,6 +1,6 @@
 # Architecture
 
-Agents think; code acts. Models draft text and propose actions; Python owns storage, routing, policy checks, live prices, approvals, and every door.
+Agents think; code acts. Models draft text and propose actions; Python owns storage, routing, policy, live prices, approvals, and every door.
 
 ## Agents, Roles, and Tools
 
@@ -18,23 +18,23 @@ All agents inherit `base.yaml` (`ask`, `hand_to_owner`, `nothing_to_do`, `load_s
 ## How Work Moves
 
 1. **Save**: Events write to SQLite first; code handles clear-phrase opt-outs, decisions, owner changes, cancelled calls, and deliveries immediately.
-2. **Route**: Code routes by registry triggers (zero tokens) and polls due work (decisions, orders, new teams, promises, follow-ups, reports, plans). Up to 4 jobs run at once, one per team/person, 1 slot kept for replies.
-3. **Loop**: Each job runs LangGraph (`context -> model -> check`); tools dry-run policy and `reviewer` checks text. Nothing leaves inside the loop.
-4. **One exit**: Saved results apply opt-outs and memory, then call `src/gatehouse/core/perform.py`: checks fields, builds a fixed key, fills live prices/claims, re-checks facts, unread mail, and `reviewer` under a lock before sending, and saves state atomically.
+2. **Route**: Code routes by registry triggers (zero tokens) and polls due work (decisions, orders, new teams, promises, follow-ups, reports, plans). Up to 4 jobs run at once, one per lane, 1 kept for replies.
+3. **Loop**: LangGraph (`context -> model -> check`) dry-runs policy and `reviewer`. Nothing leaves inside the loop.
+4. **One exit**: Saved results apply opt-outs/memory, then `src/gatehouse/core/perform.py` checks fields, builds a fixed key, fills live prices/claims, re-checks facts, unread mail, and `reviewer` under a lock before sending, and saves state atomically.
 
 ## Decisions and Trade-offs
 
-- **Agents think, core acts**: Crashes send nothing. Cost: new actions need a tool and rule.
+- **Agents think, core acts**: Crashes send nothing. Cost: new actions need tool + rule.
 - **Single exit**: One place proves rules, prices, opt-outs. Cost: one extra read per send.
 - **Code routing**: Zero tokens, no misroutes. Cost: unmatched events only log a trace.
-- **Six agents vs. one `operator` (`evals/single_agent/`)**: Narrower prompts, blocked tools (`lead` cannot mail; `outreach` sees no other teams). Cost: agents can disagree; measured effect: `RESULT: to come`.
-- **Separate `reviewer` (no `message`/`thread`)**: Injection cannot hit both models. Cost: extra call per text, occasional false alarms.
-- **LangGraph for resume only (no `interrupt()`)**: Approvals take days while prices/opt-outs change; decisions start a new job. Cost: extra job per decision.
+- **Six agents vs. `operator` (`evals/single_agent/`)**: Narrower prompts, blocked tools (`lead` cannot mail; `outreach` sees one team). Cost: agents can disagree; effect: `RESULT: to come`.
+- **Separate `reviewer` (no `message`/`thread`)**: Injection cannot hit both models. Cost: extra call, false alarms.
+- **LangGraph for resume only (no `interrupt()`)**: Approvals bind one price and start a new job (`3db1efc`). Cost: extra job/re-ask on price change.
 - **SQLite `sync` checkpoints + fixed keys**: Avoids repeats and double sends. Cost: one disk sync per step.
-- **One core, two adapters (`market/`, `simhours/`)**: Same rules hold. Cost: external markets differ on list-price order approvals.
+- **Two adapters (`market/`, `simhours/`)**: `build_market_adapter` runs the crew with step save/`--resume` and heartbeat delivery polling (`28c5bbe`, `27d6483`). In unseen markets, rejected orders state only the rule, undated calls take the earliest slot (`e3f077a`), and uncertain discount replies ask owner (`5ce5ded`).
 
 ## Persistence, Tiers, and Registries
 
 - **Persistence**: WAL SQLite (`synchronous=FULL`, `secure_delete=ON`), LangGraph sync checkpoints, OS locks, mode-`0600` token file (`state/secret/<run>.json`).
 - **Tiers**: `never` first (opt-outs, gaps, blocked tools, past/overlapping calls, caps, prior `no`), then `wait` (discounts, pilots, approval mode, holds, unapproved entries, capacity), then stricter of kind and agent (`act`, `act_and_tell`).
-- **Registries**: Products, rules (`registry/rules.yaml`, `owner.changed`), and agents (`registry/agents/`, `agents_dir`) load via schemas. Gap: with two live products and no prior mail, first-mail lookup returns none, blocking `lead` assignment and `{{offer}}`; price and claim checks work for both.
+- **Registries**: Products, rules (`registry/rules.yaml`, `owner.changed`), and agents (`registry/agents/`, `agents_dir`) load via schemas. In joined code (`3334cd1`, `27d6483`), `product_of` resolves from last mail, research `fit`, or sole live product; `spec-clinic` first mail stays draft.
