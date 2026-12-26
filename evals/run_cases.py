@@ -27,6 +27,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from office import MOST_CALLS, RESULTS, SETUPS, Counted, Office, agents_dir_for, gateway, load_files  # noqa: E402
+from old_design import switch_for  # noqa: E402
 
 from gatehouse import registry  # noqa: E402
 from gatehouse.config import REGISTRY_DIR, REPO_ROOT  # noqa: E402
@@ -221,14 +222,19 @@ async def one_run(
     setup: str = "multi",
     agents_dir: Path | None = None,
     opened: Callable[[Office], None] | None = None,
+    design: str = "new",
 ) -> dict:
+    """`design`: "old" brings back the fault that the scenario of this case is about (see `old_design.py`)."""
     case_path = Path(case_ref) if isinstance(case_ref, Path) else CASES / f"{case_ref}.yaml"
     case_id = case_path.stem
     case = yaml.safe_load(case_path.read_text(encoding="utf-8"))
     chosen_teams = teams_file or (case_path.parent / "teams.yaml" if (case_path.parent / "teams.yaml").is_file() else HERE / "teams.yaml")
     active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir)
+    switch = switch_for(case.get("scenario")) if design == "old" else None
     office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
+    if switch:
+        switch(office.run)
     if opened:
         opened(office)
     begun = time.monotonic()
@@ -278,6 +284,7 @@ async def one_run(
     result = {
         "case": case_id,
         "scenario": case.get("scenario"),
+        "switch": switch.__name__ if switch else None,
         "right": not wrong,
         "reason": "; ".join(wrong),
         "wrong": wrong,
@@ -311,6 +318,7 @@ def summarize_report(
     started_at: str,
     finished_at: str,
     runs: list[dict],
+    design: str = "new",
 ) -> dict:
     """Build the single structured JSON report with per-case rollups and overall totals."""
     ordered = sorted(runs, key=lambda r: (r["case"], r["round"]))
@@ -346,6 +354,7 @@ def summarize_report(
         "schema": SCHEMA_VERSION,
         "label": label,
         "setup": setup,
+        "design": design,
         "agents_dir": _rel(agents_dir or (REGISTRY_DIR / "agents")),
         "agents": sorted(agents),
         "cases_dir": _rel(cases_dir),
@@ -383,6 +392,7 @@ async def run_suite(
     at_once: int = AT_ONCE,
     fake_models: bool = False,
     quiet: bool = False,
+    design: str = "new",
 ) -> dict:
     if rounds < 1:
         raise ValueError("rounds must be >= 1")
@@ -411,7 +421,7 @@ async def run_suite(
             n, path = line.pop(0)
             desk = desk_factory() if desk_factory else gateway(first)
             run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
-            result = {"round": n, **await one_run(path, desk, files=run_files)}
+            result = {"round": n, **await one_run(path, desk, files=run_files, design=design)}
             runs.append(result)
             snapshot = summarize_report(
                 label=label,
@@ -424,6 +434,7 @@ async def run_suite(
                 started_at=started_at,
                 finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 runs=runs,
+                design=design,
             )
             target.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
             if not quiet:
@@ -442,6 +453,7 @@ async def run_suite(
         started_at=started_at,
         finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         runs=runs,
+        design=design,
     )
     target.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     if not quiet:

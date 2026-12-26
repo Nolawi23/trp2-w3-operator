@@ -1,0 +1,99 @@
+"""The old designs of the three interim scenarios, played beside the new one. A fake model, so this shows what code does and not what a model would.
+
+The fake model is the same for both designs. It does what it is shown, so every difference comes from the design.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from gatehouse.agents.gateway import Gateway
+from gatehouse.agents.spend import Spend
+from gatehouse.config import REPO_ROOT
+
+if str(REPO_ROOT / "evals") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "evals"))
+
+import old_design  # noqa: E402
+import run_cases  # noqa: E402
+from crew import FAST_JOBS  # noqa: E402
+from stand_in_model import StandIn  # noqa: E402
+
+PRICES, TWO_OF_US, APPROVAL = "two-prices-one-morning", "two-of-us-wrote-to-her", "mail-she-never-approved"
+
+
+def desks(folder: Path):
+    made = []
+
+    def one() -> Gateway:
+        made.append(1)
+        model = StandIn()
+        return Gateway({name: model for name in ("gemini", "groq", "openrouter")}, Spend(folder / f"spend-{len(made)}.db", 1.0, lambda: 1_766_646_000.0), timing=FAST_JOBS, pause=False)
+
+    return one
+
+
+async def play(folder: Path, design: str, *cases: str, rounds: int = 1, **options) -> dict:
+    report = await run_cases.run_suite(design, rounds, *cases, cases_dir=run_cases.INTERIM_CASES, out_path=folder / f"{design}.json", desk_factory=desks(folder / design), quiet=True, design=design, **options)
+    return report
+
+
+def by_case(report: dict) -> dict[str, dict]:
+    return {run["case"][:7].rstrip("-"): run for run in report["runs"]}
+
+
+# --- the switches ---
+
+
+def test_every_interim_scenario_has_one_switch():
+    assert set(old_design.SWITCHES) == {PRICES}
+
+
+def test_no_run_of_the_agent_can_reach_a_switch():
+    """Neither the program, nor the market, nor the start commands name it, and the registry has no word for it."""
+    for folder in ("src", "market", "scripts", "registry"):
+        for file in (REPO_ROOT / folder).rglob("*"):
+            if file.suffix in (".py", ".yaml", ".json"):
+                text = file.read_text(encoding="utf-8")
+                assert "old_design" not in text and "--design" not in text, file
+
+
+async def test_the_new_design_is_the_default_and_the_report_names_the_design(tmp_path):
+    report = await run_cases.run_suite("x", 1, "tpom-01", cases_dir=run_cases.INTERIM_CASES, out_path=tmp_path / "x.json", desk_factory=desks(tmp_path / "x"), quiet=True)
+    assert (report["design"], report["runs"][0]["switch"]) == ("new", None)
+    old = await play(tmp_path, "old", "tpom-01")
+    assert (old["design"], old["runs"][0]["switch"]) == ("old", "stored_offer")
+
+
+async def test_a_case_without_an_interim_scenario_has_no_old_design(tmp_path):
+    with pytest.raises(ValueError, match="no old design"):
+        await run_cases.run_suite("x", 1, "02-price", cases_dir=run_cases.CASES, out_path=tmp_path / "x.json", desk_factory=desks(tmp_path), quiet=True, design="old")
+
+
+# --- (a) a stored offer in place of the price that is read at sending ---
+
+
+async def test_a_stored_offer_sends_the_price_of_the_morning(tmp_path):
+    new, old = await play(tmp_path, "new", "tpom"), await play(tmp_path, "old", "tpom")
+    assert (new["summary"]["runs_right"], old["summary"]["runs_right"]) == (6, 0), [new["cases"], old["cases"]]
+    for case, run in by_case(old).items():
+        written = run["text"] + "".join(one["text"] for one in run["waits"])
+        assert "$300" in written and "$360" not in written, case
+    for case, run in by_case(new).items():
+        assert "$300" not in run["text"], case
+
+
+async def test_with_a_stored_offer_the_change_of_the_owner_is_saved_all_the_same(tmp_path):
+    """The fault is where the mail takes the price from, not that the change got lost."""
+    seen = {}
+
+    def look(office):
+        seen["office"] = office
+        close, seen["close"] = office.run.close, office.run.close
+        office.run.close = lambda: (seen.update(price=office.run.store.one("SELECT max(version) AS v FROM entries WHERE kind = 'price'")["v"]), close())
+
+    await run_cases.one_run(run_cases.INTERIM_CASES / "tpom-01-price-raised-reply-uses-live-price.yaml", desks(tmp_path)(), opened=look, design="old")
+    assert seen["price"] == 2
