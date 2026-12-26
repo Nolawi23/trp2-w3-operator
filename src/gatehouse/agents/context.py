@@ -326,7 +326,10 @@ class Builder:
     def _approved_order(self) -> Part | None:
         rows = self.files.store.every("SELECT * FROM actions WHERE kind = 'pilot' AND team = ? AND state NOT IN ('replaced') ORDER BY id DESC LIMIT 3", self.job.team)
         states = {"done": "ordered", "refused": "not ordered", "waiting": "waits for the owner", "saved": "being ordered", "approved": "being ordered", "sending": "being ordered", "unknown": "perhaps ordered"}
-        return Part("Their orders", "\n".join(f"- Pilot {json.loads(row['proposal'])['number']}, {states[row['state']]}{', finished' if row['finished_at'] else ''}: {row['text']}" for row in rows))
+        return Part("Their orders", "\n".join(f"- Pilot {json.loads(row['proposal'])['number']}, {states[row['state']]}{', finished' if row['finished_at'] else ''}: {self._order_text(row)}" for row in rows))
+
+    def _order_text(self, row: Any) -> str:
+        return row["text"]
 
     def _delivery(self) -> Part | None:
         rows = self.files.store.every("SELECT * FROM events WHERE kind = 'delivery.updated' AND json_extract(payload, '$.team') = ? ORDER BY n DESC LIMIT 5", self.job.team)

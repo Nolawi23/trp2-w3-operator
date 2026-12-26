@@ -19,7 +19,7 @@ from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
 from gatehouse.agents.loop import Loop
 from gatehouse.agents.reviewer import Reviewer
 from gatehouse.core.clock import stamp
-from gatehouse.core.proposals import Origin, behind
+from gatehouse.core.proposals import Origin, aim_at, behind
 from gatehouse.core.store import as_json, hash_of
 from gatehouse.reads import Reads
 
@@ -262,7 +262,10 @@ class Crew:
         for one in sorted(kept, key=lambda one: one["tool"] != "opt_out"):
             if note := getattr(self, f"_note_{one['tool']}", None):
                 note(job, one)
-        if not done_well:
+        news = None if any(one["tool"] == "owed" for one in kept) or done_well and not any(one["tool"] == "hand_to_owner" for one in kept) else self._news_by_code(job)
+        if news:
+            kept = [*kept, {"tool": "owed", "proposal": news}]
+        elif not done_well:
             self._hand_over(job, result)
         actions = sorted((one for one in kept if "proposal" in one), key=lambda one: one["tool"] not in _FIRST)
         origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=result["usage"]["tokens_in"] + result["usage"]["tokens_out"], cost_cents=result["usage"]["list_cents"])
@@ -283,6 +286,21 @@ class Crew:
         for one, why in not_out:
             self._hand_over(job, {"draft": one["proposal"].get("text", ""), "reasons": [why], "end": "it did not fit twice"})
         await self._is_done(job, result)
+
+    def _news_by_code(self, job: Job) -> dict | None:
+        """The bare fact about their order, from our own records. Observed: no draft passed the second check, and the customer never heard of the owner's yes."""
+        what, _, id = job.task.get("answers", "").partition(":")
+        if what == "decision" and (asked := self._exit.approvals.get(id)) and asked["kind"] == "pilot" and asked["state"] in ("yes", "no"):
+            news = "{{owner.name}} approved your pilot order. It is with our delivery service now." if asked["state"] == "yes" else "{{owner.name}} did not approve your pilot order, so nothing is ordered."
+        elif what == "delivery" and (event := self._store.one("SELECT payload FROM events WHERE id = ?", id)):
+            said = json.loads(event["payload"])
+            news = f"This is what our delivery service says about your pilot order {said['number']}: {str(said.get('state')).replace('_', ' ')}, changes done: {said.get('changes_done') or 0}."
+        else:
+            return None
+        proposal = {"kind": "owed", "answers": job.task["answers"], "text": f"Hello {{{{person.name}}}},\n\n{news}\n\n{{{{business}}}}"}
+        self._exit.verdicts.save(proposal, aim_at(proposal, self._office), [], model="fixed text")
+        self._office.trace.write("told by code", trigger=job.trigger, agent=job.agent, action=job.id, reason="no draft of the agent passed, so code tells them the bare fact")
+        return proposal
 
     async def _once_more(self, job: Job, why: str) -> None:
         """The world changed between the draft and the sending. One new attempt with a fresh look at everything, then the owner has to."""

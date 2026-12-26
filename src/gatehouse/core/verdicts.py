@@ -37,7 +37,8 @@ class Verdicts:
         products = {id: product["version"] for id, product in live.all("product").items() if product["status"] == "live" and id == (aim.product or id)}
         told = [row["id"] for row in self._store.every("SELECT id FROM memory WHERE scope = ? AND subject = ? AND replaced_by IS NULL AND forgotten_at IS NULL ORDER BY id", *HOUSE_RULES)]
         reviewer = live.get("agent", REVIEWER)
-        return hash_of([own_words(proposal), sorted(proposal.get("claims", ())), aim.team or aim.person, products, told, reviewer["version"] if reviewer else None])
+        about = [proposal["answers"]] if "answers" in proposal else []  # the same words can be wrong before a decision and right after it
+        return hash_of([own_words(proposal), sorted(proposal.get("claims", ())), aim.team or aim.person, products, told, reviewer["version"] if reviewer else None, *about])
 
     def of(self, proposal: dict, aim: Aim) -> list[dict] | None:
         """The problems that the reviewer found, none if it is fine. None if nobody has read it yet."""

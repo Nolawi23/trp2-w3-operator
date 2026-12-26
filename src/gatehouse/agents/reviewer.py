@@ -62,6 +62,12 @@ class _ForTheCheck(Builder):
         part.text = "\n".join(filter(None, map(_about_the_text, part.text.split("\n"))))
         return part
 
+    def _order_text(self, row) -> str:
+        """Only what code knows about an order. Its text is an agent's own, and it could hold the words of a prospect."""
+        asked = self.files.exit.approvals.get(row["approval"]) if row["approval"] else None
+        said = f"{self.files.live.own_people.get(asked['by'], asked['by'])} said {asked['state']} to it. " if asked and asked["state"] in ("yes", "no") else ""
+        return said + (row["text"] or "").rsplit("\n\n", 1)[-1]  # the price, which code writes under every order
+
 
 class Reviewer:
     def __init__(self, files: Files, gateway: Gateway):
@@ -86,7 +92,8 @@ class Reviewer:
         if record is None:
             raise NoAnswer(f"there is no agent '{REVIEWER}'")
         words, live = own_words(proposal), self._files.live
-        context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team), record).build()
+        answers = {"answers": proposal["answers"]} if "answers" in proposal else {}  # so it sees the decision that the text is about
+        context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team, task=answers), record).build()
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))
         texts = {claim["id"]: claim["text"] for product in live.all("product").values() for claim in product["claims"]}
