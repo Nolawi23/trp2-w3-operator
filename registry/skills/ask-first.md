@@ -1,12 +1,13 @@
 ---
 id: ask-first
-version: 1
+version: 2
 when: Before the first mail of a run, to ask the owner's own people about what the brief leaves out.
 ---
 The brief never says everything. The people who work with the owner know rules that nobody wrote down.
 
 - One question asks about one precise thing. "Is there anything I should know?" brings nothing.
 - Give each topic to the person who most likely knows it. Everybody gets their own questions, in one message with a line for each.
+- Topics 1 and 2 go to every one of them, each as a question of its own. Often somebody else than the owner knows who is a customer already.
 - Ask about these topics, and leave out what the rules already answer:
   1. Which teams or people must not be contacted at all, and why?
   2. Who is a customer already, and who is in talks with us at the moment?

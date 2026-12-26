@@ -141,7 +141,7 @@ async def test_the_owner_is_asked_once_about_one_unclear_team(two):
 async def test_what_the_owner_decided_about_a_team_is_known_to_everybody(two):
     decided = [use("forecast", what="answers", number=1, until="2027-01-05"), use("assign_task", agent="outreach", team="nordwerk", person="liv", what="Now.", product="second")]
     market = await two(research=fit(), outreach=[use("mail", slots=SLOTS[1])], lead=lambda request: decided if "mail.received" in request.job else NOTHING)
-    await market.later(hours=1)
+    await market.later(hours=25)  # our own people were asked who is a customer already, and nobody answered
     await market.hears("selam", "Nordwerk gets the second product.")
     fit_now = market.run.memory.read("prospect", "nordwerk", "fit")[0]["value"]
     assert fit_now == "yes, second. Selam Tesfaye decided it."
@@ -158,7 +158,7 @@ def answers(*after):
 async def test_what_the_owner_has_decided_does_not_come_back_to_them(two):
     """Observed in real-6x3-d: the owner had said what Loomtide gets, and three first mails went back as 'the fit is unsure'."""
     market = await two(research=fit(), outreach=[UNSURE, [use("mail", slots=SLOTS[1])]], lead=answers())
-    await market.later(hours=1)
+    await market.later(hours=25)  # our own people were asked who is a customer already, and nobody answered
     asked_before = len(market.sent(to="selam"))
     await market.hears("selam", "Nordwerk gets second. Please write the first mail about that.")
     await market.later(hours=1)

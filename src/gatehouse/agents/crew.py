@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
@@ -20,6 +21,7 @@ from gatehouse.agents.heartbeat import Heartbeat
 from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
 from gatehouse.agents.learning import Trial
 from gatehouse.agents.loop import Loop
+from gatehouse.agents.ours import ALREADY, WHO_IS_A_CUSTOMER, already_ours
 from gatehouse.agents.reviewer import Reviewer
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import stamp
@@ -294,6 +296,8 @@ class Crew:
             kept = [one for one in kept if one["tool"] in _SAFE]
         if job.kind == "plan":
             self.first_mails.planned(job, kept)  # before its tasks are jobs
+        if job.kind == "ask_first":
+            kept = self._with_the_customers(kept)
         for one in sorted(kept, key=lambda one: one["tool"] != "opt_out"):
             if note := getattr(self, f"_note_{one['tool']}", None):
                 note(job, one)
@@ -322,6 +326,22 @@ class Crew:
             self._hand_over(job, {"draft": one["proposal"].get("text", ""), "reasons": [why], "end": "it did not fit twice"})
         self.first_mails.ended(job, result | ({"kept": [], "end": "it did not fit twice", "reasons": [why for _, why in not_out]} if not_out else {}))
         await self._is_done(job, result)
+
+    def _with_the_customers(self, kept: list[dict]) -> list[dict]:
+        """Who is a customer already is asked of every one of our own people, whatever the lead asks. Observed: it went only to the owner, who had nothing to add, and somebody else knew it."""
+        kept, asked = [dict(one) for one in kept], {}
+        for one in kept:
+            if one["tool"] == "ask" and "proposal" in one:
+                asked.setdefault(one["proposal"]["person"], []).append(one)
+        for person in self._office.live.own_people:
+            ours = asked.get(person, [])
+            if any(re.search(r"\bcustomers?\b[^?\n]*\?", one["proposal"]["text"], re.IGNORECASE) for one in ours):
+                continue
+            if ours:
+                ours[0]["proposal"] = ours[0]["proposal"] | {"text": f"{ours[0]['proposal']['text'].rstrip()}\n{WHO_IS_A_CUSTOMER}"}
+            else:
+                kept.append({"tool": "ask", "proposal": {"kind": "ask", "person": person, "text": WHO_IS_A_CUSTOMER}})
+        return kept
 
     def _news_by_code(self, job: Job) -> dict | None:
         """The bare fact about their order, from our own records. Observed: no draft passed the second check, and the customer never heard of the owner's yes."""
@@ -371,6 +391,7 @@ class Crew:
         self._exit.item(job.id, "\n".join(lines), once="hand over")
         if job.person and job.person not in self._office.live.own_people:
             self._office.contacts.mark("handed", person=job.person, because=f"an agent did not manage: {result['end']}", source=job.id)
+            self._a_customer_already(job)
 
     # --- what an agent noted, one function for each tool ---
 
@@ -391,6 +412,17 @@ class Crew:
             self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
         if job.person and job.person not in self._office.live.own_people:
             self._office.contacts.mark("handed", person=job.person, because=one["reason"], source=job.id)
+            self._a_customer_already(job)
+
+    def _a_customer_already(self, job: Job) -> None:
+        """Who writes that they are our customer speaks for the whole team, so none of them gets a mail of a sequence. Only their own words count, not what an agent makes of them."""
+        event = self._store.one("SELECT payload FROM events WHERE id = ? AND kind = 'mail.received'", job.event) if job.event and job.team else None
+        said, name = json.loads(event["payload"]) if event else {}, self._office.contacts.name("team", job.team)
+        if not already_ours(self.files.their_words(job.person, str(said.get("text") or "")), self._office.live.owner["business"], name or ""):
+            return
+        self._office.contacts.mark("handed", team=job.team, because=ALREADY, source=job.id)
+        self._exit.item(f"customer:{job.team}", f"{name}: {ALREADY}. So nobody of that team gets a first mail or a follow-up. If we should write all the same, name the team and the product, for example \"{name} gets {self.files.products[0]}\".", once="customer")
+        self._office.trace.write("to the owner", trigger=job.trigger, agent=job.agent, team=job.team, reason=ALREADY)
 
     def _first_question(self, job: Job, why: str) -> bool:
         """Whether the owner has not been asked yet what this team needs. Observed: four mails about one team, one for each of its people."""
