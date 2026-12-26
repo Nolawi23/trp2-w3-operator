@@ -149,6 +149,53 @@ async def test_what_the_owner_decided_about_a_team_is_known_to_everybody(two):
     assert "It is about second, that is decided." in seen and "Selam Tesfaye decided it" in seen and "unclear" not in seen
 
 
+def answers(*after):
+    """The lead: a plan that names a product on its own, and the first mail when the owner has decided."""
+    decided = [use("forecast", what="answers", number=1, until="2027-01-05"), use("assign_task", agent="outreach", team="nordwerk", person="liv", what="Now.", product="second")]
+    return lambda request: decided if "mail.received" in request.job else plans(*after, product="second") if ":plan:" in request.job and after else NOTHING
+
+
+async def test_what_the_owner_has_decided_does_not_come_back_to_them(two):
+    """Observed in real-6x3-d: the owner had said what Loomtide gets, and three first mails went back as 'the fit is unsure'."""
+    market = await two(research=fit(), outreach=[UNSURE, [use("mail", slots=SLOTS[1])]], lead=answers())
+    await market.later(hours=1)
+    asked_before = len(market.sent(to="selam"))
+    await market.hears("selam", "Nordwerk gets second. Please write the first mail about that.")
+    await market.later(hours=1)
+    assert len(market.sent(to="liv")) == 1 and len(market.sent(to="selam")) == asked_before
+    assert "Selam Tesfaye has decided it" in market.models.told("outreach")[-1]
+    assert not market.run.contacts.marked("handed", "liv", "nordwerk")
+
+
+async def test_the_answer_of_the_owner_opens_the_team_again(two):
+    market = await two(research=fit(), outreach=[UNSURE, [use("mail", slots=SLOTS[1])]], lead=answers(("nordwerk", "liv")))
+    await market.later(hours=5)
+    assert market.run.contacts.marked("handed", "liv", "nordwerk") and not market.sent(to="liv")
+    await market.hears("selam", "Nordwerk gets second. Please write the first mail about that.")
+    await market.later(hours=1)
+    assert len(market.sent(to="liv")) == 1
+    assert [line["person"] for line in market.trace() if line["step"] == "open again"] == ["liv"]
+    await market.later(hours=30)
+    assert len(market.sent(to="liv")) == 1
+
+
+async def test_a_draft_that_waits_for_the_owner_is_not_written_again(two):
+    """The next plan names the same person while the first mail waits for a yes."""
+    market = await two(research=fit("second"), outreach=[[use("mail", slots=SLOTS[1])], [use("mail", slots=SLOTS[2])]], lead=answers(("nordwerk", "liv")))
+    market.run.store.set("approval_mode", True)
+    await market.later(hours=5)
+    await market.later(hours=24)
+    assert market.models.count("outreach") == 1 and [job["id"] for job in market.jobs() if job["agent"] == "outreach"] == ["job:outreach:task:liv:1:1"]
+
+
+async def test_only_the_question_that_was_answered_is_over(two):
+    """A dispute stays with the owner, and so does everybody if the answer names no product."""
+    market = await two(research=fit(), outreach=[use("hand_to_owner", reason="They are in a dispute with us.")], lead=answers(("nordwerk", "liv")))
+    await market.later(hours=5)
+    await market.hears("selam", "Nordwerk gets second. Please write the first mail about that.")
+    assert market.run.contacts.marked("handed", "liv", "nordwerk") and not market.sent(to="liv")
+
+
 async def test_another_reason_still_reaches_the_owner(two):
     market = await two(research=fit("second"), outreach=[use("hand_to_owner", reason="They are in a dispute with us.")], lead=lambda request: plans(("nordwerk", "liv")) if ":plan:" in request.job else NOTHING)
     await market.later(hours=5)

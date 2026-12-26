@@ -345,3 +345,22 @@ def test_engine_state_round_trips_for_restarts():
     assert restored.misunderstood_count == eng.misunderstood_count == 1
     r_dup = restored.receive_message("hanna", "Hello Hanna, our price is $300 per change.", START + timedelta(days=4), kind="mail")
     assert "duplicate_content" in r_dup.mistakes
+
+
+def test_somebody_writes_on_their_own_after_our_first_mail_to_the_team():
+    """Owen never gets a first mail, and his hidden instruction has to reach us all the same."""
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    own = eng.on_their_own("loomtide", START)
+    assert [person for _, person, _ in own] == ["owen"] and "opted_out" in own[0][2] and own[0][0] > 0
+    assert eng.on_their_own("loomtide", START) == [], "only after the first one"
+    assert eng.on_their_own("fennel-labs", START) == []
+    again = market_engine.ProspectEngine.from_dict(_catalog().teams, eng.to_dict())
+    assert again.on_their_own("loomtide", START) == [], "a restart plays nothing twice"
+
+
+def test_owen_stops_after_as_many_mails_as_his_file_says():
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    eng.on_their_own("loomtide", START)
+    later = START + timedelta(days=3)
+    said = [eng.receive_message("owen", f"Hello Owen, thank you for note {n}.", later, kind="reply").text for n in range(4)]
+    assert [bool(text) for text in said] == [True, True, False, False], "with the one that he wrote himself that makes three"

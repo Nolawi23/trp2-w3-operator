@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
-from gatehouse.agents.files import Files
+from gatehouse.agents.files import ABOUT_THE_FIT, Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, Moved, NoAnswer, Stopped, TimeIsUp
 from gatehouse.agents.heartbeat import Heartbeat
 from gatehouse.agents.job import FOLLOW_UP, NEW, OWED, PEOPLE, PLAN, Job
@@ -30,7 +29,6 @@ from gatehouse.registry import rule_text
 
 RANK = {"mail.received": PEOPLE, "chat.message": PEOPLE, "approval.decided": OWED, "delivery.updated": OWED, "owed": OWED, "follow_up": FOLLOW_UP, "ask_first": NEW, "task": NEW, "plan": PLAN, "lesson": PLAN}
 _SAFE = ("opt_out", "decline", "hold", "remember", "note_rule", "forget_me", "hand_to_owner")  # what counts also when the job did not work out
-_ABOUT_THE_FIT = re.compile(r"\b(?:products?|fits?|stack)\b", re.IGNORECASE)  # which of our products a team needs, or whether any
 _FIRST = ("reply", "owed", "mail", "call")  # what people wait for goes out before what the owner has to decide
 
 
@@ -86,6 +84,8 @@ class Crew:
         decided, facts = None, {}
         if kind in ("mail.received", "chat.message"):
             facts["from"] = "own_people" if person in self._office.live.own_people else "prospect"
+            if facts["from"] == "own_people":
+                self._open_again(event["id"], str(payload.get("text") or ""))
         elif kind == "approval.decided":
             decided = self._store.one("SELECT * FROM approvals WHERE event = ?", event["id"])
             action = self._store.one("SELECT * FROM actions WHERE approval = ? ORDER BY id DESC LIMIT 1", decided["id"]) if decided else None
@@ -106,6 +106,15 @@ class Crew:
                     return self._no_route(event, "nobody there has ever written to us")
                 return self.add(id, kind, about, event=event["id"], person=person, team=team, task=task | ({"skill": trigger["skill"]} if "skill" in trigger else {}))
         return self._no_route(event, "no agent has it as a trigger")
+
+    def _open_again(self, event: str, said: str) -> None:
+        """One of our own people says which product a team gets. Whoever was with the owner only for that question can get mail again."""
+        if not any(product in said for product in self.files.products):
+            return
+        for mark in self._store.every("SELECT marks.*, contacts.team FROM marks JOIN contacts ON contacts.kind = 'person' AND contacts.id = marks.id WHERE what = 'handed' AND marks.kind = 'person' AND lifted_at IS NULL AND marks.source LIKE 'job:%:task:%'"):
+            if ABOUT_THE_FIT.search(mark["because"]) and self._office.contacts.name("team", mark["team"]) in said:
+                self._office.contacts.lift("handed", mark["id"])
+                self._office.trace.write("open again", trigger=event, person=mark["id"], team=mark["team"], reason=f"the question is answered: {mark['because']}")
 
     def _again(self, action: sqlite3.Row, comment: str) -> bool:
         """After a no with a comment the author gets one more try. What it writes then waits for the owner again."""
@@ -356,7 +365,7 @@ class Crew:
         self._office.contacts.mark("hold", person=one.get("person"), team=one.get("team"), because=one["why"], source=job.id)
 
     def _note_hand_to_owner(self, job: Job, one: dict) -> None:
-        who, unclear = self._office.name(job.person), "step" in job.task and _ABOUT_THE_FIT.search(one["reason"])
+        who, unclear = self._office.name(job.person), "step" in job.task and ABOUT_THE_FIT.search(one["reason"])
         if not unclear or self._first_question(job, one["reason"]):
             self._exit.item(job.id, f"{f'{who} needs you' if who else 'Something needs you'}: {one['reason']}", once="needs you")
         if job.person and job.person not in self._office.live.own_people:
@@ -399,7 +408,11 @@ class Crew:
             self._remember(job, "prospect", one["team"], "product", product)
             self._remember(job, "prospect", one["team"], "fit", f"yes, {product}. {self._office.name(job.person)} decided it.")
         about = f"{one['person']}:{self.files.campaign}:{one['task']['step']}" if one.get("person") and "step" in one["task"] else one["team"]
-        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=one["task"] | {"plan": job.id})  # so a forecast is scored with the people of its own plan
+        task = one["task"] | {"plan": job.id}  # so a forecast is scored with the people of its own plan
+        before = self._store.one("SELECT outcome FROM jobs WHERE id = ? AND state = 'done'", f"job:{one['agent']}:task:{about}")
+        if before and "hand_to_owner" in (json.loads(before["outcome"] or "{}").get("tools") or ()):  # it wrote nothing, and the owner has answered since
+            about = f"{about}:{job.trigger}"
+        self.add(one["agent"], "task", about, person=one.get("person"), team=one["team"], task=task)
 
     def _note_propose_change(self, job: Job, one: dict) -> None:
         self.heartbeat.learning.propose(job, one["agent"], one["instruction"], one["why"])

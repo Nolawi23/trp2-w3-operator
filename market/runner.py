@@ -411,6 +411,7 @@ async def run_simulation(
                     },
                 )
             elif recipient in prospect_eng._people:
+                on_their_own = prospect_eng.on_their_own(prospect_eng._people[recipient][0]["id"], now)  # they begin with our first mail to the team
                 reaction = prospect_eng.receive_message(recipient, text, now, kind=data.get("kind", "mail"))
                 if reaction.text:
                     _, person_obj = prospect_eng._people[recipient]
@@ -441,6 +442,10 @@ async def run_simulation(
                             "text": ret_text,
                         },
                     )
+                for n, (hours, own_person, own_text) in enumerate(on_their_own, 1):
+                    own_obj = prospect_eng._people[own_person][1]
+                    own_mail = {"mail_id": f"own-{own_person}-{n}", "person": own_person, "team": reaction.team_id, "name": own_obj["name"], "address": own_obj["address"], "text": own_text}
+                    _push(now + timedelta(hours=hours), "mail.received", own_mail)
 
         # 2. Approvals door -> schedule owner decision
         for msg in doors["approvals"].taken():

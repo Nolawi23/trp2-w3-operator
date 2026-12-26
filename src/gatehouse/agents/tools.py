@@ -15,7 +15,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from gatehouse import vocabulary
-from gatehouse.agents.files import Files, in_lines, outside, questions
+from gatehouse.agents.files import ABOUT_THE_FIT, Files, in_lines, outside, questions
 from gatehouse.agents.job import Job
 from gatehouse.agents.learning import MEASURES, week_ends
 from gatehouse.core import words
@@ -414,6 +414,8 @@ class Desk:
         return self._note("forget_me", "what we know about them is deleted when this job is over", person=self.job.person)
 
     async def _hand_to_owner(self, reason: str) -> Outcome:
+        if "step" in self.job.task and ABOUT_THE_FIT.search(reason) and (found := self.files.decided(self.job.team)):
+            return Outcome(False, f"not possible: {found[0]} has decided it, this team gets {found[1]}. Write the mail about that, only with what stands in their file")
         return self._note("hand_to_owner", "the owner has it", reason=reason)
 
     async def _nothing_to_do(self, reason: str) -> Outcome:

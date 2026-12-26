@@ -21,6 +21,7 @@ from gatehouse.core.verdicts import REVIEWER
 from gatehouse.reads import Reads
 
 _ANSWER_COMES = timedelta(days=1)  # so long a question to our own people is open
+ABOUT_THE_FIT = re.compile(r"\b(?:products?|fits?|stack)\b", re.IGNORECASE)  # which of our products a team needs, or whether any
 _COUNTED = {"pilot": "pilot", "discount_request": "discount"}  # kind -> first part of its key
 
 
@@ -148,6 +149,14 @@ class Files:
             return f"it is not clear which of our products {name} needs: {' or '.join(self.products) or 'we sell none'}"
         if not any(t["kind"] == "mail" and t["step"] == 1 and t["product"] == product for t in self.live.all("template").values()):
             return f"there is no first mail about '{product}' for {name}"
+        return None
+
+    def decided(self, team: str | None) -> tuple[str, str] | None:
+        """Who of the owner's own people has said which product this team gets, and which."""
+        for row in self.memory.read("prospect", team, "product") if team else ():
+            said = self.store.one("SELECT person FROM events WHERE id = ?", row["source"])
+            if said and said["person"] in self.live.own_people:
+                return self.name(said["person"]), row["value"]
         return None
 
     def may_assign(self, agent: str, team: str, person: str | None, what: str, *, product: str | None = None, forecast: bool) -> tuple[dict, str | None]:

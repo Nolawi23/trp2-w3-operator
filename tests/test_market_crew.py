@@ -103,9 +103,9 @@ def test_the_owners_own_words_go_out_in_place_of_ours(week):
 
 
 def test_nobody_answers_the_notes_that_code_writes_to_the_owner(week):
-    """Each answer would be a job for the lead, so a real model would be paid for nothing."""
+    """Each answer would be a job for the lead, so a real model would be paid for nothing. Only a team without a clear product gets one."""
     out, _, _ = week
-    asked = rows(out, "SELECT person FROM actions WHERE kind = 'ask' AND state = 'done' AND json_extract(origin, '$.agent') IS NOT NULL")
+    asked = rows(out, "SELECT person FROM actions WHERE kind = 'ask' AND state = 'done' AND (json_extract(origin, '$.agent') IS NOT NULL OR text LIKE '%which of our products%')")
     answers = rows(out, "SELECT person FROM events WHERE kind = 'mail.received' AND same_as IS NULL AND person IN ('selam', 'biniam', 'rahel')")
     assert asked and sorted(row["person"] for row in answers) == sorted(row["person"] for row in asked)
 
@@ -178,7 +178,7 @@ async def test_a_team_without_a_clear_product_gets_its_mail_after_the_owner_has_
 
     async def unclear(request, tools):
         [(name, args)] = await inner(request, tools)
-        return [(name, args | ({"product": "unclear"} if "alpine" in request.job else {}))]
+        return [(name, args | {"product": "unclear" if "alpine" in request.job else "delivery-harness"})]
 
     model._research = unclear
     await play(tmp_path, fake_desk(tmp_path, model), days=3)

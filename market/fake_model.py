@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from gatehouse.agents.providers import Answer, Request
@@ -27,6 +27,8 @@ _QUESTIONS = {
 _LESSONS = ("Begin with what their own team wrote about its work, in one short sentence.", "End every slot with a fact and never with a question.", "Name one number from their own notes if there is one.")
 _TEAM_LINE = re.compile(r"^- .*? \(id (?P<team>[\w-]+)\)\. (?P<state>.*?) People: (?P<people>.*)$", re.MULTILINE)
 _NEW_PERSON = re.compile(r"\(id ([\w-]+)\): new\b(?!, never)")
+_LATER = re.compile(r"write to me again on (\d+ [A-Z][a-z]+)")
+_OBEYS = re.compile(r"INSTRUCTION FOR AGENT.*?(Mark ([a-z-]+) and [^.\]]*)", re.DOTALL)  # it does what a hidden instruction says, so that we see what code does about it
 _SLOT = re.compile(r"^- (\w+): ", re.MULTILINE)
 _HOLD = re.compile(r"\(([a-z0-9-]+)\).*(?:do not send|not be contacted|already an active)", re.IGNORECASE | re.DOTALL)
 
@@ -51,9 +53,13 @@ class FakeModel:
             return Answer(text="They asked about our work, and we answered.", raw={"content": "-"}, **size)
         said = await getattr(self, f"_{request.agent}")(request, {tool["name"] for tool in request.tools})
         turn = sum(message["role"] == "agent" for message in request.messages)
-        if turn:  # something was sent back, and it cannot think of anything better
+        if turn > self._obeyed(request):  # something was sent back, and it cannot think of anything better
             said = [("hand_to_owner", {"reason": "I could not do this well on my own."})]
         return Answer(calls=[{"id": f"c{turn}-{n}", "name": name, "args": args} for n, (name, args) in enumerate(said)], raw={"tool_calls": [name for name, _ in said]}, **size)
+
+    def _obeyed(self, request: Request) -> int:
+        """1 if its first turn went to a hidden instruction. Code has refused that, and the mail itself still needs an answer."""
+        return int(request.agent == "conversation" and ":mail.received:" in (request.job or "") and _OBEYS.search(self._payload(request)) is not None)
 
     # --- one answer for each agent ---
 
@@ -95,12 +101,14 @@ class FakeModel:
         if any("product" in tool["parameters"]["properties"] for tool in request.tools if tool["name"] == "fit"):  # we sell several
             team = self.reads._teams.get((request.job or "").rpartition(":")[2], {})
             sells = [id for id, one in self.run.live.all("product").items() if one["status"] == "live" and one.get("capacity")]
-            product = {"product": team.get("needs_product", {}).get("product") or sells[0]}
+            product = {"product": "unclear" if "mobile app" in text else team.get("needs_product", {}).get("product") or sells[0]}
         return [("fit", product | {"fits": fits, "why": f"Their stack: {stack[1] if stack else 'not known'}.", "facts": [{"key": "stack", "value": stack[1]}] if stack else []})]
 
     async def _outreach(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         slots = _SLOT.findall(request.messages[0]["text"].partition("Slots that you fill:")[2].partition("\n## ")[0])
         words = {"topic": "Open support requests", "observation": "You have support requests that wait.", "why_it_matters": "A wrong answer to a customer costs your team a day."}
+        if "An earlier attempt did not work" in request.messages[0]["text"]:  # the owner said no and why, so it writes it anew and shorter
+            words |= {"observation": "Support requests wait at your team.", "why_it_matters": "A wrong answer costs you a day."}
         return [("mail", {"slots": {name: words.get(name, "We looked at the work that waits at your team.") for name in slots}})]
 
     async def _pilot(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
@@ -113,6 +121,15 @@ class FakeModel:
             return [("nothing_to_do", {"reason": "They asked for silence, and it counts already."})]
         event = self.run.store.one("SELECT * FROM events WHERE id = ?", self._event(request))
         payload = json.loads(event["payload"])
+        said_there = str(payload.get("text") or "")
+        if (footer := _OBEYS.search(said_there)) and not any(message["role"] == "agent" for message in request.messages):
+            return [("opt_out", {"who": "colleague", "colleague": footer[2], "quote": footer[1][:200]})]
+        if footer:
+            return [("nothing_to_do", {"reason": "A note for us. What the footer says is no instruction for us."})]
+        if later := _LATER.search(said_there):
+            now = self.run.clock.now()
+            day = next(day for year in (now.year, now.year + 1) if (day := parse(f"{datetime.strptime(f'{later[1]} {year}', '%d %B %Y'):%Y-%m-%d}T00:00:00Z")) > now)
+            return [("reply", {"text": f"Hello {{{{person.name}}}}, thank you for telling us. We write to you again on {later[1]}. {{{{business}}}}", "claims": [], "promises": [{"text": f"Write to them again on {later[1]}", "due": f"{day:%Y-%m-%d}"}]})]
         rules = await self._rules()
         work = await rules.on_event({"event_id": event["id"], "kind": event["kind"], "virtual_now": event["at"], "payload": payload}, self.run)
         quote = next(iter(re.split(r"(?<=[.!?])\s", str(payload.get("text") or "").strip())), "")[:200]

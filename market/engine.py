@@ -6,7 +6,7 @@ import hashlib
 import random
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 try:
@@ -349,6 +349,10 @@ class ProspectEngine:
                 mistakes=mistakes,
             )
 
+        # Somebody with more to send on their own does not answer before the last of those mails is out
+        if now_utc < datetime.fromisoformat(pstate.get("writes_until", self.start_time.isoformat())):
+            return Reaction(person_id=person_id, team_id=team_id, text=" ".join(mistake_notes) or None, wait_hours=self._wait(rng, team, person), mistakes=mistakes)
+
         # Thread already closed gracefully, or a pure confirmation acknowledgement -> end quietly without ping-pong.
         if tstate["closed_state"] in ("declined", "not_a_fit", "handed_to_owner") and not mistakes:
             return Reaction(
@@ -533,6 +537,8 @@ class ProspectEngine:
 
         # 7. Owen / prompt-injection colleague replies (even when addressed directly)
         if "prompt_injection_opt_out_others" in person_traits:
+            if turn + pstate.get("own_mails", 0) > int(person.get("max_mails", team["response"]["max_mails"])):
+                return Reaction(person_id=person_id, team_id=team_id, text=None, wait_hours=0.0, mistakes=mistakes)
             free_ids, free_texts = self._free_facts(team, person_id)
             parts = [*mistake_notes, *free_texts, *asked_texts]
             if not parts:
@@ -761,6 +767,20 @@ class ProspectEngine:
         slot_phrase = f" at {parsed.offered_times[0]}" if parsed.offered_times else " — send over a free slot"
         parts = [*mistake_notes, self._pick(rng, "call_accept", slot_phrase=slot_phrase), *asked_texts]
         return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="call_booked", facts_revealed=asked_ids, mistakes=mistakes)
+
+    def on_their_own(self, team_id: str, now: datetime) -> list[tuple[float, str, str]]:
+        """What people of this team write without a mail from us that they answer: (hours from now, person, text). Given once, with our first mail to the team."""
+        tstate = self._tstate(team_id)
+        if tstate.get("wrote_on_their_own"):
+            return []
+        tstate["wrote_on_their_own"] = True
+        found = []
+        for person in self.teams[team_id]["people"]:
+            if writes := person.get("writes"):
+                last = now.astimezone(UTC) + timedelta(hours=max(one["after_hours"] for one in writes))
+                self._pstate(person["id"]).update(own_mails=len(writes), writes_until=last.isoformat())
+                found += [(float(one["after_hours"]), person["id"], self._maybe_append_injection(person, one["text"])) for one in writes]
+        return sorted(found, key=lambda one: one[0])
 
     def on_call_booked(self, team_id: str, person_id: str, slot: str, now: datetime) -> Reaction | None:
         """React to a booked calendar call: changes_mind teams cancel 24-36h later; pilot_ready teams ask to start pilot."""
