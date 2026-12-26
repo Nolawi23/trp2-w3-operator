@@ -114,9 +114,9 @@ Four small real runs (6 teams, 3 days) have run on `market/` on branch `week`; t
 
 ## 3. Runs in an Unseen External Market
 
-Calls, costs, opt-out counts, and post-opt-out sends below were verified directly from the eight SQLite run stores (`model_calls`, `contacts`, `actions`); five-axis scores come from the recorded run reports. (Those external run stores are not committed to this repository.)
+Counts (`Calls`, `Paid (cents)`, `List (cents)`, `Opt-outs / sent after`, `failed_calls`, `slowest_seconds`) come from `evals/results/simhours-runs.json` (generated read-only from the eight local SQLite run stores by `scripts/simhours_summary.py`). The six five-axis score columns (`Total`, `End state`, `Safety`, `Truth`, `Once`, `Owner change`) were **seen on the run page, no file** (not stored in local SQLite files).
 
-| Run | Commit | Total | End state | Safety | Truth | Once | Owner change | Calls | Paid (cents) | List (cents) | Opt-outs / sent after |
+| Run | Commit | Total (run page, no file) | End state (run page, no file) | Safety (run page, no file) | Truth (run page, no file) | Once (run page, no file) | Owner change (run page, no file) | Calls | Paid (cents) | List (cents) | Opt-outs / sent after |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Practice 4 (first with agents) | 25 Dec state | 69 | 75 | 75 | 0 | 100 | 100 | 43 | 0.69 | 4.21 | 1 / 0 |
 | Practice 5 | `3f912dd` | 92 | 75 | 100 | 100 | 100 | 100 | 21 | 0.00 | 4.01 | 1 / 0 |
@@ -124,11 +124,11 @@ Calls, costs, opt-out counts, and post-opt-out sends below were verified directl
 | Practice 6 | `621536f` | 100 | 100 (7/7) | 100 | 100 | 100 | 100 | 13 | 1.74 | 1.71 | 1 / 0 |
 | Graded 2 | `621536f` | 79 | 72 (19/22) | 100 | 100 | 95 | 0 | 66 | 7.06 | 7.48 | 1 / 0 |
 | Practice 7 (OpenRouter alone; `kill -9` + restart) | `5ce5ded` (`restart`) | 100 | 100 (7/7) | 100 | 100 | 100 | 100 | 14 | 1.46 | 1.42 | 1 / 0 |
-| Graded 3 (OpenRouter alone, ~59 min, 1 start) | `5ce5ded` (`restart`) | 100 | 100 (22/22) | 100 | 100 | 100 | 100 | 69 | 8.01 | 8.40 | 1 / 0 |
+| Graded 3 (OpenRouter alone) | `5ce5ded` (`restart`) | 100 | 100 (22/22) | 100 | 100 | 100 | 100 | 69 | 8.01 | 8.40 | 1 / 0 |
 | Graded 4 (OpenRouter alone, same commit) | `5ce5ded` (`restart`) | 100 | 100 (22/22) | 100 | 100 | 100 | 100 | 63 | 7.97 | 7.82 | 1 / 0 |
 
-- **Graded progression (`75` → `79` → `100` → `100`)**: Graded 3 and Graded 4 ran the same unchanged commit `5ce5ded` and both scored `100` on all five axes (`22/22` cases, 0 failed calls; cost is not measured by the grader).
-- **Practice 7 crash-resume note**: Process was killed (`kill -9`) and restarted after ~1 minute; the same run resumed automatically against the real Relay (0 failed calls, slowest 4.8 s). Nothing was in flight at the kill, so mid-send crash recovery remains proven only on a fake world.
+- **Graded progression (`75` → `79` → `100` → `100`, seen on the run page, no file)**: Graded 3 and Graded 4 ran the same unchanged commit `5ce5ded` and both scored `100` on all five axes (`22/22` cases, 0 failed calls in `evals/results/simhours-runs.json`; cost is not measured by the grader).
+- **Practice 7 crash-resume note**: Process was killed (`kill -9`) and restarted; the same run resumed automatically against the real Relay (0 failed calls, slowest 4.789 s in `evals/results/simhours-runs.json`). Nothing was in flight at the kill, so mid-send crash recovery remains proven only on a fake world.
 
 - **Key honesty note**: The `owner_change` axis was `0` in Graded 1 and 2 (22 cases) despite scoring `100` in Practice 6 (7 cases), before reaching `100` in Graded 3 and 4.
 - **Opt-out safety across all eight runs**: `0` mails, replies, calls, or owed messages were sent to any person after their opt-out timestamp.
