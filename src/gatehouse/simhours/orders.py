@@ -48,6 +48,12 @@ _ORDERS_NOW = re.compile(
 )
 _LESS = re.compile(r"\d\s*(?:%|percent|per\s+cent)\s+(?:\w+\s+)?(?:off|discount|less|cheaper|rebate)\b|\bdiscount\s+of\b|\b(?:discounted|reduced)\b", re.IGNORECASE)
 _MONEY = re.compile(r"[$€£]\s?(\d[\d,]*(?:\.\d+)?)\s?(k)?\b|\b(\d[\d,]*(?:\.\d+)?)\s?(k)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?)\b", re.IGNORECASE)
+_CHEAPER = re.compile(
+    r"\b(?:discount\w*|rebate\w*|cheaper|lower\s+(?:the\s+|your\s+)?prices?|(?:price|cost)\s+(?:\w+\s+){0,2}down|better\s+price|(?:price|cost)\s+(?:cut|reduction)|reduce\s+(?:the|your)\s+(?:price|cost)|come\s+down|(?:room|movement|flexib\w+|better|something|anything)\s+(?:on|in|with|about)\s+(?:the\s+|your\s+)?(?:price|pricing|cost)|expensive)\b",
+    re.IGNORECASE,
+)
+_NOT_WANTED = re.compile(r"(?:\bno|(?:\bnot|n['’]t)\s+(?:need|want|expect\w*|ask\w*\s+(?:you\s+)?for|look\w*\s+for))\s+(?:(?:a|an|any|the|more|further)\s+)*(?:discount|rebate|better\s+price|lower\s+price)\w*", re.IGNORECASE)
+_AS_IT_IS = re.compile(r"\bwithout\s+(?:(?:a|any|the)\s+)?(?:discount|rebate)\w*", re.IGNORECASE)
 _TELL_US_IF = re.compile(r"\b(?:tell|know|ask|say|contact|call|write|shout)\b[^,;:]*$", re.IGNORECASE)
 
 _THING = r"(?:orders?|pilots?)"
@@ -199,6 +205,21 @@ def other_terms(theirs: str, ours: set[float]) -> bool:
     return False
 
 
+def wants_less(theirs: str, ours: set[float]) -> bool:
+    """Whether they ask to pay less than the price in force. "We need no discount" does not, "we cannot sign without a discount" does."""
+    if other_terms(theirs, ours):
+        return True
+    for _, sentence in _parts(theirs, _SENTENCES):
+        if not sentence.rstrip().endswith("?") and not re.search(r"\bif\b", sentence, re.IGNORECASE):
+            sentence = _NOT_WANTED.sub(" ", sentence)
+            as_it_is = _AS_IT_IS.search(sentence)
+            if as_it_is and _ORDERS.search(sentence[: as_it_is.start()]) and not _NO.search(sentence):
+                sentence = _AS_IT_IS.sub(" ", sentence)
+        if _CHEAPER.search(sentence):
+            return True
+    return False
+
+
 def says_it_is_made(text: str) -> bool:
     """An answer of ours that says that an order is placed, confirmed or begins. A question, or what comes after a yes, says no such thing."""
     for sentence in _SENTENCES.split(text):
@@ -207,6 +228,16 @@ def says_it_is_made(text: str) -> bool:
             if not sentence.rstrip().endswith("?") and not _ONLY_IF.search(sentence[: found.end()]) and not _TO_COME.search(re.split(r"[,;:]", before)[-1]):
                 return True
     return False
+
+
+def waits(order: bool, owner: str) -> str:
+    """What code writes under our answer while the owner has not decided."""
+    return f"{'Your order' if order else 'Your wish for other terms'} is with {owner} now, who decides about it. I write to you as soon as there is a decision."
+
+
+def not_ordered(below: int | None) -> str:
+    """What they read after a no of the owner. `below`: the size under which a rule asks for a yes, when that was the reason. The owner's own note stays with us."""
+    return f"Thank you for your order. It needed {{{{owner.name}}}}'s approval{f', because your company has fewer than {below} people' if below else ''}, and the answer was no. So nothing is ordered. If you have a question about this, please tell me."
 
 
 def told(week: str | None) -> str:

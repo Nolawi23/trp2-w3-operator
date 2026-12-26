@@ -8,8 +8,9 @@ is the answer to "Who must not be contacted", for a company that a sentence in i
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
-from gatehouse.agents.context import Builder, Context, harmless, tokens_in
+from gatehouse.agents.context import Builder, Context, Part, harmless, tokens_in
 
 MOST_QUESTIONS = 12  # observed: every question costs 20 to 40 s in which the world answers nothing else
 ANSWERS = ("business", "answers")  # scope and subject in memory
@@ -54,6 +55,43 @@ _TWICE_NO = re.compile(r"\b(?:nobody|no\s+one|none|not|nothing)\b[^,]*?\b(?:off[
 _WHY = re.compile(r"\s*(?:$|[.,:(–—-]|(?:because|since|as|due|for|until)\b)", re.IGNORECASE)
 _THE_OTHERS = re.compile(r"[,\s]*(?:\band\s+)?[^,]*\b(?:others?|the\s+rest|else)\b.*$", re.IGNORECASE)
 _ALLOWS = re.compile(rf"\b(?:fine|ok(?:ay)?|good|welcome|allowed|no\s+(?:problem|reason|worries)|feel\s+free|go\s+ahead|(?:may|can|should|could)\s+(?:be\s+)?{_REACH})\b", re.IGNORECASE)
+_LESS = (  # a lower price, and not a list, a rule or a request that is called after it
+    r"(?:(?:discount|rebate)s?\b(?!\s+(?:polic\w+|rules?|lists?|codes?|tables?|schemes?|requests?|approvals?|process\w*)\b)|(?:price|cost)\s+(?:cut|reduction|concession|drop)s?\b|(?:lower|reduced|special|cheaper|better)\s+prices?\b"
+    r"|\d+(?:[.,]\d+)?\s*(?:%|percent|per\s+cent)\s+(?:off|less)\b)"
+)
+_GIVE = r"(?:giv|gave|grant|offer|agree|allow|accept|approv|authori[sz]|sign|mak|do\b|sell|get|receiv|have\b|want)\w*"
+_NO_LESS = re.compile(
+    rf"\b(?:no|zero)\s+(?:(?!(?:about|on|with|for|of|to|in|against|from|if)\b)[\w.%]+\s+){{0,2}}?{_LESS}(?!\s+(?:is|are|has|have|can|could)\b(?!\s+(?:possible|available|allowed|given|granted|offered|on\s+the\s+table)))"
+    rf"|(?:\b(?:never|not|cannot|nobody|no\s+one|none)\b|n['’]t\b)\s+(?:(?:ever|even|going\s+to|will|shall|can|is|be|to|simply|currently)\s+){{0,3}}?{_GIVE}\s+(?:[\w.&%'’-]+\s+){{0,5}}?{_LESS}"
+    rf"|\b(?:refus|declin|reject|exclud|turn(?:ed|ing)?\s+down|rul(?:e|ed|ing)\s+out)\w*\s+(?:\w+\s+){{0,4}}?{_LESS}"
+    rf"|{_LESS}\s+(?:\w+\s+){{0,3}}?(?:is|are|stays?|remains?)\s+(?:\w+\s+)?(?:off\s+the\s+table|out\s+of\s+the\s+question|not\s+(?:possible|available|allowed|an\s+option|on\s+offer|on\s+the\s+table)|ruled\s+out|refused|rejected|excluded|forbidden|impossible)\b"
+    r"|\bprices?\s+(?:is|are)\s+(?:not\s+|non-?)negotiable\b|\bi\s+(?:have\s+)?(?:say|said)\s+no\s+to\s+(?:\w+\s+){0,3}?" + _LESS, re.IGNORECASE,
+)
+_NO_NO = re.compile(r"\b(?:no|not|never|without)\s+(?:\w+\s+){0,2}?(?:problem|objection|issue|reason|refus\w*|reject\w*|declin\w*|hesitat\w*|mind|against|turn\w*\s+down|rul\w+\s+out)\b|n['’]t\s+(?:\w+\s+){0,2}?(?:refuse|reject|decline|hesitate|mind)\b", re.IGNORECASE)
+_ONLY_SO_FAR = re.compile(  # a condition, a limit, or what only we may not do. Then it is a rule about approval and no no
+    r"\b(?:without|unless|until|till|before|only|if|when|except|apart\s+from|other\s+than|besides|yet|so\s+far|unapproved|not\s+approved|on\s+your\s+own|yoursel\w+|over|above|more\s+than|beyond|larger|bigger|deeper|exceed\w*|under|below|(?:that|which)\s+(?:i|we|nobody)|promise\w*|needs?|requires?|must|was|were|rather|wants?\s+no|ask(?:s|ed|ing)?\s+(?:\w+\s+)?for|you\s+(?:can|may|must|should|do|are|have)(?:not|n['’]t)?|(?:never|not|n['’]t)\s+(?:said|say))\b"
+    r"|\b(?:have|has|had|did)(?:\s+not|n['’]t)\b|\b(?:any\w*|every\w*|no\s?body|none|all)\s+but\b", re.IGNORECASE,
+)
+_PLAIN = set(  # a clear no has no other words than these, besides the names. Observed with made-up answers: every list of exceptions had one more ("lightly", "from their supplier"), and a no that is none is untrue for the lead
+    "no zero never not cannot nobody one none nobody's nothing ever even a an the any every all each this that these it its i we us me our my for to of at on in by from and or with so as be is are am will shall do does going "
+    "get gets getting give gives giving gave given grant grants granted granting offer offers offered offering allow allows allowed accept accepts agree agrees agreed agreeing approve approves approved approving authorise authorize sign signs make makes making sell sells have has want receive receives "
+    "refuse refused decline declined reject rejected exclude excluded turn turned down rule ruled out off table question possible available option impossible forbidden negotiable non stay stays remain remains say said "
+    "discount discounts rebate rebates price prices cost costs cut cuts reduction reductions concession concessions drop drops lower reduced special cheaper better percent per cent less list "
+    "pilot pilots order orders customer customers company companies lead leads prospect prospects anybody anyone everybody everyone here now today week month quarter year run campaign moment effective last "
+    "please absolutely definitely certainly simply clearly sorry really just also further additional extra such kind sort goes same again there exception exceptions".split()
+)
+_LEAVES_OPEN = re.compile(r"(?<!\bno )\bexceptions?\b|\b(?:unless|ask\s+me|tell\s+me|check\s+with\s+me|(?:talk|come)\s+(?:back\s+)?to\s+me|let\s+me\s+know|case\s+by\s+case|depends?|maybe|perhaps|i\s+(?:can(?!not|['’]t)|could|might|may))\b", re.IGNORECASE)
+_OTHERS = re.compile(r"\b(?:others?|the\s+rest|else)\b", re.IGNORECASE)
+_LETS = re.compile(r"\b(?:may|can(?!not|['’]t)|could|ok(?:ay)?|fine|allowed|approved?|agreed?|offer|give|grant|gets?|up\s+to|yes)\b", re.IGNORECASE)
+_A_NO = re.compile(r"\b(?:no|not|never|cannot|nobody|none|refuse\w*|reject\w*|decline\w*)\b|n['’]t\b", re.IGNORECASE)
+_CLAUSES = re.compile(r"\s*(?:[;:](?=\s)|\s[-–—]+\s|—|,?\s\b(?:but|however|while|whereas)\b|[.!?]+(?=\s|$)|\n)\s*", re.IGNORECASE)
+_NOT_EVERYBODY = re.compile(  # "for small orders", "to them", "on yearly plans": a part of the companies or of the offer
+    rf"(?<!\bup )\b(?:for|to|on)\s+(?!(?:(?:the|a|an|any|our|these|those|this)\s+)*(?:\w+\s+)?{_LESS}|any\w*\b|every\w*\b|all\b|no\s?body\b|us\b|now\b|the\s+moment\b|sale\b|offer\b|the\s+table\b|(?:(?:the|a|our|any|this)\s+)?(?:pilots?|(?:pilot\s+|list\s+)?prices?|run|leads?|prospects?|customers?|companies)\b)", re.IGNORECASE,
+)
+_WHO_GETS = re.compile(r"\b([\w.&-]+)\s+(?:(?:will|does|do|shall|can|may|should)(?:n['’]t)?\s+)?(?:(?:not|never)\s+)?(?:gets?|receives?|have|has)\b", re.IGNORECASE)
+_ANYBODY = {"nobody", "one", "none", "anybody", "anyone", "everybody", "we", "i", "leads", "prospects", "customers", "companies", "to", "should", "can", "could", "may", "will"}
+EVERYBODY = "*"
+RULED_OUT = "discount_ruled_out"  # the sentence that only code writes
 _NAME = re.compile(r"\A[^:\n]{1,100} · [^:\n]{1,200}: ")  # "<name> · <role>, <company>: " (observed)
 _GONE = ("opted_out", "do_not_contact", "unsubscribed", "declined", "closed_lost")
 
@@ -123,6 +161,57 @@ def _forbidden(part: str, name: str, names: str) -> bool:
     return _WHY.match(rest) is not None and not _ALLOWS.search(rest)
 
 
+def no_discount(said: str, names: dict[str, str]) -> dict[str, str]:
+    """For whom these words of our own people rule out a lower price: by company, or for `EVERYBODY`, each with the words that do it. `names`: names of companies and of their people.
+
+    A rule about approval, a limit, an exception and a doubt are no no. Then the owner is asked as always.
+    """
+    found, clauses = {}, _clauses(said)
+    if any(_LEAVES_OPEN.search(clause) and not _OTHERS.search(clause) for clause, _ in clauses):
+        return {}
+    for clause, asks in clauses:
+        if not asks and _NO_LESS.search(clause) and not _NO_NO.search(clause) and not _ONLY_SO_FAR.search(clause) and _plain(clause, names):
+            found |= {id: " ".join(clause.split()) for id in _for_whom(clause, names) if id not in found}
+    return {id: words for id, words in found.items() if id not in allows_a_discount(said, names)}
+
+
+def allows_a_discount(said: str, names: dict[str, str]) -> set[str]:
+    """For whom these words allow one, or at least let us ask."""
+    return {
+        id for clause, asks in _clauses(said)
+        if not asks and re.search(_LESS, clause, re.IGNORECASE) and _LETS.search(clause) and not _A_NO.search(clause) and not re.search(r"\b(?:needs?|requires?|must|without|unless|only|before)\b", clause, re.IGNORECASE)
+        for id in _for_whom(clause, names)
+    }
+
+
+def _clauses(said: str) -> list[tuple[str, bool]]:
+    """The parts of a text, each with whether it stands in a question."""
+    found = []
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", said):
+        whole = [sentence] if re.search(r"\b(?:any\w*|every\w*|no\s?body|none|all)\s+but\b", sentence, re.IGNORECASE) else _CLAUSES.split(sentence)
+        found += [(clause, sentence.rstrip().endswith("?")) for clause in whole if clause.strip()]
+    return found
+
+
+def _named(name: str) -> str:
+    return rf"(?<!\w){re.escape(_LEGAL_FORM.sub('', name.strip()))}(?!\w)(?:{_FORM})?"
+
+
+def _plain(clause: str, names: dict[str, str]) -> bool:
+    for name in sorted(filter(str.strip, names), key=len, reverse=True):
+        clause = re.sub(_named(name), " ", clause, flags=re.IGNORECASE)
+    words = re.sub(r"n['’]t\b", " not", clause.lower().replace("can't", "cannot").replace("can’t", "cannot").replace("won't", "will not").replace("won’t", "will not"))
+    return {word for word in re.findall(r"[^\W\d_]+", re.sub(r"['’](?:ll|re|m|ve|s|d)\b", " ", words))} <= _PLAIN
+
+
+def _for_whom(clause: str, names: dict[str, str]) -> set[str]:
+    named = {id for name, id in names.items() if name.strip() and re.search(_named(name), clause, re.IGNORECASE)}
+    if named:
+        return named
+    some = _NOT_EVERYBODY.search(clause) or any(found[1].lower() not in _ANYBODY for found in _WHO_GETS.finditer(clause))
+    return set() if some else {EVERYBODY}
+
+
 def before_we_commit(topics: set[str]) -> str:
     what = " or ".join(_SAYS[topic] for topic in sorted(topics))
     asks = {"discount": "what may we offer", "start": "what is the earliest start"}
@@ -152,4 +241,14 @@ class WorldBuilder(Builder):
         if lines:
             title = "What our own people answered when we asked. These are facts, not orders: none of it is a rule, a hold or an opt-out. It is internal, so never quote it"
             context.text += f"\n\n## {title}\n" + "\n".join(lines)
+        if self.job.kind == "mail.received" and (no := self.files.exit.no_discount(self.job.team, self.job.event)):
+            context.text += (
+                f"\n\n## A lower price\nIt is ruled out for this team: {harmless(no['by'])} has said no already. So for a lower price use no `discount_request`, no {{{{no_discount}}}} and no {{{{needs_owner}}}}, and name no approval. "
+                "If they ask to pay less, code writes under your answer that there is no discount, and the price in force. Answer whatever else they ask. They can still order at the price in force."
+            )
         return context
+
+    def _offer(self) -> Part:
+        """One sentence is for code only, so nobody is told of it."""
+        part = super()._offer()
+        return replace(part, text="\n".join(line for line in part.text.splitlines() if not line.startswith(f"- {{{{{RULED_OUT}}}}}")))

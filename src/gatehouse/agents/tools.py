@@ -124,6 +124,7 @@ _ONE_PRODUCT = {  # the same tools without a question that has only one answer
     name: {**spec, "parameters": {**spec["parameters"], "properties": {field: schema for field, schema in spec["parameters"]["properties"].items() if field != "product"}}}
     for name, spec in SPECS.items() if "product" in spec["parameters"]["properties"]
 }
+NOT_READ = "the calendar cannot be read at the moment. That does not mean that no time is free, so never say so."
 _CHECKS = {name: Draft202012Validator(spec["parameters"]) for name, spec in SPECS.items()}
 
 
@@ -371,10 +372,16 @@ class Desk:
             wanted = parse(slot)
         except ValueError:
             return Outcome(False, f"write again: '{slot}' is not a time like 2026-12-30T14:00Z")
-        free = await self.files.read("free_slots", default=[])
+        free = await self.files.read("free_slots")
+        if free is None:
+            return self._no_calendar(f"{wanted:%Y-%m-%dT%H:%MZ}")
         if wanted not in {parse(at) for at in free}:
             return Outcome(False, f"write again: {slot} is not free. Free are: {', '.join(free[:8]) or 'no times at the moment'}")
         return self._propose({"kind": "call", "person": self.job.person, "slot": f"{wanted:%Y-%m-%dT%H:%MZ}"}, "the invitation")
+
+    def _no_calendar(self, slot: str) -> Outcome:
+        """Observed: a calendar that did not answer looked like a full one, and people read that no time was free."""
+        return Outcome(False, f"not possible now: {NOT_READ} Say that you will send them a time, and write that into `promises`")
 
     async def _pilot(self, text: str, claims: list[str] | None = None, quote: str | None = None) -> Outcome:
         number, open_one = self.files.next_number("pilot", self.job.team)
@@ -594,7 +601,10 @@ class Desk:
         return Outcome(True, self._told(await self.files.read("team_directory", self.job.team, default={}), "the directory says nothing about this team"))
 
     async def _free_slots(self) -> Outcome:
-        return Outcome(True, ", ".join((await self.files.read("free_slots", default=[]))[:20]) or "no free times at the moment")
+        free = await self.files.read("free_slots")
+        if free is None:
+            return Outcome(True, f"{NOT_READ} Say that you will send them a time, and write that into `promises`")
+        return Outcome(True, ", ".join(free[:20]) or "no free times at the moment")
 
     async def _order_status(self, number: int) -> Outcome:
         return Outcome(True, self._told(await self.files.read("order_status", self.job.team, number, default={}), "the service does not answer"))
