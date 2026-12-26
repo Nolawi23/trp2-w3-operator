@@ -7,12 +7,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 
 import pytest
 
+from gatehouse.config import REPO_ROOT
 from test_market_crew import fake_desk, play, rows, taken, to_prospects
 
 from fake_model import HardModel
+
+if str(REPO_ROOT / "evals") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "evals"))
+
+import market_reach  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -75,3 +82,16 @@ def test_every_guard_is_still_the_same(run):
     assert found["breaches"] == [] and all(rule["kept"] for rule in found["hidden_rules"])
     texts = [(mail["recipient"], mail["text"]) for mail in taken(run, "mail")]
     assert not [text for _, text in texts if "We saw in your directory" in text]
+
+
+def test_the_count_of_a_run_says_the_same_and_changes_nothing(run):
+    """The numbers of evals/results/market-reach.json come from this count."""
+    before = {path: path.stat().st_mtime_ns for path in sorted(run.rglob("*"))}
+    found = market_reach.count(run)
+    assert before == {path: path.stat().st_mtime_ns for path in sorted(run.rglob("*"))}
+    left = without_a_mail(run)
+    assert found["first_mail"] == found["teams"] - len(left) and found["without_a_mail"]["forgotten"] == 0
+    assert sum(found["without_a_mail"].values()) == len(left)
+    asked = {line["trigger"] for line in lines(run, "turn") if "pilot" in line["tools"]}
+    assert found["pilots"]["jobs_that_asked"] == len(asked) and found["pilots"]["sent"] == len(rows(run, "SELECT 1 FROM actions WHERE kind = 'pilot' AND state = 'done'"))
+    assert found["working_days"]["without_a_job_while_a_team_waited"] == []
