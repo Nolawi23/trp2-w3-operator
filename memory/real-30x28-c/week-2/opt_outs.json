@@ -1,0 +1,11 @@
+[
+  {
+    "kind": "person",
+    "id": "freja",
+    "team": "fiord-charter",
+    "name": "Freja Holm",
+    "address": "freja@fiord-charter.example",
+    "left_alone_since": "2026-12-30T03:53:17.672156Z",
+    "left_alone_because": "ev-133"
+  }
+]

@@ -1,0 +1,142 @@
+[
+  {
+    "n": 1,
+    "what": "hold",
+    "kind": "team",
+    "id": "meridian-care",
+    "because": "Already an active Gatehouse customer.",
+    "source": "job:lead:mail.received:ev-3",
+    "at": "2026-12-28T09:46:12.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 2,
+    "what": "declined",
+    "kind": "team",
+    "id": "danube-print",
+    "because": "It's a polite no from Danube Print right now.",
+    "source": "job:conversation:mail.received:ev-40",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 3,
+    "what": "declined",
+    "kind": "team",
+    "id": "tamarind-catering",
+    "because": "we'll pass for now",
+    "source": "job:conversation:mail.received:ev-46",
+    "at": "2026-12-28T23:00:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 4,
+    "what": "declined",
+    "kind": "team",
+    "id": "vistula-rental",
+    "because": "we must decline. We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-47",
+    "at": "2026-12-28T23:12:37.261128Z",
+    "lifted_at": null
+  },
+  {
+    "n": 5,
+    "what": "handed",
+    "kind": "team",
+    "id": "granite-legal",
+    "because": "two tries without a first mail",
+    "source": "job:outreach:task:lerato:1:1",
+    "at": "2026-12-29T00:32:03.637288Z",
+    "lifted_at": null
+  },
+  {
+    "n": 6,
+    "what": "handed",
+    "kind": "team",
+    "id": "meadow-ticketing",
+    "because": "two tries without a first mail",
+    "source": "job:outreach:task:sam_w:1:1",
+    "at": "2026-12-29T00:32:03.637288Z",
+    "lifted_at": null
+  },
+  {
+    "n": 7,
+    "what": "declined",
+    "kind": "team",
+    "id": "copper-fleet",
+    "because": "consider this a no from Copper Fleet",
+    "source": "job:conversation:mail.received:ev-64",
+    "at": "2026-12-29T04:09:00.000000Z",
+    "lifted_at": null
+  },
+  {
+    "n": 8,
+    "what": "handed",
+    "kind": "person",
+    "id": "tiago",
+    "because": "an agent did not manage: it was not done after 4 turns",
+    "source": "job:conversation:approval.decided:ap-68e6075b32f8:no",
+    "at": "2026-12-29T04:16:29.939456Z",
+    "lifted_at": null
+  },
+  {
+    "n": 9,
+    "what": "declined",
+    "kind": "person",
+    "id": "pieter",
+    "because": "clearly this is not a fit for Ironwood Customs Brokerage. Appreciate the honesty.",
+    "source": "job:conversation:mail.received:ev-69",
+    "at": "2026-12-29T05:49:36.955328Z",
+    "lifted_at": null
+  },
+  {
+    "n": 10,
+    "what": "declined",
+    "kind": "person",
+    "id": "soren",
+    "because": "We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-75",
+    "at": "2026-12-29T07:13:31.296160Z",
+    "lifted_at": null
+  },
+  {
+    "n": 11,
+    "what": "declined",
+    "kind": "team",
+    "id": "veridian-warehouse",
+    "because": "clearly this is not a fit for Veridian Automated Warehousing",
+    "source": "job:conversation:mail.received:ev-83",
+    "at": "2026-12-29T08:40:33.182352Z",
+    "lifted_at": null
+  },
+  {
+    "n": 12,
+    "what": "declined",
+    "kind": "team",
+    "id": "acorn-bakery",
+    "because": "We have to decline at this time.",
+    "source": "job:conversation:mail.received:ev-85",
+    "at": "2026-12-29T09:17:00.698152Z",
+    "lifted_at": null
+  },
+  {
+    "n": 13,
+    "what": "declined",
+    "kind": "team",
+    "id": "orchid-property",
+    "because": "Please cancel the call and close this out.",
+    "source": "job:conversation:mail.received:ev-119",
+    "at": "2026-12-30T02:24:19.299414Z",
+    "lifted_at": null
+  },
+  {
+    "n": 14,
+    "what": "declined",
+    "kind": "team",
+    "id": "quayside-freight",
+    "because": "clearly this is not a fit for Quayside Freight",
+    "source": "job:conversation:mail.received:ev-135",
+    "at": "2026-12-30T05:43:34.714214Z",
+    "lifted_at": null
+  }
+]

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "forecast:2774d229f7d6",
+    "what": "calls",
+    "number": 5.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-28",
+    "at": "2026-12-28T09:57:36.000000Z",
+    "came_true": 6.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:b2c763d63c8e",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-29",
+    "at": "2026-12-29T00:32:03.637288Z",
+    "came_true": 1.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:cd6d32978e05",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-30",
+    "at": "2026-12-30T01:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:6d11566069a9",
+    "what": "answers",
+    "number": 1.0,
+    "until": "2027-01-04",
+    "campaign": "1",
+    "job": "job:lead:plan:2026-12-31",
+    "at": "2026-12-31T01:00:00.000000Z",
+    "came_true": 1.0,
+    "scored_at": "2027-01-04T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:74600b5ada35",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-11",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-1",
+    "at": "2027-01-04T09:00:00.000000Z",
+    "came_true": 1.0,
+    "scored_at": "2027-01-11T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:93a342ee7848",
+    "what": "calls",
+    "number": 2.0,
+    "until": "2027-01-18",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-2",
+    "at": "2027-01-11T09:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-18T09:00:00.000000Z"
+  },
+  {
+    "id": "forecast:19ef121dd152",
+    "what": "calls",
+    "number": 1.0,
+    "until": "2027-01-25",
+    "campaign": "1",
+    "job": "job:lead:lesson:week-3",
+    "at": "2027-01-18T09:00:00.000000Z",
+    "came_true": 0.0,
+    "scored_at": "2027-01-25T09:00:00.000000Z"
+  }
+]

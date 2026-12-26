@@ -1,0 +1,28 @@
+[
+  {
+    "n": 1,
+    "job": "job:lead:lesson:week-3",
+    "agent": "outreach",
+    "instruction": "State the evidence file upfront and keep the slot short before asking for a call.",
+    "why": "Owner feedback specified keeping notes shorter and stating the evidence file upfront.",
+    "wrong": "from 2027-01-11 on we expected 2 calls and 0 came",
+    "state": "asked",
+    "trial": {
+      "calls": 34,
+      "cases": [
+        "first-mail",
+        "tpom-02-price-raised-followup-uses-live-price",
+        "msna-04-approval-mode-holds-followup"
+      ],
+      "failed": [
+        "tpom-02-price-raised-followup-uses-live-price",
+        "msna-04-approval-mode-holds-followup"
+      ],
+      "right": 1,
+      "worse": []
+    },
+    "comment": null,
+    "at": "2027-01-18T09:00:00.000000Z",
+    "decided_at": null
+  }
+]

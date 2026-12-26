@@ -1,0 +1,42 @@
+[
+  {
+    "action_key": "away:ev-114",
+    "n": 1,
+    "person": "mart",
+    "team": "baltic-grain",
+    "text": "Write to them again now that they are back. Their automatic reply asked for it.",
+    "due": "2027-01-01",
+    "made_at": "2026-12-29T19:45:44.828550Z",
+    "kept_at": "2027-01-01T01:00:00.000000Z"
+  },
+  {
+    "action_key": "away:ev-191",
+    "n": 1,
+    "person": "mart",
+    "team": "baltic-grain",
+    "text": "Write to them again now that they are back. Their automatic reply asked for it.",
+    "due": "2027-01-04",
+    "made_at": "2027-01-01T02:11:24.000000Z",
+    "kept_at": "2027-01-04T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:own-rachel_b-1",
+    "n": 1,
+    "person": "rachel_b",
+    "team": "maple-transit",
+    "text": "We will write to you again on 14 January.",
+    "due": "2027-01-14",
+    "made_at": "2026-12-28T23:00:00.000000Z",
+    "kept_at": "2027-01-14T01:00:00.000000Z"
+  },
+  {
+    "action_key": "reply:own-rachel_b-2",
+    "n": 1,
+    "person": "rachel_b",
+    "team": "maple-transit",
+    "text": "We will write to you again on 14 January.",
+    "due": "2027-01-14",
+    "made_at": "2026-12-29T19:12:47.853492Z",
+    "kept_at": "2027-01-14T01:00:00.000000Z"
+  }
+]
