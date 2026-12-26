@@ -163,7 +163,7 @@ def _product(session: dict, pages: list[dict], out: Entries) -> dict | None:
 
 
 def _prices(product: str, text: str, name: str | None, out: Entries) -> list[dict]:
-    """Every amount of a line with the words in front of it, for example "Pilot price: $4,000 (400000 cents)"."""
+    """Every amount of a line with the words in front of it, for example "Pilot price: $2,000 (200000 cents)"."""
     found, at = [], 0
     for amount in _PRICE.finditer(text):
         label = " ".join(re.findall(r"[A-Za-z][A-Za-z-]*", re.split(r"[.,;()]\s", text[at : amount.start()] + " ")[-2 if text[at : amount.start()].endswith((", ", ". ")) else -1]))

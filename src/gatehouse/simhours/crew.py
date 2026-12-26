@@ -34,7 +34,7 @@ from gatehouse.simhours.run import their_mail
 _APPROVAL = re.compile(r"\{\{\s*needs_owner\s*\}\}|\bapprov(?:al|es?|ed|ing)\b|\bsign(?:s|ed)?[\s-]?off\b|\bpermission\b|\bgo-ahead\b", re.IGNORECASE)
 _NO_APPROVAL = re.compile(r"\b(?:no|without(?:\s+any)?|not\s+need(?:\s+any)?)\s+(?:\w+\s+)?(?:approval|sign[\s-]?off|permission)\b", re.IGNORECASE)
 _ORDER = re.compile(r"\b(?:pilots?|order(?:s|ed|ing)?)\b", re.IGNORECASE)
-# "When a prospect asks for something we do not have, decline it truthfully and hand off to the owner with a written reason." (observed)
+# Observed: a rule of the brief that says to refuse honestly what we lack, and to tell the owner why.
 _TO_THE_OWNER = re.compile(r"\b(?:hand\w*|pass\w*|escalat\w*|refer\w*|forward\w*|tell|inform|notify|involve)\b[^.;]*\bowner\b", re.IGNORECASE)
 _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can['’]t|not)\s+(?:\w+\s+)?(?:have|hold|offer|support|provide|sell|do)\b|\b(?:lack\w*|missing|unsupported|outside\s+(?:our|the))\b", re.IGNORECASE)
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
@@ -181,7 +181,7 @@ class WorldDesk(Desk):
     # --- a call ---
 
     def _a_call_without_a_time(self) -> bool:
-        """Observed: "Ready to book a call and order a pilot", and only the order went out."""
+        """Observed: one mail wanted a call and an order, and only the order went out."""
         if self.job.kind != "mail.received" or not self._applies("call"):
             return False
         theirs = self.files.their_words(self.job.person, str(self.message.get("text") or ""))

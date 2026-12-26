@@ -25,7 +25,7 @@ _CALL = re.compile(
     r"|\b(?:want|like|love|need|prefer)\s+to\s+(?:talk|speak|chat|meet)\s+(?:(?:to|with)\s+)?(?:you|your|somebody|someone)\b",
     re.IGNORECASE,
 )
-_CALL_IF_ASKED = re.compile(  # words that ask for a call only in a question or a request. Observed: "grab a calendar slot" was not known, and nobody booked it
+_CALL_IF_ASKED = re.compile(  # words that ask for a call only in a question or a request. Observed: one way to ask for a slot was not known, and nobody booked it
     rf"\b(?:book|grab|get|find|reserve|pick|take|have|give|send|show|offer|squeeze\s+in|sort\s+out)\s+(?:(?:me|us|in)\s+)?(?:a|an|some|any|another|one|your)\s+(?:{_SLOT}|(?:[\w-]+\s+){{0,3}}?{_TALK})"
     rf"|\b(?:times?|moment|minutes?|mins?|hours?)\s+(?:free\s+|available\s+)?(?:to|for)\s+(?:(?:a|an|us\s+to)\s+)?(?:[\w-]+\s+){{0,2}}?(?:{_TO_TALK}|{_TALK})"
     rf"|\b(?:free|available|around)\s+(?:to|for)\s+(?:(?:a|an)\s+)?(?:[\w-]+\s+){{0,2}}?(?:{_TO_TALK}|{_TALK})"

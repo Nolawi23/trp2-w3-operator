@@ -97,7 +97,7 @@ _GONE = ("opted_out", "do_not_contact", "unsubscribed", "declined", "closed_lost
 
 
 def to_check_with(text: str, people: list[dict]) -> dict[str, set[str]]:
-    """Whom the brief wants us to ask before a discount or a start date, by id. Observed: "Check with our <role> (<id>) and <role> (<id>) before quoting discounts or committing pilot start dates."
+    """Whom the brief wants us to ask before a discount or a start date, by id. Observed: one sentence names their roles, with the ids in brackets.
 
     Those people may be missing in the list of people, so an id in brackets is enough.
     """
