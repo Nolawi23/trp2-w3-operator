@@ -55,9 +55,10 @@ Check CLI options (offline):
 Start the live Relay operator (keys are read from `~/.config/trp2/keys.env` — `SIMHOURS_RELAY_KEY_OPERATOR` plus provider keys):
 
 ```bash
-# Live Sim Hours runs — not run
+# Live Sim Hours runs — default routing and --models openrouter ran in 8 unseen-market runs (RESULTS.md Section 3, evals/results/simhours-runs.json)
 .venv/bin/python -m gatehouse.simhours.agent
 .venv/bin/python -m gatehouse.simhours.agent --models openrouter
+# This exact live --stand-in command was not run for RESULTS.md
 .venv/bin/python -m gatehouse.simhours.agent --stand-in
 ```
 
@@ -65,13 +66,16 @@ Restarting with the same command resumes an open, unstopped run whose token in `
 
 ## Evals (`evals/` and `scripts/eval_tables.py`)
 
-`evals/cases/` holds 20 core eval cases; `evals/interim/` holds 18 cases derived from the three interim scenarios (6 per scenario) on fresh fictional companies (playable under old vs. new designs via `evals/before_after.py` / `evals/old_design.py`, `266530e`, `3ddc4b2`, `08f9752`, `35d0b6b`); and `evals/big_run/` holds 6 regression cases from `real-30x28` faults (playable on `50a7223` vs. current code via `evals/old_and_new.py`, `f30de18`). Both core and interim suites can run under the multi-agent setup (`registry/agents/`) or the single-agent setup (`evals/single_agent/`, `operator` v4 at `340f161`).
+`evals/cases/` holds 20 core eval cases; `evals/interim/` holds 18 cases derived from the three interim scenarios (6 per scenario) on fresh fictional companies (playable under old vs. new designs via `evals/before_after.py` / `evals/old_design.py`, `266530e`, `3ddc4b2`, `08f9752`, `35d0b6b`); and `evals/big_run/` holds 14 regression cases — `br-1` to `br-6` from faults of `real-30x28` (old version `50a7223`, `f30de18`) and `br-7` to `br-14` from faults of `real-30x28-b` (old version `192633e`, `eed9007`), played via `evals/old_and_new.py --old <commit>`. Both core and interim suites can run under the multi-agent setup (`registry/agents/`) or the single-agent setup (`evals/single_agent/`, `operator` v5 at `cad6219`; earlier round-1 runs in `RESULTS.md` used v1).
 
 ```bash
-# Real-model eval runs — not run
+# Real-model eval commands:
+# These exact 3-round commands were not run (1-round free-only first looks are in RESULTS.md Section 1)
 .venv/bin/python evals/run_cases.py interim-multi 3 --cases evals/interim --setup multi --out state/evals/interim-multi.json
 .venv/bin/python evals/run_cases.py interim-single 3 --cases evals/interim --setup single --out state/evals/interim-single.json
+# Run for reviewer v1 and v2 (RESULTS.md Section 1, evals/results/review-before-gemini.json and review-after-gemini.json); not re-run for v3–v8
 .venv/bin/python evals/review.py check-run gemini/gemini-3.1-flash-lite
+# This exact command was not run (gap noted in CLAIMS.md)
 .venv/bin/python scripts/measure_reader.py evals/opt_outs.yaml --max-calls 10
 ```
 
@@ -79,7 +83,7 @@ Render Markdown tables for `RESULTS.md` from one or more eval JSON files:
 
 ```bash
 .venv/bin/python scripts/eval_tables.py --help
-# With real JSON outputs — not run until real-model JSON files exist:
+# Run on evals/results/interim-multi-r1.json and interim-single-r1.json to render RESULTS.md Section 1; this exact 3-round command was not run:
 # .venv/bin/python scripts/eval_tables.py state/evals/interim-multi.json state/evals/interim-single.json --out RESULTS.md
 ```
 
