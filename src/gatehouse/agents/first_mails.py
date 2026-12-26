@@ -6,17 +6,19 @@ team over. So a team that is stuck costs a few questions to a model and not one 
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import stamp
 
 TRIES = 2
+_NO_DECISION = re.compile(r"\b(?:no|not|never|nobody|without|may|might|maybe|perhaps|or|whether|if|unless|instead|rather)\b|n['’]t\b|\?", re.IGNORECASE)
 
 
 class FirstMails:
     def __init__(self, crew: Any, run: Any):
-        self._crew, self._files, self._store, self._office, self._exit = crew, crew.files, run.store, run._office, run._exit
+        self._crew, self._files, self._store, self._office, self._exit, self._memory = crew, crew.files, run.store, run._office, run._exit, run.memory
 
     def _note(self, job: Job, team: str, why: str, person: str | None = None) -> int:
         """One more try that came to nothing. Saved under its job, so a crash cannot count it twice. Gives how many there are."""
@@ -55,6 +57,28 @@ class FirstMails:
             self._office.contacts.mark("handed", team=team, because="two tries without a first mail", source=job.id)
             self._office.trace.write("to the owner", trigger=job.trigger, agent=job.agent, team=team, reason="two tries without a first mail")
 
+    def heard(self, event: str, person: str, said: str) -> None:
+        """One of our own people says which product a team gets. Code saves it, whatever the lead makes of the message, and the next plan has the team again.
+
+        Observed: the owner decided for four teams. For two of them the lead gave the message back to the owner, and nothing came of it.
+        """
+        names = {row["id"]: row["name"] for row in self._store.every("SELECT id, name FROM contacts WHERE kind = 'team'") if _stands_in(row["name"], said)}
+        teams = [id for id, name in names.items() if not any(name != other and name in other for other in names.values())]
+        products = [id for id in self._files.products if _stands_in(id, said)]
+        if len(teams) != 1 or len(products) != 1 or _NO_DECISION.search(said.replace(names[teams[0]], " ")):
+            return
+        [team], [product] = teams, products
+        self._memory.remember("prospect", team, "product", product, source=event)
+        self._memory.remember("prospect", team, "fit", f"yes, {product}. {self._office.name(person)} decided it.", source=event)
+        self._store.set(f"no_mail:{team}", [])
+        if not self._files.in_touch(team):
+            for mark in self._store.every(
+                "SELECT marks.id FROM marks LEFT JOIN contacts ON contacts.kind = 'person' AND contacts.id = marks.id WHERE what = 'handed' AND lifted_at IS NULL "
+                "AND (source LIKE 'job:%:task:%' OR source LIKE 'job:%:plan:%') AND (marks.kind = 'team' AND marks.id = ? OR contacts.team = ?)", team, team,
+            ):
+                self._office.contacts.lift("handed", mark["id"])
+        self._office.trace.write("decided by an own person", trigger=event, person=person, team=team, reason=product)
+
     def passed_over(self) -> list[str]:
         """The names of the teams that were left out of a plan before."""
         return [self._office.contacts.name("team", team) for team in self._files.without_a_mail() if any(one["person"] is None for one in self._files.tries(team))]
@@ -68,3 +92,8 @@ class FirstMails:
         since = self._store.one("SELECT count(*) AS n FROM actions WHERE kind = 'mail' AND json_extract(proposal, '$.step') = 1 AND state = 'done' AND done_at >= ?", last["done_at"])["n"] if last else None
         news = "" if since is None else f" Since the last plan {since or 'no'} first mails went out."
         return f"{len(teams)} teams can get a first mail and have none: {', '.join(teams)}.{news}"
+
+
+def _stands_in(name: str, said: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", said) is not None
+

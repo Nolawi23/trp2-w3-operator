@@ -88,6 +88,8 @@ class Crew:
             facts["from"] = "own_people" if person in self._office.live.own_people else "prospect"
             if facts["from"] == "own_people":
                 self._open_again(event["id"], str(payload.get("text") or ""))
+                if self.receiver("plan"):
+                    self.first_mails.heard(event["id"], person, str(payload.get("text") or ""))
         elif kind == "approval.decided":
             decided = self._store.one("SELECT * FROM approvals WHERE event = ?", event["id"])
             action = self._store.one("SELECT * FROM actions WHERE approval = ? ORDER BY id DESC LIMIT 1", decided["id"]) if decided else None

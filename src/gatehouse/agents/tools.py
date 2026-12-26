@@ -478,6 +478,9 @@ class Desk:
         return self._note("forget_me", "what we know about them is deleted when this job is over", person=self.job.person)
 
     async def _hand_to_owner(self, reason: str) -> Outcome:
+        if self.job.person in self.files.live.own_people and (saved := self.files.decided_in(self.job.event)):
+            why = f"{self.files.name(self.job.person)} has just decided it: {saved[0]} gets {saved[1]}. Code has saved it, and the next plan sees it"
+            return Outcome(True, f"left out: {why}", {"key": f"decided:{hash_of(saved)[:12]}", "tool": "nothing_to_do", "reason": why})
         if "step" in self.job.task and ABOUT_THE_FIT.search(reason) and (found := self.files.decided(self.job.team)):
             return Outcome(False, f"not possible: {found[0]} has decided it, this team gets {found[1]}. Write the mail about that, only with what stands in their file")
         return self._note("hand_to_owner", "the owner has it", reason=reason)

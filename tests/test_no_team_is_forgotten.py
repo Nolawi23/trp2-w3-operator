@@ -104,6 +104,16 @@ async def test_after_two_tries_without_a_mail_the_owner_has_the_team(make):
     assert market.models.count("lead") == asked and len([text for text in market.sent(to="selam") if "two tries" in text]) == 1
 
 
+async def test_the_owners_answer_starts_it_again(make):
+    answers = iter([GIVES_UP, GIVES_UP, MAIL])
+    market = await make(plans=lambda request: plan(task("nordwerk", "liv")), outreach=lambda request: next(answers), directory={"nordwerk": MORE["nordwerk"]})
+    await market.later(days=1)
+    assert market.sent() == []
+    await market.hears("selam", "Nordwerk gets delivery-harness. Please write the first mail about that.")
+    await market.later(days=1)
+    assert len(market.sent()) == 1
+
+
 # --- a plan for as long as teams are left (C) ---
 
 
@@ -180,12 +190,40 @@ async def test_the_lead_sees_every_team_that_it_can_plan(make):
 # --- the word of the owner (B, and what the planner's note calls "no answer") ---
 
 
+async def test_code_saves_what_the_owner_decided_and_the_lead_cannot_give_it_back(make):
+    unclear = [use("fit", fits="unsure", why="It is not clear what they need.", product="unclear")]
+    market = await make(
+        research=unclear, hears=[use("hand_to_owner", reason="The lead cannot take a task.")], directory={"nordwerk": MORE["nordwerk"]},
+        plans=lambda request: plan(task("nordwerk", "liv")) if "Fit: yes, delivery-harness" in request.messages[0]["text"] else NOTHING,
+    )
+    assert market.sent() == [] and any("which of our products" in text for text in market.sent(to="selam"))
+    await market.hears("selam", "Nordwerk gets delivery-harness. Please write the first mail about that.")
+    assert market.outcome()["tools"] == ["nothing_to_do"] and [line["reason"] for line in steps(market, "decided by an own person")] == ["delivery-harness"]
+    await market.later(days=1)
+    assert len(market.sent()) == 1 and not any("cannot take a task" in text for text in market.sent(to="selam"))
+
+
 async def test_a_team_whose_product_the_owner_was_asked_about_is_not_counted_as_left_out(make):
     unclear = [use("fit", fits="unsure", why="It is not clear what they need.", product="unclear")]
     market = await make(research=unclear, directory={"nordwerk": MORE["nordwerk"]})
     for _ in range(4):
         await market.later(days=1)
     assert len([text for text in market.sent(to="selam") if "Nordwerk" in text and not text.startswith("Report")]) == 1, "one question about it is enough"
+
+
+@pytest.mark.parametrize("said", ["Do not write to Nordwerk about delivery-harness.", "Nordwerk may want delivery-harness or spec-clinic.", "Nordwerk is not one for delivery-harness."])
+async def test_a_word_that_is_no_decision_decides_nothing(make, said):
+    unclear = [use("fit", fits="unsure", why="It is not clear what they need.", product="unclear")]
+    market = await make(research=unclear, directory={"nordwerk": MORE["nordwerk"]})
+    await market.hears("selam", said)
+    assert market.run.memory.read("prospect", "nordwerk", "product") == []
+
+
+async def test_a_prospect_decides_nothing(make):
+    market = await make(directory={"nordwerk": MORE["nordwerk"]}, conversation=NOTHING)
+    await market.write(mail("hanna"))
+    await market.hears("yuki", "Nordwerk gets spec-clinic. Please write the first mail about that.")
+    assert market.run.memory.read("prospect", "nordwerk", "product")[0]["value"] == "delivery-harness"
 
 
 async def test_the_second_try_goes_to_somebody_else_if_there_is_one(make):

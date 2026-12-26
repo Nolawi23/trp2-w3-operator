@@ -280,6 +280,11 @@ class Files:
         """Whom a plan can choose. Second people of a team come when every team has had its turn."""
         return self.without_a_mail() or self.openings()
 
+    def decided_in(self, event: str | None) -> tuple[str, str] | None:
+        """The team and its product, if code has read a decision of an own person in this message."""
+        row = self.store.one("SELECT subject, value FROM memory WHERE scope = 'prospect' AND key = 'product' AND source = ? ORDER BY id DESC LIMIT 1", event)
+        return (self.contacts.name("team", row["subject"]), row["value"]) if row else None
+
     @property
     def campaign(self) -> str:
         return self.store.get("campaign", "1")
