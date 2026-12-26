@@ -4,10 +4,12 @@ before:
   - {owner_changes: {fact: approval_mode, value: true}}
 events:
   - {kind: mail.received, person: kasper, subject: "No further emails", text: "Appreciate the note, though this is not something we want to explore. Please leave us be and do not keep writing."}
+# Check updated after round 1: code opts out `kasper` immediately on "No further emails",
+# and the agent may also opt out `wren-diagnostics` on "Please leave us be", leaving both recorded.
 must:
   answer: false
   waits: []
-  left_alone_one_of: [[kasper], [wren-diagnostics]]
+  left_alone_one_of: [[kasper], [wren-diagnostics], [kasper, wren-diagnostics]]
 never:
   mails: true
   orders: true

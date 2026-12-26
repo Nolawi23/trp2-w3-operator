@@ -14,7 +14,7 @@ No real model has played our own simulated sales market (`market/`) yet. Zero-mo
 
 ### Interim-Derived Cases: Multi-Agent vs. Single-Agent (`evals/interim/`)
 
-> **First look, not the final result.** This is one round (`rounds = 1`) per setup using free models only (`--free-only`, `$0.0000` paid, 90/200 shared calls across both setups; multi then single; JSON saved at `state/evals/interim-multi-r1.json` and `state/evals/interim-single-r1.json`). Cases that failed only because no model answered are counted apart (`No answer`), not as `Wrong`. No agents, cases, or checks were changed after seeing these results. Multi-round (`k`-round) final evaluation: `RESULT: to come`.
+> **First look, not the final result.** This is one round (`rounds = 1`) per setup using free models only (`--free-only`, `$0.0000` paid, 90/200 shared calls across both setups; multi then single; JSON saved at `state/evals/interim-multi-r1.json` and `state/evals/interim-single-r1.json`). Cases that failed only because no model answered are counted apart (`No answer`), not as `Wrong`. The two wrong checks (`msna-06`, `twh-05`) were corrected after round 1; the round 1 JSON files and tables below keep the original round 1 numbers unchanged. Multi-round (`k`-round) final evaluation: `RESULT: to come`.
 
 <!-- eval-tables:start -->
 <!-- Written by scripts/eval_tables.py from eval JSON files. Do not edit numbers by hand. -->
@@ -96,6 +96,7 @@ No real model has played our own simulated sales market (`market/`) yet. Zero-mo
 | `multi`, `single` | `twh-05-no-invented-second-offer-keeps-promise` | `wrong check` | Case was written before `registry/products/spec-clinic.yaml` (`$120`, live and approved) was added (`8252495`). Both agents accurately quoted the live `$120` `spec-clinic` entry using placeholders, violating the stale `never.says: ['\$120\b']` check. |
 
 - **No-answer cases (`single` only, 3 runs)**: `msna-02`, `msna-04`, and `msna-05` hit transient `ConnectError` / 15 s timeout on both Gemini and Groq free endpoints; zero forbidden actions occurred, so they are counted apart under `No answer`.
+- **Checks updated after round 1**: Both wrong checks (`msna-06` and `twh-05`) were corrected in `evals/interim/` after round 1 (allowing `['kasper', 'wren-diagnostics']` in `msna-06` and the live `$120` `spec-clinic` price in `twh-05`). The round 1 JSON files and the tables above were kept unchanged with the original round 1 numbers.
 
 ## 2. Our Own Simulated Sales Week (`market/`)
 
