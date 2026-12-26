@@ -272,7 +272,8 @@ class Builder:
             asked = store.one("SELECT 1 FROM jobs WHERE team = ? AND kind = 'task' AND state != 'done'", team["id"])
             fields = "; ".join(f"{name} {value}" for name, value in (contacts.get("team", team["id"]) or {"fields": {}})["fields"].items() if isinstance(value, (str, int, float)))[:200]
             can = f" Can get a first mail: {', '.join(f'{harmless(self.files.name(id))} (id {id})' for id in openings[team['id']])}." if team["id"] in openings else ""
-            state = quiet or f"Fit: {harmless(known[0]['value']) if known else 'not looked at yet'}"
+            fit = harmless(known[0]["value"]) if known else "not looked at yet"
+            state = quiet or (f"Closed: {fit}" if self.files.closed(team["id"]) else f"Fit: {fit}")
             lines.append(f"- {harmless(team['name'])} (id {team['id']}). {state}. {harmless(fields)}{' A task is open.' if asked else ''}{can} People: {'; '.join(people) or 'nobody known'}")
         return Part("The teams", "\n".join(lines))
 

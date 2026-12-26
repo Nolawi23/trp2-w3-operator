@@ -20,7 +20,8 @@ FORECAST = use("forecast", what="answers", number=1, until="2027-01-05")
 
 
 def fit(product="unclear", verdict="yes"):
-    return [use("fit", fits=verdict, why="They write long orders.", **({"product": product} if product else {}))]
+    ruled_out = {"because": "They want no new vendor"} if verdict == "no" else {}
+    return [use("fit", fits=verdict, why="They write long orders.", **({"product": product} if product else {}), **ruled_out)]
 
 
 def assign(team, person, **more):
@@ -107,7 +108,9 @@ async def test_a_verdict_without_a_product_is_sent_back(two):
     assert set(tool["parameters"]["properties"]["product"]["enum"]) == {*market.crew.files.products, "unclear"} and "product" in tool["parameters"]["required"]
 
 
-async def test_who_does_not_fit_needs_no_product(two):
+async def test_who_does_not_fit_needs_no_product(two, monkeypatch):
+    for team, known in list(DIRECTORY.items()):
+        monkeypatch.setitem(DIRECTORY, team, {**known, "notes": "They want no new vendor this year."})
     market = await two(fit(None, "no"))
     assert market.models.count("research") == len(DIRECTORY) and not any("which of our products" in text for text in market.sent(to="selam"))
 

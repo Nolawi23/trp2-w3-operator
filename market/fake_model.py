@@ -108,6 +108,8 @@ class FakeModel:
             team = self.reads._teams.get((request.job or "").rpartition(":")[2], {})
             sells = [id for id, one in self.run.live.all("product").items() if one["status"] == "live" and one.get("capacity")]
             product = {"product": "unclear" if "mobile app" in text else team.get("needs_product", {}).get("product") or sells[0]}
+        if fits == "no" and self._has("fit", "because", request):
+            product |= {"because": f"{stack[1]}", "limit": "limit_stacks"}
         return [("fit", product | {"fits": fits, "why": f"Their stack: {stack[1] if stack else 'not known'}.", "facts": [{"key": "stack", "value": stack[1]}] if stack else []})]
 
     async def _outreach(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:

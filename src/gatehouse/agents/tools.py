@@ -80,6 +80,8 @@ SPECS: dict[str, dict] = {
         "End the research with a verdict.", fits={"type": "string", "enum": ["yes", "no", "unsure"]}, why=_SHORT,
         facts_={"type": "array", "description": "What decides it.", "items": {"type": "object", "additionalProperties": False, "required": ["key", "value"], "properties": {"key": _SHORT, "value": _SHORT}}},
         product_=_PRODUCT,
+        because_={**_SHORT, "description": "Only for \"no\": the exact words of their file that rule them out. What kind of firm they are rules nobody out."},
+        limit_={"type": "string", "description": "Only for \"no\": the limit of the product that these words touch, if it is one."},
     ),
     "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT, product_=_PRODUCT),
     "forecast": _spec("Save what you expect, before it happens.", **_FORECAST),
@@ -109,6 +111,11 @@ SPECS: dict[str, dict] = {
     "read_message": _spec("One message of this thread in full.", id={"type": "string"}),
     "load_skill": _spec("Load know-how from the list of skills.", id={"type": "string"}),
 }
+_SAYS_MORE = re.compile(  # words about what they want, need or refuse, and not only about who they are
+    r"\b(?:no|not|never|nobody|without|cannot|only|must|ask(?:s|ed|ing)?|want(?:s|ed)?|need(?:s|ed)?|requir\w+|demand\w*|insist\w*|look(?:s|ing)?\s+for|refus\w+|remov\w+|stop\w*|paus\w+|fr[eo]ez\w*|froze\w*|suspend\w*"
+    r"|ban(?:s|ned)?|forbid\w*|already|dislike\w*)\b|n['’]t\b", re.IGNORECASE,
+)
+_WHO_THEY_ARE = {"name", "trade", "industry", "sector", "country", "city"}  # fields of a team file that rule nobody out
 _A_TIME = re.compile(  # somebody names a day or a time, or takes one that we offered
     r"\d|\b(mon|tues|wednes|thurs|fri|satur|sun)day|\b(mon|tue|wed|thu|fri)\b|\b(january|february|march|april|may|june|july|august|september|october|november|december)\b"
     r"|\b(today|tomorrow|noon|morning|afternoon|evening|week|day|any ?time|whenever|either|first|second|third|last|that|then|one|two|three|four|five|nine|ten|eleven|twelve)\b", re.IGNORECASE,
@@ -147,8 +154,16 @@ class Desk:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
         tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
-        changed = {"mail": self._as_it_can_know, "pilot": self._with_their_yes, "plan_day": self._with_choices, "propose_change": self._with_learners}
+        changed = {"mail": self._as_it_can_know, "pilot": self._with_their_yes, "plan_day": self._with_choices, "propose_change": self._with_learners, "fit": self._with_limits}
         return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in tools]
+
+    def _limits(self) -> dict[str, dict]:
+        return {limit["sentence"]: limit for product in self.files.live.all("product").values() if product["status"] == "live" for limit in product["limits"]}
+
+    def _with_limits(self, tool: dict) -> dict:
+        fields = tool["parameters"]
+        shown = {name: {**field, "enum": list(self._limits())} if name == "limit" else field for name, field in fields["properties"].items() if name != "limit" or self._limits()}
+        return {**tool, "parameters": {**fields, "properties": shown}}
 
     def _with_their_yes(self, tool: dict) -> dict:
         """The quote is needed wherever this desk checks it itself. A model leaves out what it may leave out."""
@@ -470,7 +485,11 @@ class Desk:
     async def _nothing_to_do(self, reason: str) -> Outcome:
         return self._note("nothing_to_do", "the job ends", reason=reason)
 
-    async def _fit(self, fits: str, why: str, facts: list[dict] | None = None, product: str | None = None) -> Outcome:
+    async def _fit(self, fits: str, why: str, facts: list[dict] | None = None, product: str | None = None, because: str | None = None, limit: str | None = None) -> Outcome:
+        if fits == "no":
+            if wrong := await self._rules_nobody_out(because, limit):
+                return Outcome(False, wrong)
+            why = f"In their file: \"{because.strip()}\"{f' ({limit})' if limit else ''}. {why}"
         if product is None and fits != "no" and len(self.files.products) > 1:
             return Outcome(False, f"write again: name the `product` that they need: {', '.join(self.files.products)}, or `{_UNCLEAR}`")
         product = None if product == _UNCLEAR else product
@@ -478,10 +497,28 @@ class Desk:
             return Outcome(False, f"write again: we sell no product '{product}', only {', '.join(self.files.products)}")
         return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [], **({"product": product} if product else {}))
 
+    async def _rules_nobody_out(self, because: str | None, limit: str | None) -> str | None:
+        """Why this is no reason to leave a team alone for good. Observed: 13 of 30 teams got a "no", many of them only because of their trade."""
+        limits, else_ = self._limits(), "If nothing in their file rules them out, it is \"yes\", or \"unsure\" if it depends on a question"
+        if limit and limit not in limits:
+            return f"write again: there is no limit '{limit}', only {', '.join(limits) or 'none at all'}"
+        if not because or not because.strip():
+            return f"write again: a \"no\" needs `because`: the exact words of their file that rule them out. {else_}"
+        fields = (self.files.contacts.get("team", self.job.team) or {}).get("fields") or (await self.files.read("team_directory", self.job.team, default={}) or {})
+        stands = [name for name, value in _flat(fields) if plain(because) and plain(because) in plain(value)]
+        if not stands:
+            return f"write again: '{because[:80]}' does not stand in their file. Quote its exact words. {else_}"
+        touched = limit is not None and _touches(limits[limit]["words"], because)
+        if all(name in _WHO_THEY_ARE for name in stands) or not touched and not _SAYS_MORE.search(because):
+            return f"write again: '{because[:80]}' says only what kind of firm they are, and that rules nobody out. {else_}"
+        return None
+
     async def _assign_task(self, agent: str, team: str, what: str, person: str | None = None, product: str | None = None) -> Outcome:
         planned = {one["agent"] for one in self.kept.values() if one["tool"] == "assign_task" and one["team"] == team}
         forecast = any(one["tool"] == "forecast" for one in self.kept.values())
         task, wrong = self.files.may_assign(agent, team, person, what, product=product, forecast=forecast)
+        if self.job.person not in self.files.live.own_people and (closed := self.files.closed(team)):
+            wrong = f"{self.files.contacts.name('team', team)} is closed: {closed}. Only the owner's people can open it again"
         if wrong or agent in planned:
             return Outcome(False, f"not possible: {wrong or f'{agent} has a task for this team already'}")
         return self._note("assign_task", f"{agent} gets it", agent=agent, team=team, person=person, task=task)
@@ -562,3 +599,15 @@ class Desk:
             self.loaded.append(id)
         return Outcome(True, self.files.live.get("skill", id)["text"])
 
+
+def _flat(fields: dict) -> list[tuple[str, str]]:
+    """Every value of a team file as text, with the name of its field. A directory has some of them in `fields` again."""
+    return [pair for name, value in fields.items() for pair in (_flat(value) if isinstance(value, dict) else [(name, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False))])]
+
+
+def _touches(listed: list[str], said: str) -> bool:
+    """Whether words from a file speak of what a limit is about: one of its words, or a longer part of one, like "codebase"."""
+    if words.listed(listed, said):
+        return True
+    parts = {part for one in listed for part in plain(one).split() if len(part) >= 4} - {"your"}
+    return bool(parts & set(plain(said).split()))

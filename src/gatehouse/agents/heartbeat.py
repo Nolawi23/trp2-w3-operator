@@ -16,6 +16,8 @@ from gatehouse.core.clock import parse, stamp
 from gatehouse.core.proposals import CODE, FIRST_CAMPAIGN, behind, product_of
 from gatehouse.core.store import hash_of
 
+_MOST_LINES = 12  # of one list in a report
+
 
 class Heartbeat:
     def __init__(self, crew: Any, run: Any):
@@ -192,10 +194,17 @@ class Heartbeat:
         lines = [
             f"Report of week {week}" if weekly else "The goal is at risk", "", f"{self._office.live.owner['goal']['text']}: {numbers['calls']} of {numbers['target']} so far. Day {numbers['day']} of {numbers['days']}.",
             f"At this pace we end with {numbers['pace']:g}." + (" The goal is at risk." if at_risk and weekly else ""), *(["", "People: " + ", ".join(f"{row['n']} {row['stage'].replace('_', ' ')}" for row in stages)] if stages else []), *(["", *learned] if learned else []),
-            "", *(["Waits for you:", *(f"- {json.loads(row['item'])['action']} ({row['id']})" for row in waiting)] if waiting else ["Nothing waits for you."]),
+            *self._closed(), "", *(["Waits for you:", *(f"- {json.loads(row['item'])['action']} ({row['id']})" for row in waiting)] if waiting else ["Nothing waits for you."]),
         ]
         await self._run.perform({"kind": "report", "about": f"week-{week}" if weekly else f"risk-{stamp(self._office.clock.now())[:10]}", "text": "\n".join(lines)}, CODE)
         return 1
+
+    def _closed(self) -> list[str]:
+        """The teams that nobody writes to, and why. The owner can say that it is wrong."""
+        names = {row["id"]: row["name"] for row in self._store.every("SELECT id, name FROM contacts WHERE kind = 'team' ORDER BY rowid")}
+        lines = [f"- {names[id]}: {why.partition('. ')[2][:180] or why}" for id in names if (why := self._crew.files.closed(id))]
+        more = [f"- and {len(lines) - _MOST_LINES} more"] if len(lines) > _MOST_LINES else []
+        return ["", "Closed without a mail. Name the team and a product if one of them should get mail all the same:", *lines[:_MOST_LINES], *more] if lines else []
 
     def _promises(self) -> int:
         """Promises whose day has come. One without a date is due a day after it was made."""

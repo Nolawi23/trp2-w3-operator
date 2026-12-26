@@ -173,6 +173,11 @@ class Files:
             return f"there is no first mail about '{product}' for {name}"
         return None
 
+    def closed(self, team: str | None) -> str | None:
+        """Why no first mail goes to this team: research found a reason in its file. One of the owner's people can open it again by naming a product."""
+        found = self.memory.read("prospect", team, "fit") if team else ()
+        return found[0]["value"] if found and re.match(r"no\b", found[0]["value"]) else None
+
     def decided(self, team: str | None) -> tuple[str, str] | None:
         """Who of the owner's own people has said which product this team gets, and which."""
         for row in self.memory.read("prospect", team, "product") if team else ():
@@ -240,6 +245,8 @@ class Files:
         found, writer = {}, next(iter(self.writers()), None)
         for row in self.store.every("SELECT id FROM contacts WHERE kind = 'team' ORDER BY rowid") if writer else ():
             team = row["id"]
+            if self.closed(team):
+                continue
             named = [None] if len(self.products) < 2 or product_of(self.store, self.live, team) else self.products  # not clear yet: the lead may name one
             people = [person for person in self.people_of(team) if any(self.may_assign(writer, team, person, "x", product=product, forecast=True)[1] is None for product in named)]
             if people:

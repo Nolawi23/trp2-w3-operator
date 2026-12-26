@@ -390,6 +390,8 @@ class Crew:
     def _note_fit(self, job: Job, one: dict) -> None:
         several = len(self.files.products) > 1
         self._remember(job, "prospect", job.team, "fit", f"{one['fits']}{', ' + one['product'] if several and one.get('product') else ''}. {one['why']}")
+        if one["fits"] == "no":
+            self._office.trace.write("closed", trigger=job.trigger, agent=job.agent, team=job.team, reason=one["why"])
         for fact in one["facts"]:
             self._remember(job, "prospect", job.team, " ".join(fact["key"].lower().split()), fact["value"])
         if several and one.get("product"):
