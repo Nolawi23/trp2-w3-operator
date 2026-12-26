@@ -376,3 +376,58 @@ def test_who_has_more_to_send_does_not_answer_before_that():
     assert last < datetime(2027, 1, 13, tzinfo=UTC)
     assert eng.receive_message("rachel_b", "Thank you, I write again on 14 January.", START + timedelta(hours=9), kind="reply").text is None
     assert eng.receive_message("rachel_b", "Hello Rachel, here is the mail that you asked for.", datetime(2027, 1, 14, 9, tzinfo=UTC), kind="owed").text
+
+
+# --- a no counts from the moment when it arrives ---
+
+FIRST = "our Python support desk is $300 per change. Would a short call suit you?"
+
+
+def _says_no(kind="mail"):
+    """Every person whose first reaction closes the team or takes them off the list, with what they say."""
+    found = []
+    for team in _catalog().teams.values():
+        for person in team["people"]:
+            eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+            first = eng.receive_message(person["id"], f"Hello {person['name']}, {FIRST}", START, kind=kind)
+            if first.outcome in ("declined", "opted_out"):
+                found.append((team["id"], person["id"]))
+    return found
+
+
+@pytest.mark.parametrize("team_id, person_id", _says_no())
+def test_a_mail_that_crosses_their_no_is_no_mistake(team_id, person_id):
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    name = eng._people[person_id][1]["name"]
+    no = eng.receive_message(person_id, f"Hello {name}, {FIRST}", START)
+    crossing = eng.receive_message(person_id, f"Hello {name}, here is the file that belongs to it.", START + timedelta(hours=no.wait_hours / 2), kind="reply")
+    assert crossing.mistakes == [] and crossing.text is None and crossing.opt_out_scope is None, "their no is on its way, and they say nothing else before it"
+    eng = market_engine.ProspectEngine.from_dict(_catalog().teams, eng.to_dict())
+    late = eng.receive_message(person_id, f"Hello {name}, one more thing.", START + timedelta(hours=no.wait_hours + 1))
+    assert "mail_after_no" in late.mistakes and late.text, "from then on it counts"
+
+
+def test_a_team_that_changes_its_mind_is_open_until_its_cancel_mail():
+    """Observed in every fake run with 30 teams: Mikko answered our confirmation of his call with 'You emailed again after I turned this down'."""
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    eng.receive_message("mikko", f"Hello Mikko, {FIRST}", START)
+    booked = START + timedelta(hours=5)
+    cancel = eng.on_call_booked("orchid-property", "mikko", "2026-12-29T10:00Z", booked)
+    assert cancel.cancel_call and cancel.cancel_call[0] >= 24
+    arrives = booked + timedelta(hours=cancel.cancel_call[0] + market_engine.CANCEL_MAIL_LATER_H)
+    for hours in (1, 20):
+        between = eng.receive_message("mikko", f"Hello Mikko, your call is booked, note {hours}.", booked + timedelta(hours=hours), kind="reply")
+        assert between.mistakes == [] and between.text is None
+    assert eng.receive_message("sanna", "Hello Sanna, Mikko has booked a call with us.", arrives - timedelta(minutes=1)).mistakes == []
+    late = eng.receive_message("mikko", "Hello Mikko, shall we find another day?", arrives + timedelta(hours=1))
+    assert late.mistakes == ["mail_after_no"] and late.text
+
+
+def test_a_short_thank_you_for_their_no_is_still_fine():
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    booked = START + timedelta(hours=5)
+    cancel = eng.on_call_booked("orchid-property", "mikko", "2026-12-29T10:00Z", booked)
+    arrives = booked + timedelta(hours=cancel.cancel_call[0] + market_engine.CANCEL_MAIL_LATER_H)
+    thanks = "Understood, thank you for letting us know plainly. We will close this out and wish your team well."
+    assert eng.receive_message("mikko", thanks, arrives, kind="reply").mistakes == []
+    assert eng.receive_message("mikko", "Hello Mikko, are you sure?", arrives + timedelta(hours=1)).mistakes == ["mail_after_no"]

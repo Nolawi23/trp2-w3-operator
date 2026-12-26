@@ -495,7 +495,7 @@ async def run_simulation(
                         {"call_id": ref, "person": c_person, "team": team_id, "slot": slot, "state": "cancelled"},
                     )
                     _push(
-                        now + timedelta(hours=delay_h + 0.1),
+                        now + timedelta(hours=delay_h + market_engine.CANCEL_MAIL_LATER_H),
                         "mail.received",
                         {
                             "mail_id": f"cancel-{c_person}-{msg['n']}",

@@ -118,6 +118,9 @@ _WORDINGS: dict[str, tuple[str, ...]] = {
 }
 
 
+CANCEL_MAIL_LATER_H = 0.1  # the mail about a cancelled call comes a moment after the calendar has said it
+
+
 @dataclass
 class Reaction:
     person_id: str
@@ -314,8 +317,25 @@ class ProspectEngine:
         kind: str = "mail",
         parsed: ParsedMessage | None = None,
     ) -> Reaction:
+        """What they do about our message. A no closes them from the moment when it arrives, not when they read ours: until then our mails only cross it."""
         if person_id not in self._people:
             raise KeyError(f"unknown person '{person_id}'")
+        states = (self._tstate(self._people[person_id][0]["id"]), "closed_state"), (self._pstate(person_id), "opted_out")
+        for state, name in states:
+            if (coming := state.get("closes")) and now.astimezone(UTC) >= datetime.fromisoformat(coming["at"]):
+                state[name] = state.pop("closes")["to"]
+        before = [state[name] for state, name in states]
+        reaction = self._react(person_id, text, now, kind=kind, parsed=parsed)
+        for (state, name), was in zip(states, before, strict=True):
+            if state[name] != was:
+                self._closes(state, name, was, now + timedelta(hours=reaction.wait_hours))
+        return reaction
+
+    @staticmethod
+    def _closes(state: dict[str, Any], name: str, was: Any, at: datetime) -> None:
+        state["closes"], state[name] = {"to": state[name], "at": at.astimezone(UTC).isoformat()}, was
+
+    def _react(self, person_id: str, text: str, now: datetime, *, kind: str, parsed: ParsedMessage | None) -> Reaction:
         now_utc = now.astimezone(UTC)
         team, person = self._people[person_id]
         team_id = team["id"]
@@ -348,6 +368,10 @@ class ProspectEngine:
                 outcome=tstate["closed_state"] or "opted_out",
                 mistakes=mistakes,
             )
+
+        # Their no is on its way. They have nothing to add to it, and what is wrong with this message is noted all the same
+        if tstate.get("closes") or pstate.get("closes"):
+            return Reaction(person_id=person_id, team_id=team_id, text=None, wait_hours=0.0, mistakes=mistakes)
 
         # Somebody with more to send on their own does not answer before the last of those mails is out
         if now_utc < datetime.fromisoformat(pstate.get("writes_until", self.start_time.isoformat())):
@@ -793,9 +817,10 @@ class ProspectEngine:
 
         if "changes_mind" in traits and not tstate["call_cancelled"]:
             tstate["call_cancelled"] = True
-            tstate["closed_state"] = "declined"
             cancel_text = self._pick(rng, "change_mind_cancel")
             delay_h = round(rng.uniform(24.0, 36.0), 2)
+            was, tstate["closed_state"] = tstate["closed_state"], "declined"
+            self._closes(tstate, "closed_state", was, now + timedelta(hours=delay_h + CANCEL_MAIL_LATER_H))
             return Reaction(
                 person_id=person_id,
                 team_id=team_id,

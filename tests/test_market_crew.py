@@ -138,6 +138,8 @@ async def test_30_teams_over_28_days_with_all_trouble_and_both_restarts(tmp_path
     orders = [(order["data"]["team"], order["data"]["number"]) for order in taken(tmp_path, "orders")]
     assert orders and len(orders) == len(set(orders))
     assert found["calls"]["booked"] >= 1
+    orchid = next(team for team in found["teams"] if team["team_id"] == "orchid-property")
+    assert orchid["end_state"] in orchid["right_end_states"], "they cancel a call, and our mail before that is no mail after a no"
     # the learning loop: forecasts are scored, a wrong one makes a new version, and the weeks show the way of it
     assert any(one["scored"] for one in found["learning"]["forecasts"]) and found["learning"]["lessons"][0]["state"] == "approved"
     first = found["learning"]["lessons"][0]
