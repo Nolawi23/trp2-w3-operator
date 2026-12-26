@@ -90,3 +90,12 @@ async def test_the_owner_can_open_the_team_again(make):
     assert "fennel-labs" not in market.crew.files.openings()
     await market.hears("selam", "Fennel Labs gets delivery-harness.")
     assert not market.run.contacts.marked("handed", "hanna", "fennel-labs") and "tomas" in market.crew.files.openings()["fennel-labs"]
+
+
+@pytest.mark.parametrize("text, mails", [("We are already a customer of yours. Give this to your founder.", 0), ("Please give this to your founder.", 1)])
+async def test_a_first_mail_that_was_planned_before_does_not_even_wait(make, text, mails):
+    market = await make(Models(conversation=TO_THE_OWNER, outreach=[use("mail", slots={"topic": "Open requests", "observation": "Requests wait at your team."})]))
+    await market.hears("yuki", text)
+    market.crew.add("outreach", "task", "owen:1:1", person="owen", team="loomtide", task={"what": "The first mail.", "step": 1, "product": "delivery-harness"})
+    await market.later(days=4)
+    assert market.sent(to="owen") == [] and len(market.open_items()) == mails, "after a reply of a colleague a first mail waits for the owner, and in the run the owner said yes to it"

@@ -255,7 +255,8 @@ class Crew:
         """Found without a model: the world changed since the job was saved, and its message may not go out any more."""
         if "step" in job.task:
             on_hold = self._office.contacts.marked("hold", job.person, job.team)
-            return on_hold["because"] if on_hold else self.files.dry_run(job)
+            handed = self._office.contacts.marked("handed", None, job.team)  # a task can be older than the word of a colleague that they are our customer
+            return on_hold["because"] if on_hold else handed["because"] if handed and handed["because"] == ALREADY else self.files.dry_run(job)
         if "answers" in job.task:
             result = self.files.try_out({"kind": "owed", "answers": job.task["answers"], "text": "x"}, job)
             return result.reason if result.status in ("refused", "done", "unfit") else None
