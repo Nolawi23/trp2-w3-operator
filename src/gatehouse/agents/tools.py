@@ -80,7 +80,7 @@ SPECS: dict[str, dict] = {
         "End the research with a verdict.", fits={"type": "string", "enum": ["yes", "no", "unsure"]}, why=_SHORT,
         facts_={"type": "array", "description": "What decides it.", "items": {"type": "object", "additionalProperties": False, "required": ["key", "value"], "properties": {"key": _SHORT, "value": _SHORT}}},
         product_=_PRODUCT,
-        because_={**_SHORT, "description": "Only for \"no\": the exact words of their file that rule them out. What kind of firm they are rules nobody out."},
+        because_={**_SHORT, "description": "Only for \"no\": the exact words of their file that rule them out. What kind of firm they are rules nobody out, and neither does a wish for a discount, a tight budget, a question or a wish for proof."},
         limit_={"type": "string", "description": "Only for \"no\": the limit of the product that these words touch, if it is one."},
     ),
     "assign_task": _spec("Give one team to one agent.", agent={"type": "string"}, team={"type": "string", "description": "Id of the team."}, person_={"type": "string", "description": "Id of the person, for a mail."}, what=_SHORT, product_=_PRODUCT),
@@ -114,6 +114,14 @@ SPECS: dict[str, dict] = {
 _SAYS_MORE = re.compile(  # words about what they want, need or refuse, and not only about who they are
     r"\b(?:no|not|never|nobody|without|cannot|only|must|ask(?:s|ed|ing)?|want(?:s|ed)?|need(?:s|ed)?|requir\w+|demand\w*|insist\w*|look(?:s|ing)?\s+for|refus\w+|remov\w+|stop\w*|paus\w+|fr[eo]ez\w*|froze\w*|suspend\w*"
     r"|ban(?:s|ned)?|forbid\w*|already|dislike\w*)\b|n['’]t\b", re.IGNORECASE,
+)
+_A_WISH = re.compile(  # what they would like to have or to know. The owner decides on a discount, and a question or a wish for proof has an answer
+    r"\b(?:discount\w*|rebate\w*|cheap\w*|bargain\w*|haggl\w*|pric(?:e|es|ing)|costs?|budgets?|spend\w*|money|question\w*|ask(?:s|ed|ing)?\s+(?:how|whether|if|what|why|when|about)"
+    r"|(?:want|need|like|wish)\w*\s+to\s+(?:know|see|understand|hear)|proofs?|prove[sn]?|evidence|references?|demos?)\b", re.IGNORECASE,
+)
+_TURNS_US_AWAY = re.compile(  # they want no mail, or they buy nothing
+    r"\b(?:remov\w+|unsubscri\w+|refus\w+|reject\w*|stop\w*|paus\w+|fr[eo]ez\w*|froze\w*|suspend\w*|ban(?:s|ned)?|forbid\w*|dislike\w*|nothing|nobody|opt(?:s|ed)?\s+out|leave\s+(?:us|them|her|him|me)\s+(?:alone|be))\b"
+    r"|(?:\b(?:no|not|never|cannot|without)\b|n['’]t\b)[^.!?\n]{0,30}\b(?:writ\w+|e?-?mails?|contact\w*|buy\w*|purchas\w+|vendors?|suppliers?|outreach|sales)\b|(?:\b(?:not|never)|n['’]t)\s+(?:to\s+)?call\b", re.IGNORECASE,
 )
 _WHO_THEY_ARE = {"name", "trade", "industry", "sector", "country", "city"}  # fields of a team file that rule nobody out
 _A_TIME = re.compile(  # somebody names a day or a time, or takes one that we offered
@@ -504,7 +512,7 @@ class Desk:
         return self._note("fit", "the lead sees it", fits=fits, why=why, facts=facts or [], **({"product": product} if product else {}))
 
     async def _rules_nobody_out(self, because: str | None, limit: str | None) -> str | None:
-        """Why this is no reason to leave a team alone for good. Observed: 13 of 30 teams got a "no", many of them only because of their trade."""
+        """Why this is no reason to leave a team alone for good. Observed: 13 of 30 teams got a "no", many of them only because of their trade, and later one because it asked for a discount."""
         limits, else_ = self._limits(), "If nothing in their file rules them out, it is \"yes\", or \"unsure\" if it depends on a question"
         if limit and limit not in limits:
             return f"write again: there is no limit '{limit}', only {', '.join(limits) or 'none at all'}"
@@ -517,6 +525,8 @@ class Desk:
         touched = limit is not None and _touches(limits[limit]["words"], because)
         if all(name in _WHO_THEY_ARE for name in stands) or not touched and not _SAYS_MORE.search(because):
             return f"write again: '{because[:80]}' says only what kind of firm they are, and that rules nobody out. {else_}"
+        if _A_WISH.search(because) and not _TURNS_US_AWAY.search(because) and not (limit and words.listed(limits[limit]["words"], because)):
+            return f"write again: '{because[:80]}' is a wish or a question, and that rules nobody out: the owner decides on a discount, and we can answer a question. {else_}"
         return None
 
     async def _assign_task(self, agent: str, team: str, what: str, person: str | None = None, product: str | None = None) -> Outcome:

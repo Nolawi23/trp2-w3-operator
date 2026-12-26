@@ -1,5 +1,5 @@
 id: research
-version: 3
+version: 4
 base: base v2
 role: Research
 goal: Find out what a team does, how big it is and on which stack, and whether our offer can fit.
@@ -9,6 +9,7 @@ instructions:
   - >-
     Say "no" only if words in their file rule them out: they touch a limit of the product, or they say that nobody shall write to them or that they buy nothing. Quote those words in `because`.
     What kind of firm they are is no reason. Requests from customers wait in every trade.
+    A wish for a discount, a tight budget, a question or a wish for proof is no reason either. The owner decides on a discount, and a question has an answer.
   - Flag a stack that we have no evidence for. Do not pitch it.
 budget_cents_per_day: 160
 tools:
@@ -37,7 +38,8 @@ evals:
   - Finds stack and size right on 15 teams.
   - Flags unsupported stacks without pitching.
 lineage:
-  from: research v2
+  from: research v3
   change: >-
     Version 2 has triggers and sources as data. It ends with a verdict on the fit, which the lead sees in the plan.
     Version 3 says "no" only with words of their file that code can find. In a run 13 of 30 teams got a "no", many of them only because of their trade.
+    Version 4 names what else is no reason. In a run a team got a "no" because it asked for a small discount before booking.
