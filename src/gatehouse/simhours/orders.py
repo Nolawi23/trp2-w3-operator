@@ -209,6 +209,16 @@ def says_it_is_made(text: str) -> bool:
     return False
 
 
+def waits(order: bool, owner: str) -> str:
+    """What code writes under our answer while the owner has not decided."""
+    return f"{'Your order' if order else 'Your wish for other terms'} is with {owner} now, who decides about it. I write to you as soon as there is a decision."
+
+
+def not_ordered(below: int | None) -> str:
+    """What they read after a no of the owner. `below`: the size under which a rule asks for a yes, when that was the reason. The owner's own note stays with us."""
+    return f"Thank you for your order. It needed {{{{owner.name}}}}'s approval{f', because your company has fewer than {below} people' if below else ''}, and the answer was no. So nothing is ordered. If you have a question about this, please tell me."
+
+
 def told(week: str | None) -> str:
     """What code writes under our answer once the CRM has the order."""
     return f"Your order for one pilot is in{f', and it starts in {week}' if week else ''}. If something is not as you expected, please tell me."

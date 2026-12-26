@@ -30,7 +30,7 @@ from gatehouse.doors.simhours import LETTERS, MAX_TEXT, Desk, short, world_doors
 from gatehouse.simhours import brief, kept, pauses, posts, questions
 from gatehouse.simhours.ledger import Ledger
 from gatehouse.simhours.reads import Directory, SimReads, decision_of, news_of, order_of
-from gatehouse.simhours.run import SMALLEST, TIMING, WorldRun
+from gatehouse.simhours.run import SMALLEST, SMALLEST_RULE, TIMING, WorldRun
 from gatehouse.simhours.world import Halted, Refused, WorldClient, WorldTiming
 
 logger = logging.getLogger(__name__)
@@ -370,6 +370,8 @@ class Session:
             self.run.store.set(SMALLEST, payload["min_free_company_size"])
         if sentence := self._sentence(event):
             self._save_rules(id, [self._as_a_rule(sentence)])
+        if isinstance(payload.get("min_free_company_size"), int):  # the owner reads this sentence again when an order waits because of the field
+            self.run.store.set(SMALLEST_RULE, next((id for id, rule in self.run.live.all("rule").items() if sentence and rule["text"] == brief.plain(sentence)), None))
         return changes
 
     def _as_a_rule(self, sentence: str) -> dict:

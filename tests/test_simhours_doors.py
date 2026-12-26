@@ -215,7 +215,7 @@ async def test_a_rule_that_asks_for_a_yes_makes_the_order_wait_and_the_approval_
     asked = await place.write(pilot())
     assert asked.status == "waiting" and place.world.orders == {}
     [request] = place.world.called("teamchat_request_approval")
-    assert (request["channel"], request["subject"], request["amount"]) == ("oak-approvals", "k1-pilot-1", 200000) and asked.approval in request["reason"]
+    assert (request["channel"], request["subject"], request["amount"]) == ("oak-approvals", "k1", 200000) and asked.approval in request["reason"]
     assert await place.reads.decision(asked.approval) is None
     place.world.approvals["appr_1"]["status"] = "approved"
     assert (await place.reads.decision(asked.approval))["decision"] == "yes"

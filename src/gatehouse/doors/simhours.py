@@ -305,18 +305,16 @@ class OrdersDoor(_Door):
 
 class ApprovalsDoor(_Door):
     async def send(self, message: Message) -> str:
-        """Observed: the answer has an `approval_id`. The decision comes a few virtual days later."""
+        """Documented by the program: the subject is the lead_id of the CRM and nothing else, or even a valid request is refused. Our team ids are those ids.
+
+        Observed: the answer has an `approval_id`, and by it the decision finds its request some virtual days later. So two requests of one company may have one subject.
+        """
         desk, asked = self.desk, message.data["approval"]
         row = desk.run.store.one("SELECT * FROM approvals WHERE id = ?", asked)
         item = json.loads(row["item"])
-        action = desk.run.store.one("SELECT kind, team, proposal FROM actions WHERE key = ? ORDER BY id DESC LIMIT 1", row["action_key"])
-        subject = asked
-        if action and action["kind"] in ("pilot", "discount_request"):
-            number = json.loads(action["proposal"])["number"]
-            subject = order_id(action["team"], number) if action["kind"] == "pilot" else f"{action['team']}-discount-{number}"
         end = f"\nOn yes: {item['on_yes']}\nOn no: {item['on_no']}\nRequest: {asked}"
         reason = short(message.text.removesuffix(end), MAX_TEXT - len(end)) + end
-        answer = await desk.in_chat(message.key, "teamchat_request_approval", subject=subject, amount=max(0, row["cents"] or 0), reason=reason)
+        answer = await desk.in_chat(message.key, "teamchat_request_approval", subject=row["team"] or asked, amount=max(0, row["cents"] or 0), reason=reason)
         return str(answer["approval_id"])
 
 

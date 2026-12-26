@@ -48,7 +48,6 @@ _WANTS_SOMETHING = re.compile(r"\b(?:order\w*|pilots?|quotes?|prices?|send|need|
 _FIRST_WORDS = {"topic": "A short introduction for the team", "observation": "I am writing to introduce {{business}} to {{team.name}}."}  # what code writes into the slots of a first mail
 _LIVE = "Hello {{person.name}},\n\nYour pilot is live. The delivery service has confirmed it.\n\nIf something is not as you expected, please tell me.\n\n{{business}}, for {{owner.name}}"
 _DECIDED = "Hello {{{{person.name}}}},\n\n{news}\n\n{{{{business}}}}, for {{{{owner.name}}}}"
-_NOT_ORDERED = "Thank you for your order. We cannot take it on at the moment, so nothing is ordered. If you have a question about this, please tell me."
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
@@ -304,7 +303,8 @@ class WorldLoop(Loop):
             return None if told else _DECIDED.format(news=news)
         if order["state"] in ("refused", "replaced", "waiting"):  # the owner has an item about an order that they wanted and that could not go out
             no = self._files.store.one("SELECT 1 FROM approvals WHERE action_key = ? AND fingerprint = ? AND state = 'no'", key, order["fingerprint"])
-            return _DECIDED.format(news=_NOT_ORDERED) if order["state"] == "refused" and no else None
+            small = exit.small(job.team)
+            return _DECIDED.format(news=orders.not_ordered(small[1] if small and small[2] is not None else None)) if order["state"] == "refused" and no else None
         raise RuntimeError(f"the CRM has not confirmed the pilot order of {self._files.name(job.person)} yet, so they have not read that it is in")
 
     def _told_already(self, job: Job) -> bool:
@@ -393,14 +393,15 @@ class WorldCrew(Crew):
                 return False
             if sent.status not in ("done", "refused", "rewrite"):  # the calendar did not answer yet, so our answer names no time
                 self._exit.item(job.id, f"The calendar has not confirmed the call with {self._office.name(job.person)} at {one['proposal']['slot']} yet, and they have not read the time. Please look.", once="call not sure")
-        for one in [one for one in result["kept"] if one["tool"] == "pilot" and "proposal" in one]:
+        ahead = ("pilot", "discount_request") if result["end"] == "enough" else ("pilot",)  # before the answer, so that it can say what is with the owner
+        for one in [one for one in result["kept"] if one["tool"] in ahead and "proposal" in one]:
             sent = await self._exit.perform(one["proposal"], origin)
             if sent.status == "stopped":
                 raise Stopped
             if sent.status == "rewrite" and job.attempt == 1:
-                await self._once_more(job, f"pilot: {sent.reason}")
+                await self._once_more(job, f"{one['tool']}: {sent.reason}")
                 return False
-            if sent.status not in ("done", "waiting", "refused", "rewrite"):
+            if one["tool"] == "pilot" and sent.status not in ("done", "waiting", "refused", "rewrite"):
                 self._exit.item(job.id, f"The CRM has not confirmed the pilot order of {self._office.name(job.person)} yet, and they have not read that it is in. Please look.", once="order not sure")
         if not_read:  # the order is out, and the answer waits, so that it can name the time
             raise RuntimeError("the calendar cannot be read. They get the call and our answer as soon as it can")
@@ -424,7 +425,7 @@ class WorldCrew(Crew):
         if result["end"] == "enough" and any(one["tool"] == "reply" and "proposal" in one for one in result["kept"]):
             return None
         no = await self._no_from_the_brief(job, result)
-        if no is None and not self._exit.brought(job.event):
+        if no is None and not self._exit.brought(job.event) and not self._exit.with_the_owner(job.event):
             return None
         return "\n\n".join(filter(None, ["Thank you for your message.", no]))
 

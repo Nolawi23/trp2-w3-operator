@@ -8,6 +8,7 @@ and one to somebody whose order the CRM just took says so, and nobody's opinion 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Any
@@ -18,6 +19,7 @@ from gatehouse.core.memory import Memory
 from gatehouse.core.perform import Draft, Exit
 from gatehouse.core.policy import Decision
 from gatehouse.core.proposals import Aim, Origin, Result, slot_time
+from gatehouse.core.text import money
 from gatehouse.core.run import Run
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.optout import written_by_them
@@ -28,6 +30,9 @@ from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
 SMALLEST = "min_free_company_size"  # from a field of the owner's change, the newest one
+SMALLEST_RULE = "min_free_company_size_rule"  # the rule with the sentence that came along with this field
+_ALWAYS, _BY_RULE = "this kind of action always waits", "this kind of action needs the owner's approval"  # the reasons of the core, which say nothing about this case
+_SAYS_WHO_DECIDES = re.compile(r"\b(?:approv|decid)\w*", re.IGNORECASE)
 _TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
 
 
@@ -69,16 +74,18 @@ class WorldExit(Exit):
         draft = super()._check(proposal, origin, aim, owner_text)
         for product in self._office.live.all("product").values():  # here a commit is only our own mark for the pages of the brief, so nobody outside may read of one
             draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
-        if proposal["kind"] == "reply" and owner_text is None and (brought := self.brought(proposal["event"])):
-            draft.finished.text = "\n\n".join([draft.finished.text.rstrip(), *brought])
+        if proposal["kind"] == "reply" and owner_text is None:
+            said = draft.finished.text.rstrip()
+            named = self._office.live.owner["owner"]["name"] in said and _SAYS_WHO_DECIDES.search(said)  # the agent wrote it already
+            draft.finished.text = "\n\n".join([said, *self.brought(proposal["event"]), *([] if named else self.with_the_owner(proposal["event"]))])
         if proposal["kind"] == "pilot" and (who := self._store.one("SELECT person FROM events WHERE id = ?", origin.trigger)) and self._office.contacts.left_alone(who["person"], aim.team):
             draft.finished.problems.append(f"{self._office.name(who['person'])}, who ordered it, has asked to be left alone since")
         if proposal["kind"] == "pilot" and (words := self._taken_back(aim.team, origin.trigger)):
             draft.finished.problems.append(f"they took the order back since: \"{words}\"")
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
-        if self._needs_no_yes(proposal, aim, draft):
-            return replace(draft, decision=Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes"))
+        if proposal["kind"] in ("pilot", "discount_request") and draft.decision.tier == "wait":
+            return replace(draft, decision=self._why_it_waits(proposal, aim, draft))
         return draft
 
     def _waits_for_mails(self, proposal: dict, aim: Aim) -> bool:
@@ -108,6 +115,13 @@ class WorldExit(Exit):
     def brought(self, event: str) -> list[str]:
         """What code tells them about the call and the order of this mail, once the service has taken it."""
         return [*filter(None, [self.just_booked(event), self._just_ordered(event)])]
+
+    def with_the_owner(self, event: str) -> list[str]:
+        """What code tells them about an order or a wish of this mail that waits for a yes."""
+        rows = self._store.every(
+            "SELECT DISTINCT actions.kind FROM actions JOIN approvals ON approvals.id = actions.approval WHERE actions.kind IN ('pilot', 'discount_request') AND json_extract(origin, '$.trigger') = ? AND actions.state = 'waiting' AND approvals.state = 'open'", event,
+        )
+        return [orders.waits(row["kind"] == "pilot", self._office.live.owner["owner"]["name"]) for row in rows]
 
     def week_of(self, order: dict) -> str | None:
         """The week in which an order starts, as the CRM will get it."""
@@ -140,20 +154,46 @@ class WorldExit(Exit):
                 return "nobody has said in which week it starts. Ask them first, then write it into the order as week-<number>"
         return None
 
-    def _needs_no_yes(self, proposal: dict, aim: Aim, draft: Draft) -> bool:
-        """Observed in practice run 3: the owner refused to approve an order at the list price, because "an order at the price in force does not need my approval unless one of my rules asks for it"."""
-        only_our_habit = draft.decision == Decision("wait", None, "this kind of action always waits")  # no rule of the owner, and there is room for it
-        return (
-            proposal["kind"] == "pilot" and only_our_habit and not draft.finished.discount and not unapproved(self._office.live, "pilot", draft.finished)
-            and not self._office.contacts.marked("hold", aim.person, aim.team) and not self.approvals.asked(aim.key)
-            and not self.too_small(aim.team)
-        )
+    def _why_it_waits(self, proposal: dict, aim: Aim, draft: Draft) -> Decision:
+        """The rule of the owner and the fact that meets it, or no wait at all for an order at the price in force that no rule touches.
+
+        Observed: the owner refused to approve an order at the list price, because "an order at the price in force does not need my approval unless one of my rules asks for it",
+        and later refused one that such a rule did hold, because our request named neither the rule nor the size of the company.
+        """
+        habit = next((one for one in (_ALWAYS, _BY_RULE) if draft.decision.reason.startswith(one)), None)
+        if habit is None:
+            return draft.decision
+        live, finished, contacts = self._office.live, draft.finished, self._office.contacts
+        price = self._pilot_price()
+        in_force = f", {money(price['cents'], live.owner['currency'])}" if price else ""
+        found: list[tuple[int | None, str]] = []  # the number of a rule and the fact that meets it
+        if proposal["kind"] == "discount_request":
+            found.append((draft.decision.rule, f"they want {money(proposal['amount_cents'], live.owner['currency'])} off the pilot price in force{in_force}"))
+        else:
+            if draft.decision.rule:
+                found.append((draft.decision.rule, "this is a pilot order with a discount" if finished.discount else f"this is a pilot order at the price in force{in_force}"))
+            found += [(rule, f"{contacts.name('team', aim.team)} has {size} people, and your rule asks for your yes under {below}" if size is not None else f"we do not know how many people {contacts.name('team', aim.team)} has, and your rule asks for your yes under {below}") for rule, below, size in filter(None, [self.small(aim.team)])]
+            found += [(None, "it takes a discount that you approved, so it is not at the price in force")] if finished.discount else []
+            found += unapproved(live, "pilot", finished)
+            found += [(None, f"we write nothing there on our own: {held['because']}")] if (held := contacts.marked("hold", aim.person, aim.team)) else []
+            found += [(None, "you were asked about this order before, so it goes out only after your yes")] if not found and self.approvals.asked(aim.key) else []
+        if room := draft.decision.reason.removeprefix(habit).removeprefix(". "):
+            found.append((None, room))
+        if not found:
+            return Decision("act_and_tell", None, "the price in force, and no rule of this owner asks for a yes")
+        first = next((rule for rule, _ in found if rule), None)
+        facts = [fact if rule in (None, first) else f"{fact} (rule {rule}: \"{live.get('rule', rule)['text']}\")" for rule, fact in found]
+        return Decision("wait", first, "; ".join(facts))
+
+    def small(self, team: str | None) -> tuple[int | None, int, int | None] | None:
+        """When a rule of the owner wants a yes for a company of this size: its number, the size from which on nobody has to ask, and the size of the company. In doubt it does."""
+        rules = [(brief.approval_below(rule["text"]) or 0, id) for id, rule in self._office.live.all("rule").items()]
+        below, rule = max([*rules, (self._store.get(SMALLEST, 0), self._store.get(SMALLEST_RULE))], key=lambda one: one[0])
+        size = (self._office.contacts.get("team", team) or {"fields": {}})["fields"].get("employees")
+        return (rule, below, size) if below > 0 and (size is None or size < below) else None
 
     def too_small(self, team: str | None) -> bool:
-        """Whether a rule of the owner wants a yes for a company of this size. In doubt yes."""
-        below = max([0, self._store.get(SMALLEST, 0), *(brief.approval_below(rule["text"]) or 0 for rule in self._office.live.all("rule").values())])
-        size = (self._office.contacts.get("team", team) or {"fields": {}})["fields"].get("employees")
-        return below > 0 and (size is None or size < below)
+        return self.small(team) is not None
 
     def _pilot_price(self) -> dict | None:
         live = self._office.live
