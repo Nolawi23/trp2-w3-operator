@@ -26,11 +26,13 @@ from gatehouse.core.optout import written_by_them
 from gatehouse.core.verdicts import HOUSE_RULES, Verdicts
 from gatehouse.doors.simhours import MAX_QUESTION, start_week, whole_percent
 from gatehouse.simhours import brief, calls, orders, pauses
+from gatehouse.simhours.questions import EVERYBODY, RULED_OUT
 from gatehouse.simhours.world import Refused
 
 TIMING = replace(CORE, door_gives_up_s=30)  # a door makes several calls here, and each of them has its own 8 s
 SMALLEST = "min_free_company_size"  # from a field of the owner's change, the newest one
 SMALLEST_RULE = "min_free_company_size_rule"  # the rule with the sentence that came along with this field
+DISCOUNTS = "words about discounts"  # what the owner and whoever the brief names said about them, the newest at the end
 _ALWAYS, _BY_RULE = "this kind of action always waits", "this kind of action needs the owner's approval"  # the reasons of the core, which say nothing about this case
 _SAYS_WHO_DECIDES = re.compile(r"\b(?:approv|decid)\w*", re.IGNORECASE)
 _TOLD_BY_THE_CREW = ("reply", "call")  # the agent gets a new try, or the owner the draft
@@ -71,6 +73,8 @@ class WorldExit(Exit):
         return self._result(self._get(id))
 
     def _check(self, proposal: dict, origin: Origin, aim: Aim, owner_text: str | None = None) -> Draft:
+        if proposal["kind"] == "reply" and owner_text is None and self.less_is_ruled_out(proposal["event"]):
+            proposal = {**proposal, "text": f"{proposal['text'].rstrip()}\n\n{self._no_less(proposal['text'])}"}
         draft = super()._check(proposal, origin, aim, owner_text)
         for product in self._office.live.all("product").values():  # here a commit is only our own mark for the pages of the brief, so nobody outside may read of one
             draft.finished.text = draft.finished.text.replace(f" at commit {product['live_commit'][:7]}", "")
@@ -82,11 +86,57 @@ class WorldExit(Exit):
             draft.finished.problems.append(f"{self._office.name(who['person'])}, who ordered it, has asked to be left alone since")
         if proposal["kind"] == "pilot" and (words := self._taken_back(aim.team, origin.trigger)):
             draft.finished.problems.append(f"they took the order back since: \"{words}\"")
+        if proposal["kind"] == "discount_request" and (no := self.no_discount(aim.team, origin.trigger)):
+            draft.finished.problems.append(f"{no['by']} has said no to a discount for this team already, so nobody is asked again")
         if origin.agent is not None and (problem := self._no_tool_takes_it(proposal, draft)):
             draft.finished.problems.append(problem)
         if proposal["kind"] in ("pilot", "discount_request") and draft.decision.tier == "wait":
             return replace(draft, decision=self._why_it_waits(proposal, aim, draft))
         return draft
+
+    # --- a discount that is ruled out ---
+
+    def heard_about_discounts(self, by: str, no: dict[str, str], yes: set[str], source: str) -> None:
+        """Keep who gets no discount and who may get one after all. Every source counts once, also after a crash."""
+        with self._store.transaction():
+            said = self._store.get(DISCOUNTS, [])
+            if not (no or yes) or any(one["source"] == source for one in said):
+                return
+            after = self._store.one("SELECT max(n) AS n FROM events")["n"] or 0
+            new = [{"for": id, "no": True, "words": words} for id, words in no.items()] + [{"for": id, "no": False, "words": ""} for id in sorted(yes)]
+            self._store.set(DISCOUNTS, [*said, *({**one, "by": by, "source": source, "after": after} for one in new)])
+            self._trace_words(by, new, source)
+
+    def _trace_words(self, by: str, new: list[dict], source: str) -> None:
+        for one in new:
+            self._office.trace.write("no discount" if one["no"] else "a discount is possible", trigger=source, team=one["for"], reason=f"{by}: {one['words']}")
+
+    def no_discount(self, team: str | None, event: str | None) -> dict | None:
+        """Who has ruled out a discount for this company already. The newest word counts, also a decision on a request. What was asked because of this very mail, or is still with the owner, is not ruled out."""
+        asked = self._store.one(
+            "SELECT 1 FROM actions WHERE kind = 'discount_request' AND team = ? AND json_extract(origin, '$.trigger') = ? UNION SELECT 1 FROM approvals WHERE kind = 'discount_request' AND team = ? AND state = 'open'", team, event, team,
+        )
+        if team is None or asked:
+            return None
+        word = next((one for one in reversed(self._store.get(DISCOUNTS, [])) if one["for"] in (team, EVERYBODY)), None)
+        row = self._store.one("SELECT approvals.state, approvals.by, said.n FROM approvals JOIN events said ON said.id = approvals.event WHERE approvals.kind = 'discount_request' AND approvals.team = ? AND approvals.state IN ('yes', 'no') ORDER BY said.n DESC LIMIT 1", team)
+        if row and (word is None or row["n"] > word["after"]):
+            word = {"no": row["state"] == "no", "by": self._office.live.own_people.get(row["by"], str(row["by"]))}
+        return word if word and word["no"] else None
+
+    def less_is_ruled_out(self, event: str) -> dict | None:
+        """Who has ruled it out, when this mail asks to pay less."""
+        mail = self._store.one("SELECT team, payload FROM events WHERE id = ?", event)
+        if mail is None or not (no := self.no_discount(mail["team"], event)):
+            return None
+        ours = {price["cents"] / 100 for price in self._office.live.all("price").values()}
+        return no if self._store.get(f"asks for less:{event}") or orders.wants_less(their_mail(json.loads(mail["payload"])), ours) else None
+
+    def _no_less(self, text: str) -> str:
+        """What code writes under the answer: that there is none, and the price in force if the answer does not name it."""
+        price = self._pilot_price()
+        named = price is None or re.search(rf"\{{\{{\s*price\.{re.escape(price['id'])}\s*\}}\}}", text)
+        return f"{{{{{RULED_OUT}}}}}" + ("" if named else f" The price in force for a pilot is {{{{price.{price['id']}}}}}.")
 
     def _waits_for_mails(self, proposal: dict, aim: Aim) -> bool:
         """An order too: the CRM never gives one back, and the mail may say that they do not want it any more."""
@@ -242,6 +292,9 @@ class WorldRun(Run):
         """Save an event with what code reads from it, for example a new price, and leave the work on it for later."""
         with self.store.transaction():
             return self._hear(event)
+
+    def heard_about_discounts(self, by: str, no: dict[str, str], yes: set[str], source: str) -> None:
+        self._exit.heard_about_discounts(by, no, yes, source)
 
     def item(self, about: str, text: str, *, once: str | None = None) -> None:
         """Something that only the owner can settle."""

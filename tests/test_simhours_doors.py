@@ -56,7 +56,7 @@ async def test_a_price_is_quoted_before_the_text_leaves(place):
     assert [tool for tool, _ in place.world.writes()] == ["crm_create_quote", "world_channel_send"]
     [quote] = place.world.called("crm_create_quote")
     assert {name: quote[name] for name in ("lead_id", "product_id", "price_cents", "discount_pct", "approval_id")} == {"lead_id": "k1", "product_id": "widget-one", "price_cents": 200000, "discount_pct": 0, "approval_id": ""}
-    assert quote["idempotency_key"].startswith(f"run-1:reply:{event}:quote:") and "$2,000" in place.world.mails()[0]
+    assert quote["idempotency_key"] == "run-1:quote:k1:widget-one-pilot:200000:0" and "$2,000" in place.world.mails()[0]
 
 
 async def test_if_the_quote_is_refused_the_text_does_not_leave(place):

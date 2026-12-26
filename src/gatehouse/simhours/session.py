@@ -276,6 +276,7 @@ class Session:
 
     async def _before_it_is_read(self, id: str, letter: dict) -> None:
         self._halt_by_the_owner(id, letter)
+        self._about_discounts(letter.get("person"), str(letter.get("text") or ""), id)
         await self._tell_the_crm(id, letter)
         await self._check_before_we_commit(letter)
 
@@ -370,6 +371,7 @@ class Session:
             self.run.store.set(SMALLEST, payload["min_free_company_size"])
         if sentence := self._sentence(event):
             self._save_rules(id, [self._as_a_rule(sentence)])
+            self._about_discounts(owner, sentence, id)
         if isinstance(payload.get("min_free_company_size"), int):  # the owner reads this sentence again when an order waits because of the field
             self.run.store.set(SMALLEST_RULE, next((id for id, rule in self.run.live.all("rule").items() if sentence and rule["text"] == brief.plain(sentence)), None))
         return changes
@@ -569,6 +571,7 @@ class Session:
         elif reply.strip():
             if key == f"ask:owner:{questions.FIRST}":
                 self._hold_whom_the_owner_forbids(reply, f"{key}:answer")
+            self._about_discounts(row["person"], reply, f"{key}:answer")
             self.run.memory.remember(*questions.ANSWERS, f"We asked {self._name(row['person'])}: {row['text']}", f"The answer: \"{short(' '.join(reply.split()), 600)}\"", source=f"{key}:answer")
 
     def _hold_whom_the_owner_forbids(self, reply: str, source: str) -> None:
@@ -577,6 +580,19 @@ class Session:
         for team, words in questions.not_to_contact(reply, {id: str(lead["company"]) for id, lead in leads.items()}).items():
             self.run.contacts.mark("hold", team=team, because=f"the owner, asked who must not be contacted: {short(words, 300)}", source=source)
             self.run.item(source, f"{leads[team]['company']} is on hold: we write nothing there on our own, because you said \"{short(words, 300)}\". Tell us if we may write to them again.", once=f"hold {team}")
+
+    def _about_discounts(self, person: str | None, words: str, source: str) -> None:
+        """Whether the owner, or somebody whom the brief names for discounts, rules one out. Nobody asks for it again then. Only the owner can take that back.
+
+        Observed: we had the no already, asked once more, and the lead got a second answer three days later.
+        """
+        owner = self.run.live.owner["owner"]["id"]
+        if not person or person != owner and "discount" not in self._to_check_with().get(person, ()):
+            return
+        leads = {id: str(lead["company"]) for id, lead in self.ledger.get("leads", {}).items()}
+        names = {name: id for id, name in leads.items()} | {id: id for id in leads} | {one["name"]: team for one in self.ledger.get("people", []) if (team := self.directory.team_of(one)) in leads}
+        yes = questions.allows_a_discount(words, names) if person == owner else set()
+        self.run.heard_about_discounts(self._name(person), questions.no_discount(words, names), yes, source)
 
     async def _settle_the_questions(self) -> None:
         """A question that was under way when the program ended. A question has no key, so we look at what the world shows of it, and in doubt nobody is asked twice."""

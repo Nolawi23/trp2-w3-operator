@@ -40,7 +40,8 @@ _WE_LACK = re.compile(r"\b(?:do(?:es)?\s+not|don['’]t|doesn['’]t|cannot|can[
 _ASKS = re.compile(r"\?|\b(?:need|require|must|want|expect|insist)\w*\b", re.IGNORECASE)
 _NOT = re.compile(r"\b(?:no|not|nothing|never|without)\b|n['’]t\b", re.IGNORECASE)
 _QUESTION = re.compile(r"\?|\b(?:please|can you|could you|would you|will you|tell me|tell us|let me know|let us know|confirm|explain|send (?:me|us)|we need|i need|want to know|wonder\w*)\b", re.IGNORECASE)
-_WANTS_LESS = re.compile(r"\b(?:discount\w*|rebate|cheaper|lower\s+(?:the\s+)?price|(?:price|cost)\s+(?:\w+\s+){0,2}down|better\s+price|come\s+down)\b", re.IGNORECASE)
+_NO_DISCOUNT = re.compile(r"\{\{\s*no_discount\s*\}\}", re.IGNORECASE)
+_CODE_SAYS_NO = "Write no {{no_discount}} and no {{needs_owner}}, and name no approval: code writes under your answer that there is no discount, and the price in force. Answer the rest of their mail"
 _NOT_READ = "calendar not read"
 _ASKED_TO_BOOK = "sent back for a call"
 _SENT_BACK = "sent back for an order"  # kept in the list of loaded skills, because that is saved with the job
@@ -104,9 +105,13 @@ class WorldDesk(Desk):
         return await super()._one(name, {name: value for name, value in args.items() if name != "quote"})
 
     async def _discount_request(self, amount: float, reason: str) -> Outcome:
-        if _refused_terms(self.files.store, self.job.team, self.job.event):
-            return Outcome(False, "not possible: the owner has refused a discount for this team already. Say so, and name the price in force")
+        if no := self.files.exit.no_discount(self.job.team, self.job.event):
+            return Outcome(True, f"nothing to ask: {no['by']} has said no to a discount for this team already. {_CODE_SAYS_NO}", {"key": "asks for less", "refused": no["by"]})
         return await super()._discount_request(amount, reason)
+
+    def _less_is_ruled_out(self) -> bool:
+        """They ask to pay less, in words that code knows or as the model read them, and a no is there."""
+        return "asks for less" in self.kept or bool(self.job.kind == "mail.received" and self.files.exit.less_is_ruled_out(self.job.event))
 
     def _our_prices(self) -> set[float]:
         return {price["cents"] / 100 for price in self.files.live.all("price").values()}
@@ -157,6 +162,8 @@ class WorldDesk(Desk):
             return Outcome(False, "write again: say nowhere that an order is placed, confirmed or starts. Code writes that under your answer once the CRM has the order. If they order now, use `pilot`")
         if _WEEK_IS_OPEN in self.loaded and not any(one["tool"] == "pilot" for one in self.kept.values()) and not re.search(r"\bweeks?\b", text, re.IGNORECASE):
             return Outcome(False, "write again: they want to order, and we do not know the week in which it starts. Ask them for one week")
+        if self._less_is_ruled_out() and (_NO_DISCOUNT.search(text) or _APPROVAL.search(_NO_APPROVAL.sub(" ", text)) and not any(one["tool"] == "pilot" for one in self.kept.values())):
+            return Outcome(False, f"write again: a discount for this team is ruled out already, and nobody decides about it again. {_CODE_SAYS_NO}")
         if wrong := self._approval_that_nobody_asks_for(text):
             return Outcome(False, f"write again: {wrong}")
         if (_NOT_READ in self.loaded or "call later" in self.kept) and about_calls.says_nothing_is_free(text):
@@ -277,13 +284,6 @@ class WorldDesk(Desk):
         return super()._applies(name)
 
 
-def _refused_terms(store: Any, team: str | None, event: str | None) -> bool:
-    """Whether the owner had said no to a discount for this team before this mail came."""
-    return store.one(
-        "SELECT 1 FROM approvals JOIN events said ON said.id = approvals.event JOIN events mail ON mail.id = ? WHERE approvals.kind = 'discount_request' AND approvals.team = ? AND approvals.state = 'no' AND said.n < mail.n", event, team,
-    ) is not None
-
-
 class WorldLoop(Loop):
     builder = WorldBuilder
 
@@ -379,6 +379,8 @@ class WorldCrew(Crew):
             return await self._is_done(job, {**result, "end": "enough", "kept": []})
         if job.kind == "mail.received" and job.person not in self._office.live.own_people and not await self._bookings_first(job, result):
             return
+        if job.kind == "mail.received" and job.person not in self._office.live.own_people and (why := self._pays_less(job, result["kept"])):
+            self._office.contacts.mark("handed", person=job.person, because=why, source=job.id)  # before any other reason: the CRM gets the first one, and the words of an agent may be such that it takes none
         if job.kind == "mail.received" and job.person not in self._office.live.own_people and result["end"] == "enough":
             result = {**result, "kept": self._with_the_question(job, result["kept"])}
             if why := self._for_the_owner(job, result["kept"]):
@@ -391,6 +393,8 @@ class WorldCrew(Crew):
         """Book and order before anybody reads of it, whatever became of the answer. If the time is gone, the job looks once more, and no answer has gone out yet."""
         if any(one["tool"] in ("opt_out", "forget_me") for one in result["kept"]):
             return True
+        if any(one["key"] == "asks for less" for one in result["kept"]):
+            self._store.set(f"asks for less:{job.event}", True)  # the model read a wish that code does not know the words of
         by = result["usage"]
         origin = Origin(agent=job.agent, trigger=job.trigger, model=result["by"], tokens=by["tokens_in"] + by["tokens_out"], cost_cents=by["list_cents"])
         calls, not_read = [one for one in result["kept"] if one["tool"] == "call" and "proposal" in one], False
@@ -446,7 +450,8 @@ class WorldCrew(Crew):
         if result["end"] == "enough" and any(one["tool"] == "reply" and "proposal" in one for one in result["kept"]):
             return None
         no = await self._no_from_the_brief(job, result)
-        if no is None and not self._exit.brought(job.event) and not self._exit.with_the_owner(job.event):
+        ruled_out = self._ruled_out(job, result["kept"]) and not await self.files.read("may_have_opted_out", job.team, default=True)
+        if no is None and not ruled_out and not self._exit.brought(job.event) and not self._exit.with_the_owner(job.event):
             return None
         return "\n\n".join(filter(None, ["Thank you for your message.", no]))
 
@@ -558,6 +563,18 @@ class WorldCrew(Crew):
 
     # --- what a rule of the brief wants the owner to know ---
 
+    def _ruled_out(self, job: Job, kept: list[dict]) -> dict | None:
+        """Who has ruled out what this mail asks for: to pay less. Nobody reads that who wants silence or said no to all of it."""
+        if any(one["tool"] in ("opt_out", "forget_me", "decline") for one in kept) or self._office.contacts.left_alone(job.person, job.team):
+            return None
+        return self._exit.less_is_ruled_out(job.event)
+
+    def _pays_less(self, job: Job, kept: list[dict]) -> str | None:
+        """Why such a company is with the owner. Without an amount and the word for it, because the CRM record takes neither."""
+        if any(one["tool"] == "pilot" and "proposal" in one for one in kept) or not (no := self._ruled_out(job, kept)):
+            return None
+        return f"they ask about paying less than the price in force, and {no['by']} has refused that already. The price in force is still open to them"
+
     def _for_the_owner(self, job: Job, kept: list[dict]) -> str | None:
         """What the owner has to hear about this mail, although the agent did not say so. Works out the same after a crash."""
         done = {one["tool"] for one in kept}
@@ -566,10 +583,8 @@ class WorldCrew(Crew):
         if words := self._exit.order_taken_back(job.event):
             return f"they take their pilot order back: \"{words[:300]}\". If it waits for you, it does not go out any more, also after a yes. If the CRM has it already, only you can stop it"
         theirs = self._theirs(job)
-        ordered = any(one["tool"] == "pilot" and "proposal" in one for one in kept)
-        prices = {price["cents"] / 100 for price in self._office.live.all("price").values()}
-        if not ordered and _refused_terms(self._store, job.team, job.event) and (orders.other_terms(theirs, prices) or _WANTS_LESS.search(theirs)):  # without an amount and the word for it, because the CRM record takes neither
-            return f"they insist on paying less than the price in force, and {self._office.live.owner['owner']['name']} has refused that. The price in force is still open to them"
+        if why := self._pays_less(job, kept):
+            return why
         answer = " ".join(one["proposal"].get("text", "") for one in kept if one["tool"] == "reply" and "proposal" in one)
         rule = next((f"Rule {id} of the brief: \"{rule['text']}\"" for id, rule in sorted(self._office.live.all("rule").items()) if _TO_THE_OWNER.search(rule["text"]) and _WE_LACK.search(rule["text"])), None)
         if rule and (lacked := self._what_we_lack(answer, theirs)):

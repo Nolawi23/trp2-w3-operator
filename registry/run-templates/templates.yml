@@ -3,6 +3,9 @@
 - id: no_discount
   kind: sentence
   text: Only {{owner.name}} can approve a discount, so I cannot promise one.
+- id: discount_ruled_out
+  kind: sentence
+  text: "There is no discount: that is already decided on our side."
 - id: needs_owner
   kind: sentence
   text: That needs {{owner.name}}'s approval before I can confirm it.
