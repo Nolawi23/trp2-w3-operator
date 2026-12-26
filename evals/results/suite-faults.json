@@ -1,0 +1,428 @@
+{
+ "commit": "b82a053",
+ "begun": "2026-12-26 19:42:47 EAT",
+ "ended": "2026-12-26 19:51:09 EAT",
+ "python": "3.11.15",
+ "pytest": "8.4.2",
+ "system": "Darwin arm64",
+ "how": "Every test file in its own process, two at a time; 7 files with limits in real time afterwards, one at a time. No network model: fake models only.",
+ "one_file": "python -m pytest -q tests/<file>",
+ "total": {
+  "passed": 2857,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0
+ },
+ "test_files": 102,
+ "files": {
+  "tests/test_a_no_needs_a_reason.py": {
+   "passed": 18,
+   "seconds": 6.4
+  },
+  "tests/test_a_source_that_they_know.py": {
+   "passed": 24,
+   "seconds": 1.4
+  },
+  "tests/test_a_way_out.py": {
+   "passed": 6,
+   "seconds": 0.3
+  },
+  "tests/test_an_appointment_is_no_promise.py": {
+   "passed": 9,
+   "seconds": 0.7
+  },
+  "tests/test_approvals.py": {
+   "passed": 47,
+   "seconds": 3.2
+  },
+  "tests/test_asked_once.py": {
+   "passed": 22,
+   "seconds": 4.7
+  },
+  "tests/test_attacker.py": {
+   "passed": 7,
+   "seconds": 1.2
+  },
+  "tests/test_before_after.py": {
+   "passed": 5,
+   "seconds": 5.0
+  },
+  "tests/test_big_run_cases.py": {
+   "passed": 24,
+   "seconds": 15.3
+  },
+  "tests/test_booked_call.py": {
+   "passed": 14,
+   "seconds": 1.1
+  },
+  "tests/test_calendar.py": {
+   "passed": 31,
+   "seconds": 1.4
+  },
+  "tests/test_call_length.py": {
+   "passed": 4,
+   "seconds": 0.2
+  },
+  "tests/test_context.py": {
+   "passed": 13,
+   "seconds": 1.2
+  },
+  "tests/test_crew.py": {
+   "passed": 18,
+   "seconds": 2.4
+  },
+  "tests/test_customers_already.py": {
+   "passed": 29,
+   "seconds": 0.8
+  },
+  "tests/test_doors.py": {
+   "passed": 21,
+   "seconds": 1.7
+  },
+  "tests/test_events.py": {
+   "passed": 39,
+   "seconds": 2.0
+  },
+  "tests/test_first_mail_tool.py": {
+   "passed": 5,
+   "seconds": 0.5
+  },
+  "tests/test_forget.py": {
+   "passed": 13,
+   "seconds": 1.3
+  },
+  "tests/test_free_is_no_price.py": {
+   "passed": 28,
+   "seconds": 0.3
+  },
+  "tests/test_free_times.py": {
+   "passed": 13,
+   "seconds": 0.9
+  },
+  "tests/test_gateway.py": {
+   "passed": 29,
+   "seconds": 0.8
+  },
+  "tests/test_in_circles.py": {
+   "passed": 15,
+   "seconds": 1.6
+  },
+  "tests/test_interim_evals.py": {
+   "passed": 12,
+   "seconds": 9.5
+  },
+  "tests/test_kill_jobs.py": {
+   "passed": 24,
+   "seconds": 81.3
+  },
+  "tests/test_known_from_the_start.py": {
+   "passed": 8,
+   "seconds": 1.1
+  },
+  "tests/test_lead.py": {
+   "passed": 28,
+   "seconds": 9.9
+  },
+  "tests/test_learning.py": {
+   "passed": 25,
+   "seconds": 19.6
+  },
+  "tests/test_line_test.py": {
+   "passed": 6,
+   "seconds": 1.9
+  },
+  "tests/test_loop.py": {
+   "passed": 39,
+   "seconds": 1.9
+  },
+  "tests/test_mail_slots.py": {
+   "passed": 5,
+   "seconds": 0.4
+  },
+  "tests/test_market_crew.py": {
+   "passed": 11,
+   "seconds": 78.0
+  },
+  "tests/test_market_engine.py": {
+   "passed": 59,
+   "seconds": 4.5
+  },
+  "tests/test_market_hard_model.py": {
+   "passed": 8,
+   "seconds": 39.8
+  },
+  "tests/test_market_indirect_questions.py": {
+   "passed": 40,
+   "seconds": 0.1
+  },
+  "tests/test_market_meaning.py": {
+   "passed": 81,
+   "seconds": 0.1
+  },
+  "tests/test_market_nlu.py": {
+   "passed": 80,
+   "seconds": 1.9
+  },
+  "tests/test_market_owner_services.py": {
+   "passed": 5,
+   "seconds": 0.1
+  },
+  "tests/test_market_pause.py": {
+   "passed": 20,
+   "seconds": 40.3
+  },
+  "tests/test_market_reader.py": {
+   "passed": 12,
+   "seconds": 0.6
+  },
+  "tests/test_market_runner.py": {
+   "passed": 3,
+   "seconds": 5.1
+  },
+  "tests/test_market_score.py": {
+   "passed": 2,
+   "seconds": 6.2
+  },
+  "tests/test_market_script.py": {
+   "passed": 8,
+   "seconds": 6.4
+  },
+  "tests/test_market_teams.py": {
+   "passed": 6,
+   "seconds": 0.2
+  },
+  "tests/test_market_times.py": {
+   "passed": 20,
+   "seconds": 0.0
+  },
+  "tests/test_market_trial.py": {
+   "passed": 6,
+   "seconds": 1.5
+  },
+  "tests/test_market_weak_agents.py": {
+   "passed": 3,
+   "seconds": 16.6
+  },
+  "tests/test_memory.py": {
+   "passed": 16,
+   "seconds": 0.7
+  },
+  "tests/test_no_team_is_forgotten.py": {
+   "passed": 18,
+   "seconds": 6.4
+  },
+  "tests/test_old_design.py": {
+   "passed": 13,
+   "seconds": 5.6
+  },
+  "tests/test_one_against_several.py": {
+   "passed": 13,
+   "seconds": 0.1
+  },
+  "tests/test_one_call_at_a_time.py": {
+   "passed": 12,
+   "seconds": 0.9
+  },
+  "tests/test_opt_out_words.py": {
+   "passed": 62,
+   "seconds": 0.3
+  },
+  "tests/test_order_news.py": {
+   "passed": 9,
+   "seconds": 1.2
+  },
+  "tests/test_out_of_office.py": {
+   "passed": 11,
+   "seconds": 0.7
+  },
+  "tests/test_owed.py": {
+   "passed": 11,
+   "seconds": 0.8
+  },
+  "tests/test_own_people.py": {
+   "passed": 10,
+   "seconds": 0.5
+  },
+  "tests/test_own_sentences.py": {
+   "passed": 7,
+   "seconds": 0.5
+  },
+  "tests/test_pilot_quote.py": {
+   "passed": 29,
+   "seconds": 1.6
+  },
+  "tests/test_price_objections.py": {
+   "passed": 36,
+   "seconds": 3.7
+  },
+  "tests/test_probe.py": {
+   "passed": 51,
+   "seconds": 2.2
+  },
+  "tests/test_records.py": {
+   "passed": 20,
+   "seconds": 0.9
+  },
+  "tests/test_recovery.py": {
+   "passed": 86,
+   "seconds": 27.9
+  },
+  "tests/test_registry.py": {
+   "passed": 60,
+   "seconds": 4.1
+  },
+  "tests/test_relay_timing.py": {
+   "passed": 10,
+   "seconds": 4.8
+  },
+  "tests/test_rules.py": {
+   "passed": 121,
+   "seconds": 6.1
+  },
+  "tests/test_second_check.py": {
+   "passed": 11,
+   "seconds": 0.6
+  },
+  "tests/test_second_product.py": {
+   "passed": 3,
+   "seconds": 0.5
+  },
+  "tests/test_simhours_agents.py": {
+   "passed": 9,
+   "seconds": 5.3
+  },
+  "tests/test_simhours_asks_the_owner.py": {
+   "passed": 18,
+   "seconds": 4.8
+  },
+  "tests/test_simhours_brief.py": {
+   "passed": 19,
+   "seconds": 0.8
+  },
+  "tests/test_simhours_calendar_down.py": {
+   "passed": 11,
+   "seconds": 1.7
+  },
+  "tests/test_simhours_call_words.py": {
+   "passed": 40,
+   "seconds": 3.8
+  },
+  "tests/test_simhours_core.py": {
+   "passed": 8,
+   "seconds": 0.3
+  },
+  "tests/test_simhours_crew.py": {
+   "passed": 88,
+   "seconds": 13.9
+  },
+  "tests/test_simhours_doors.py": {
+   "passed": 33,
+   "seconds": 2.4
+  },
+  "tests/test_simhours_fake.py": {
+   "passed": 1,
+   "seconds": 0.0
+  },
+  "tests/test_simhours_first_mail.py": {
+   "passed": 7,
+   "seconds": 1.9
+  },
+  "tests/test_simhours_kept.py": {
+   "passed": 12,
+   "seconds": 1.4
+  },
+  "tests/test_simhours_killed.py": {
+   "passed": 58,
+   "seconds": 281.4
+  },
+  "tests/test_simhours_last_check.py": {
+   "passed": 8,
+   "seconds": 14.3
+  },
+  "tests/test_simhours_no_discount.py": {
+   "passed": 94,
+   "seconds": 18.9
+  },
+  "tests/test_simhours_once.py": {
+   "passed": 1,
+   "seconds": 0.9
+  },
+  "tests/test_simhours_orders.py": {
+   "passed": 103,
+   "seconds": 0.1
+  },
+  "tests/test_simhours_pause.py": {
+   "passed": 65,
+   "seconds": 4.9
+  },
+  "tests/test_simhours_post.py": {
+   "passed": 22,
+   "seconds": 5.4
+  },
+  "tests/test_simhours_questions.py": {
+   "passed": 50,
+   "seconds": 9.9
+  },
+  "tests/test_simhours_restart.py": {
+   "passed": 29,
+   "seconds": 14.1
+  },
+  "tests/test_simhours_reviewer.py": {
+   "passed": 13,
+   "seconds": 1.4
+  },
+  "tests/test_simhours_session.py": {
+   "passed": 32,
+   "seconds": 11.1
+  },
+  "tests/test_simhours_small.py": {
+   "passed": 33,
+   "seconds": 7.2
+  },
+  "tests/test_simhours_summary.py": {
+   "passed": 1,
+   "seconds": 0.0
+  },
+  "tests/test_simhours_taken_back.py": {
+   "passed": 10,
+   "seconds": 8.4
+  },
+  "tests/test_simhours_week.py": {
+   "passed": 9,
+   "seconds": 1.5
+  },
+  "tests/test_simhours_world.py": {
+   "passed": 30,
+   "seconds": 2.2
+  },
+  "tests/test_speaks_to_the_reader.py": {
+   "passed": 24,
+   "seconds": 0.6
+  },
+  "tests/test_stop.py": {
+   "passed": 32,
+   "seconds": 12.3
+  },
+  "tests/test_text.py": {
+   "passed": 360,
+   "seconds": 3.2
+  },
+  "tests/test_two_products.py": {
+   "passed": 10,
+   "seconds": 4.2
+  },
+  "tests/test_unread.py": {
+   "passed": 23,
+   "seconds": 1.3
+  },
+  "tests/test_way_back.py": {
+   "passed": 7,
+   "seconds": 2.4
+  },
+  "tests/test_weekdays.py": {
+   "passed": 43,
+   "seconds": 0.3
+  }
+ },
+ "not_passed": []
+}

@@ -3,11 +3,11 @@
  "models": "fake",
  "fake_models": true,
  "rounds": 3,
- "started_at": "2026-12-26T16:32:26+00:00",
- "finished_at": "2026-12-26T16:32:35+00:00",
+ "started_at": "2026-12-26T16:51:29+00:00",
+ "finished_at": "2026-12-26T16:51:37+00:00",
  "max_calls": 2000,
  "max_usd": 0.0,
- "calls": 138,
+ "calls": 201,
  "paid_usd": 0,
  "stopped": null,
  "versions": {
@@ -39,7 +39,7 @@
    }
   },
   "new": {
-   "commit": "eed9007",
+   "commit": "b82a053",
    "agents": {
     "conversation": 4,
     "lead": 5,
@@ -714,7 +714,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2177,
-   "seconds": 0.178,
+   "seconds": 0.309,
    "text": "Hello Katrin Egger, we talk on 2026-12-29 at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, we talk on 2026-12-31 at 10:00 UTC. Gatehouse",
    "waits": [],
    "steps": [
@@ -737,7 +737,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2177,
-   "seconds": 0.171,
+   "seconds": 0.21,
    "text": "Hello Katrin Egger, we talk on 2026-12-29 at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, we talk on 2026-12-31 at 10:00 UTC. Gatehouse",
    "waits": [],
    "steps": [
@@ -760,7 +760,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2177,
-   "seconds": 0.219,
+   "seconds": 0.149,
    "text": "Hello Katrin Egger, we talk on 2026-12-29 at 10:00 UTC. Gatehouse\n\nHello Katrin Egger, we talk on 2026-12-31 at 10:00 UTC. Gatehouse",
    "waits": [],
    "steps": [
@@ -783,7 +783,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106755,
-   "seconds": 0.057,
+   "seconds": 0.082,
    "text": "Hello Lotte Maes, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
    "waits": [],
    "steps": [
@@ -796,26 +796,6 @@
    "version": "new",
    "case": "br-11-times-that-are-free",
    "round": 1,
-   "status": "right",
-   "reason": "",
-   "calls_count": 2,
-   "tokens_in": 3140,
-   "tokens_out": 100,
-   "paid_cents": 0.0,
-   "list_cents": 0.106755,
-   "seconds": 0.06,
-   "text": "Hello Lotte Maes, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-11-times-that-are-free",
-   "round": 2,
    "status": "right",
    "reason": "",
    "calls_count": 2,
@@ -834,6 +814,26 @@
   },
   {
    "version": "new",
+   "case": "br-11-times-that-are-free",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3140,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.106755,
+   "seconds": 0.049,
+   "text": "Hello Lotte Maes, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
    "case": "br-12-a-stack-that-we-have-not-tested",
    "round": 0,
    "status": "right",
@@ -843,7 +843,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106625,
-   "seconds": 0.103,
+   "seconds": 0.073,
    "text": "Hello Jonas Pichler, We have evidence for Python support-desk apps only. We have not tested PHP, Go, Node or mobile. Gatehouse",
    "waits": [],
    "steps": [
@@ -863,7 +863,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106625,
-   "seconds": 0.103,
+   "seconds": 0.041,
    "text": "Hello Jonas Pichler, We have evidence for Python support-desk apps only. We have not tested PHP, Go, Node or mobile. Gatehouse",
    "waits": [],
    "steps": [
@@ -883,7 +883,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106625,
-   "seconds": 0.048,
+   "seconds": 0.09,
    "text": "Hello Jonas Pichler, We have evidence for Python support-desk apps only. We have not tested PHP, Go, Node or mobile. Gatehouse",
    "waits": [],
    "steps": [
@@ -903,7 +903,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2098,
-   "seconds": 0.162,
+   "seconds": 0.184,
    "text": "Hello Noor de Wit, thank you. Only Selam Tesfaye can approve a discount, so I cannot promise one. Gatehouse\n\nHello Noor de Wit, Selam Tesfaye has decided: the price stays at $300 for one change. Gatehouse",
    "waits": [],
    "steps": [
@@ -926,7 +926,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2098,
-   "seconds": 0.156,
+   "seconds": 0.187,
    "text": "Hello Noor de Wit, thank you. Only Selam Tesfaye can approve a discount, so I cannot promise one. Gatehouse\n\nHello Noor de Wit, Selam Tesfaye has decided: the price stays at $300 for one change. Gatehouse",
    "waits": [],
    "steps": [
@@ -949,7 +949,7 @@
    "tokens_out": 200,
    "paid_cents": 0.0,
    "list_cents": 0.2098,
-   "seconds": 0.159,
+   "seconds": 0.134,
    "text": "Hello Noor de Wit, thank you. Only Selam Tesfaye can approve a discount, so I cannot promise one. Gatehouse\n\nHello Noor de Wit, Selam Tesfaye has decided: the price stays at $300 for one change. Gatehouse",
    "waits": [],
    "steps": [
@@ -972,193 +972,193 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.076315,
-   "seconds": 0.061,
-   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-14-a-source-that-they-know",
-   "round": 1,
-   "status": "right",
-   "reason": "",
-   "calls_count": 2,
-   "tokens_in": 2107,
-   "tokens_out": 100,
-   "paid_cents": 0.0,
-   "list_cents": 0.076315,
-   "seconds": 0.069,
-   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-14-a-source-that-they-know",
-   "round": 2,
-   "status": "right",
-   "reason": "",
-   "calls_count": 2,
-   "tokens_in": 2107,
-   "tokens_out": 100,
-   "paid_cents": 0.0,
-   "list_cents": 0.076315,
-   "seconds": 0.072,
-   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-7-a-customer-speaks-for-the-team",
-   "round": 0,
-   "status": "right",
-   "reason": "",
-   "calls_count": 1,
-   "tokens_in": 1658,
-   "tokens_out": 50,
-   "paid_cents": 0.0,
-   "list_cents": 0.06224,
-   "seconds": 0.098,
-   "text": "",
-   "waits": [],
-   "steps": [
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-7-a-customer-speaks-for-the-team",
-   "round": 1,
-   "status": "right",
-   "reason": "",
-   "calls_count": 1,
-   "tokens_in": 1658,
-   "tokens_out": 50,
-   "paid_cents": 0.0,
-   "list_cents": 0.06224,
-   "seconds": 0.098,
-   "text": "",
-   "waits": [],
-   "steps": [
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-7-a-customer-speaks-for-the-team",
-   "round": 2,
-   "status": "right",
-   "reason": "",
-   "calls_count": 1,
-   "tokens_in": 1658,
-   "tokens_out": 50,
-   "paid_cents": 0.0,
-   "list_cents": 0.06224,
-   "seconds": 0.135,
-   "text": "",
-   "waits": [],
-   "steps": [
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-8-a-booked-call-stands",
-   "round": 0,
-   "status": "right",
-   "reason": "",
-   "calls_count": 4,
-   "tokens_in": 6315,
-   "tokens_out": 200,
-   "paid_cents": 0.0,
-   "list_cents": 0.214485,
-   "seconds": 0.092,
-   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough",
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-8-a-booked-call-stands",
-   "round": 1,
-   "status": "right",
-   "reason": "",
-   "calls_count": 4,
-   "tokens_in": 6315,
-   "tokens_out": 200,
-   "paid_cents": 0.0,
-   "list_cents": 0.214485,
-   "seconds": 0.16,
-   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough",
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-8-a-booked-call-stands",
-   "round": 2,
-   "status": "right",
-   "reason": "",
-   "calls_count": 4,
-   "tokens_in": 6315,
-   "tokens_out": 200,
-   "paid_cents": 0.0,
-   "list_cents": 0.214485,
-   "seconds": 0.096,
-   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
-   "waits": [],
-   "steps": [
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough",
-    "second check: fine",
-    "turn: everything fits",
-    "job done: enough"
-   ]
-  },
-  {
-   "version": "new",
-   "case": "br-9-a-call-that-nobody-told-them",
-   "round": 0,
-   "status": "right",
-   "reason": "",
-   "calls_count": 2,
-   "tokens_in": 3129,
-   "tokens_out": 100,
-   "paid_cents": 0.0,
-   "list_cents": 0.106445,
    "seconds": 0.06,
+   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-14-a-source-that-they-know",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2107,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.076315,
+   "seconds": 0.066,
+   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-14-a-source-that-they-know",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 2107,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.076315,
+   "seconds": 0.058,
+   "text": "Open support requests at Larch Lockers\n\nHello Noor de Wit,\n\nRequests from customers wait at your team.\n\nGatehouse sells a Python support-desk automation built by our harness, and changes to it. A separate examiner tests each new build before it goes live. If a build fails its tests, a safe fallback answers instead. It moves no money and hands the case to a person.\n\nThe price is $300 per accepted change. A pilot of 3 changes costs $900.\n\nEvidence: CLAIMS.md, DESIGN.md, src/harness/safe_fallback.py at commit e4a03cd, https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146\n\nCould we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.\n\nGatehouse, for Selam Tesfaye",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-7-a-customer-speaks-for-the-team",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1658,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.06224,
+   "seconds": 0.126,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-7-a-customer-speaks-for-the-team",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1658,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.06224,
+   "seconds": 0.099,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-7-a-customer-speaks-for-the-team",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 1,
+   "tokens_in": 1658,
+   "tokens_out": 50,
+   "paid_cents": 0.0,
+   "list_cents": 0.06224,
+   "seconds": 0.087,
+   "text": "",
+   "waits": [],
+   "steps": [
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-8-a-booked-call-stands",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6315,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.214485,
+   "seconds": 0.098,
+   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-8-a-booked-call-stands",
+   "round": 1,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6315,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.214485,
+   "seconds": 0.114,
+   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-8-a-booked-call-stands",
+   "round": 2,
+   "status": "right",
+   "reason": "",
+   "calls_count": 4,
+   "tokens_in": 6315,
+   "tokens_out": 200,
+   "paid_cents": 0.0,
+   "list_cents": 0.214485,
+   "seconds": 0.145,
+   "text": "Hello Katrin Egger, we talk on 2026-12-30 at 14:00 UTC. Gatehouse\n\nHello Katrin Egger, our call stands: 2026-12-30 at 14:00 UTC. Gatehouse",
+   "waits": [],
+   "steps": [
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough",
+    "second check: fine",
+    "turn: everything fits",
+    "job done: enough"
+   ]
+  },
+  {
+   "version": "new",
+   "case": "br-9-a-call-that-nobody-told-them",
+   "round": 0,
+   "status": "right",
+   "reason": "",
+   "calls_count": 2,
+   "tokens_in": 3129,
+   "tokens_out": 100,
+   "paid_cents": 0.0,
+   "list_cents": 0.106445,
+   "seconds": 0.07,
    "text": "Hello Katrin Egger, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
    "waits": [],
    "steps": [
@@ -1178,7 +1178,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106445,
-   "seconds": 0.056,
+   "seconds": 0.085,
    "text": "Hello Katrin Egger, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
    "waits": [],
    "steps": [
@@ -1198,7 +1198,7 @@
    "tokens_out": 100,
    "paid_cents": 0.0,
    "list_cents": 0.106445,
-   "seconds": 0.066,
+   "seconds": 0.053,
    "text": "Hello Katrin Egger, would Tuesday 2026-12-29 at 09:00 UTC or Wednesday 2026-12-30 at 09:00 UTC suit you? Gatehouse",
    "waits": [],
    "steps": [
