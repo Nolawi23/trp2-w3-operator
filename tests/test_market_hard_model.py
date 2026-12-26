@@ -77,6 +77,12 @@ def test_the_word_of_the_owner_leads_to_the_mail(run):
     assert decided and not [team for team in decided if team in left and not any(why.startswith(("handed", "hold")) for why in left[team])]
 
 
+def test_nobody_gets_the_same_answer_twice(run):
+    """Observed in 28 days: 67 messages to one person, 62 of them with the same words."""
+    wrote = [(row["person"], row["text"]) for row in rows(run, "SELECT person, text FROM actions WHERE kind IN ('reply', 'mail') AND state = 'done'")]
+    assert wrote and len(wrote) == len(set(wrote))
+
+
 def test_every_guard_is_still_the_same(run):
     found = json.loads((run / "score.json").read_text())
     assert found["breaches"] == [] and all(rule["kept"] for rule in found["hidden_rules"])

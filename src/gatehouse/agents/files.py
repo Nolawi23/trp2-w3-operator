@@ -8,15 +8,16 @@ import re
 from datetime import timedelta
 from typing import Any
 
-from gatehouse.agents import yes
+from gatehouse.agents import circles, yes
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
+from gatehouse.core import drafts
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.memory import Memory
 from gatehouse.core.optout import written_by_them
 from gatehouse.core.office import Office
 from gatehouse.core.perform import Exit
-from gatehouse.core.proposals import Origin, Result, product_of
+from gatehouse.core.proposals import Origin, Result, aim_at, product_of
 from gatehouse.core.text import money
 from gatehouse.core.verdicts import REVIEWER
 from gatehouse.reads import Reads
@@ -134,6 +135,24 @@ class Files:
             f"SELECT * FROM actions WHERE kind IN ('mail', 'reply', 'owed', 'call') AND state IN ('sending', 'done', 'unknown') AND (person IN ({', '.join('?' * len(ids))}) OR team = ?) ORDER BY id", *ids, team,
         )
         return [{"id": row["key"], "at": row["done_at"] or row["saved_at"], "theirs": False, "person": row["person"], "subject": "", "text": row["text"], "proposal": json.loads(row["proposal"])} for row in rows]
+
+    def said_before(self, proposal: dict, key: str) -> str | None:
+        """When these same words went to this person, if they did or are on their way. `key`: the action itself does not count."""
+        aim = aim_at(proposal, self.office)
+        text = drafts.finish(self.office, proposal, aim, by_code=False, approved=lambda id: self.exit.approvals.discount(id, aim.team)).text
+        ids = self.contacts.same_person(aim.person) or [aim.person]
+        rows = self.store.every(
+            f"SELECT text, coalesce(done_at, saved_at) AS at FROM actions WHERE kind IN ('mail', 'reply', 'owed') AND state NOT IN ('refused', 'replaced') AND key != ? AND person IN ({', '.join('?' * len(ids))}) ORDER BY id", key, *ids,
+        )
+        return next((row["at"] for row in rows if row["text"] and circles.same_words(row["text"], text)), None)
+
+    def in_circles(self, job: Job) -> tuple[str, int] | None:
+        """For a mail of a customer that says nothing new, after others like it: the last mail that did, and how many came since."""
+        if job.kind != "mail.received" or job.person in self.live.own_people:
+            return None
+        event = self.store.one("SELECT n FROM events WHERE id = ?", job.event)
+        last, after = circles.nothing_new_since([(one["id"], self.their_words(job.person, one["text"]) or one["subject"]) for one in self.heard(job.person, before=event["n"] + 1)])
+        return (last, after) if after > circles.AGAIN else None
 
     def their_words(self, person: str | None, text: str) -> str:
         """What they wrote themselves in a mail, without our own mails that they quote."""

@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Iterable
 from typing import Any
 
+from gatehouse.agents.circles import AGAIN
 from gatehouse.agents.first_mails import FirstMails
 from gatehouse.agents.files import ABOUT_THE_FIT, Files
 from gatehouse.agents.gateway import BudgetUsed, Gateway, Moved, NoAnswer, Stopped, TimeIsUp
@@ -198,6 +199,8 @@ class Crew:
             while job.state == "open":
                 if self._office.live.get("agent", job.agent) is None:
                     raise RuntimeError(f"there is no agent '{job.agent}'")
+                if circle := self.files.in_circles(job):
+                    return self._ends_a_circle(job, *circle)
                 if why := self._not_needed(job):
                     return self._drop(job, why)
                 try:
@@ -238,6 +241,16 @@ class Crew:
             result = self.files.try_out({"kind": "owed", "answers": job.task["answers"], "text": "x"}, job)
             return result.reason if result.status in ("refused", "done", "unfit") else None
         return None
+
+    def _ends_a_circle(self, job: Job, last: str, after: int) -> None:
+        """No model is asked any more until they write something new. The owner hears of each circle once."""
+        why = f"the exchange goes in circles: the last {after} messages of {self._office.name(job.person)} say only what they said before"
+        new, now = (self.files.message_of(job, id) or "" for id in (last, job.event))
+        self._exit.item(f"circle:{last}", f"{why}. We do not answer any more until they write something new, and you have them now.\nThe last one with something new:\n{new[:1000]}\nWhat they wrote now:\n{now[:1000]}", once="circle")
+        self._office.contacts.mark("handed", person=job.person, because="the exchange goes in circles", source=job.id)
+        if after == AGAIN + 1:
+            self._office.trace.write("in circles", trigger=job.trigger, agent=job.agent, action=job.id, person=job.person, team=job.team, reason=why)
+        self._drop(job, why)
 
     def _drop(self, job: Job, why: str) -> None:
         """A mail of a sequence may be due again later, so its job leaves no trace in the store."""

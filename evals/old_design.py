@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from functools import wraps
 from typing import Any
 
 from gatehouse import registry
@@ -137,4 +138,11 @@ SWITCHES: dict[str, Callable[[Run], None]] = {"two-prices-one-morning": stored_o
 def switch_for(scenario: str | None) -> Callable[[Run], None]:
     if scenario not in SWITCHES:
         raise ValueError(f"there is no old design for the scenario '{scenario}', only for {', '.join(SWITCHES)}")
-    return SWITCHES[scenario]
+    switch = SWITCHES[scenario]
+
+    @wraps(switch)
+    def turn_on(run: Run) -> None:
+        run.crew.files.said_before = lambda proposal, key: None  # this brake is younger than all three designs, and it would hide the second mail with the words of the first
+        switch(run)
+
+    return turn_on

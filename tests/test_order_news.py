@@ -74,7 +74,7 @@ async def test_the_yes_of_the_owner_and_the_news_reach_the_customer(make):
 
 
 async def test_the_reviewer_sees_the_decision_the_order_and_the_news_of_this_team_only(make):
-    market = await make(Models(pilot=[[YES], [NEWS]]))
+    market = await make(Models(pilot=[[YES], [NEWS], [YES], [NEWS]]))
     await ordered(market, person="yuki", team="loomtide")
     await news(market, "news-other", team="loomtide", note="Zorbax is live.")
     await ordered(market)

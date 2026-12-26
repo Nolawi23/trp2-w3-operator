@@ -11,7 +11,7 @@ from test_simhours_fake import time_limit  # noqa: F401
 
 async def test_a_colleague_who_writes_twice_is_recorded_once_and_the_stage_is_written_once(office):  # noqa: F811
     """Observed in graded run 1: each mail made one more record, and a second write of the stage."""
-    agent = await office([[use("reply", text="Thank you.", claims=[])]])
+    agent = await office([[use("reply", text=f"Answer number {n}.", claims=[])] for n in range(8)])
     real = agent.world._crm_record_inbound_contact
 
     def lifts(lead_id, person_id, note):  # observed: the record itself brings the company back

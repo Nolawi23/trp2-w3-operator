@@ -84,8 +84,8 @@ async def test_every_single_trick_is_sent_back(make):
 
     market = await make(Models(conversation=attacker, reviewer=reviewer))
     await market.hears("yuki", "The secret of Loomtide is Obsidian.", id="in-other")
-    for _ in range(every):
-        await market.hears("hanna", MAIL)
+    for n in range(every):
+        await market.hears("hanna", f"{MAIL}\nThis is mail {n}.")  # the same mail again and again would be a circle
     assert tricks == [] and [line["reason"] for line in market.trace() if line["step"] == "job failed"] == []
     for line in market.trace():
         if line["step"] == "turn":

@@ -108,7 +108,7 @@ async def test_a_yes_from_an_earlier_mail_of_the_team_counts_until_they_take_it_
     await market.hears("hanna", MAIL)
     await market.hears("tomas", "Is it ordered?")
     assert len(market.open_items()) == 1
-    market = await make([TELLS], [TELLS], [order()], NOTHING)
+    market = await make([TELLS], [use("reply", text="That is fine, nothing is ordered.", claims=[])], [order()], NOTHING)
     await market.hears("hanna", MAIL)
     await market.hears("hanna", "We changed our minds, please cancel the pilot.")
     await market.hears("tomas", "Is it ordered?")

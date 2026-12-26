@@ -319,6 +319,9 @@ class Desk:
             return Outcome(False, f"write again: {result.reason}")
         if result.status == "refused":
             return Outcome(False, f"not possible: {f'rule {result.rule}: ' if result.rule else ''}{result.reason}")
+        promise = kind == "owed" and not proposal["answers"].startswith(("decision:", "delivery:"))  # it goes out whatever the words are. For the other two code has words of its own
+        if kind in ("reply", "mail", "owed") and not promise and result.status != "done" and (at := self.files.said_before(proposal, result.key)):
+            return Outcome(False, f"write again: the same words went to them on {at[:10]} or are on their way. Say in other words what they need now")
         keep = {"key": result.key, "proposal": proposal}
         if result.status == "waiting":
             return Outcome(True, f"fits, {what} waits for the owner ({result.reason})", keep)

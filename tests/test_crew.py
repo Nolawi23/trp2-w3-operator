@@ -310,7 +310,8 @@ async def test_an_opt_out_that_comes_in_meanwhile_brings_no_new_attempt(make):
 
 
 async def test_two_mails_of_one_team_at_the_same_moment(make):
-    market = await make(Models(conversation=ANSWER))
+    count = iter(range(1, 10))
+    market = await make(Models(conversation=lambda request: [use("reply", text=f"This is answer {next(count)}.", claims=[])]))
     await asyncio.gather(market.hears("hanna", "One."), market.hears("tomas", "Two."), market.hears("hanna", "Three."))
     assert len(market.sent()) == 3 and all(job["state"] == "done" for job in market.jobs())
 
