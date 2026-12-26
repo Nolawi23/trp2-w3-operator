@@ -322,6 +322,7 @@ def summarize_report(
     runs: list[dict],
     design: str = "new",
     schedulers: int = 1,
+    stopped: str | None = None,
 ) -> dict:
     """Build the single structured JSON report with per-case rollups and overall totals."""
     ordered = sorted(runs, key=lambda r: (r["case"], r["round"]))
@@ -359,6 +360,7 @@ def summarize_report(
         "setup": setup,
         "design": design,
         "schedulers": schedulers,
+        "stopped": stopped,
         "agents_dir": _rel(agents_dir or (REGISTRY_DIR / "agents")),
         "agents": sorted(agents),
         "cases_dir": _rel(cases_dir),
@@ -394,7 +396,7 @@ async def run_suite(
     out_path: Path | None = None,
     desk_factory: Callable[[], Any] | None = None,
     at_once: int = AT_ONCE,
-    fake_models: bool = False,
+    fake_models: bool | None = None,
     quiet: bool = False,
     design: str = "new",
     schedulers: int = 1,
@@ -414,10 +416,12 @@ async def run_suite(
     use_cap = desk_factory is None
     line = [(n, path) for n in range(rounds) for path in case_paths]
     runs: list[dict] = []
+    stopped: str | None = None
     target = Path(out_path) if out_path else (RESULTS / f"cases-{label}.json")
     target.parent.mkdir(parents=True, exist_ok=True)
 
     async def worker() -> None:
+        nonlocal stopped
         while line:
             if use_cap and Counted(None).count > MOST_CALLS - KEPT_BACK:
                 if not quiet:
@@ -427,6 +431,10 @@ async def run_suite(
             desk = desk_factory() if desk_factory else gateway(first)
             run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
             result = {"round": n, **await one_run(path, desk, files=run_files, design=design, schedulers=schedulers)}
+            if over := getattr(desk, "over", None):  # a cap ended it in the middle, so this case says nothing about the design
+                stopped = over
+                line.clear()
+                return
             runs.append(result)
             snapshot = summarize_report(
                 label=label,
@@ -435,7 +443,7 @@ async def run_suite(
                 agents=agent_ids,
                 cases_dir=cases_dir,
                 rounds=rounds,
-                fake_models=fake_models or (desk_factory is not None),
+                fake_models=fake_models if fake_models is not None else desk_factory is not None,
                 started_at=started_at,
                 finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 runs=runs,
@@ -455,12 +463,13 @@ async def run_suite(
         agents=agent_ids,
         cases_dir=cases_dir,
         rounds=rounds,
-        fake_models=fake_models or (desk_factory is not None),
+        fake_models=fake_models if fake_models is not None else desk_factory is not None,
         started_at=started_at,
         finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         runs=runs,
         design=design,
         schedulers=schedulers,
+        stopped=stopped,
     )
     target.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     if not quiet:
