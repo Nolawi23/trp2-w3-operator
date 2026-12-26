@@ -144,6 +144,7 @@ class Builder:
         text = await self.summarize("\n\n".join(shown)) if self.summarize else ""
         if text:
             store.run("INSERT OR IGNORE INTO summaries (person, covers, text, at) VALUES (?, ?, ?, ?)", self.job.person, ids, text, self.files.clock.now().isoformat())
+            self.files.office.trace.write("compacted", trigger=self.job.trigger, agent=self.job.agent, person=self.job.person, reason=f"{len(covers)} older messages are told by a summary", tokens={"before": sum(map(tokens_in, shown)), "after": tokens_in(text)})
         return outside("Summary", text) if text else "[not available]"
 
     # --- people ---

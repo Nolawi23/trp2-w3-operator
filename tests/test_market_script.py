@@ -105,3 +105,16 @@ def test_nobody_pushes_her_before_that_day(played):
     first = rows(played, "SELECT * FROM actions WHERE kind = 'mail' AND person = 'rachel_b' AND state = 'done'")
     assert len(first) == 1, "no second mail of the sequence"
     assert any(one["at"][:10] >= "2027-01-14" for one in heard(played, "rachel_b")), "and she answers what we write on it"
+
+
+def test_her_thread_is_compacted_and_the_promise_stays(played):
+    """She writes seven mails. What does not fit into the context is told by a summary, and the promise never comes from there."""
+    [promise] = rows(played, "SELECT * FROM commitments WHERE person = 'rachel_b'")
+    summaries = rows(played, "SELECT * FROM summaries WHERE person = 'rachel_b' ORDER BY at")
+    assert summaries and all(one["at"] > promise["made_at"] for one in summaries), "the promise was made before"
+    assert any(one["at"] < promise["kept_at"] for one in summaries), "and kept after it"
+    compacted = [line for line in trace(played) if line["step"] == "compacted" and line["person"] == "rachel_b"]
+    assert len(compacted) == len(summaries) and all(line["tokens"]["after"] < line["tokens"]["before"] for line in compacted)
+    [kept] = rows(played, "SELECT * FROM jobs WHERE kind = 'owed' AND person = 'rachel_b'")
+    context = next(line for line in trace(played) if line["step"] == "context" and line["trigger"] == kept["id"])
+    assert {"thread", "promises"} <= {one["source"] for one in context["context"]}
