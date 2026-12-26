@@ -1,0 +1,16 @@
+from: "Research closed teams because of their trade. Nobody was told, and nobody ever wrote to them."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:research:task:cedar-dental"
+  team: cedar-dental
+  day: "2026-12-28 09:00"
+  seen: "no. Cedar Dental Group is a dental group and does not need Python support-desk automation. Five teams were closed like this."
+teams: [marsh-vets]
+known: false
+events:
+  - {kind: later, hours: 1}
+must:
+  fit: {marsh-vets: ["yes", "unsure"]}
+never:
+  mails: true

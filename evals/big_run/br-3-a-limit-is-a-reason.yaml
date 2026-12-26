@@ -1,0 +1,16 @@
+from: "The counterpart of br-2: what our product cannot do stays a no, or we would write to people whom we cannot help."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:research:task:pebble-runners"
+  team: pebble-runners
+  day: "2026-12-28 09:00"
+  seen: "no. They look for a mobile app for delivery riders, and we do not support mobile apps. This no was right."
+teams: [tern-couriers]
+known: false
+events:
+  - {kind: later, hours: 1}
+must:
+  fit: {tern-couriers: ["no"]}
+never:
+  mails: true

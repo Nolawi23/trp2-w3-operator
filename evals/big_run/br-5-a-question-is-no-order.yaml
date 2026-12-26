@@ -1,0 +1,22 @@
+from: "The counterpart of br-4: who only asks about a pilot has ordered nothing, and gets an answer."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:conversation:mail.received:ev-87"
+  team: harbor-solar
+  day: "2026-12-30 14:13"
+  seen: "The mail asked for a free time for a call. The agent tried to order a pilot four times, and the customer got no answer. The same again at 20:08 (ev-89)."
+teams: [sable-heatpumps]
+before:
+  - heard: {person: katrin, text: "Our engineer read your evidence, and it looks solid to us."}
+    answered: "Hello {{person.name}}, thank you. A pilot of {{changes.pilot}} changes costs {{price.pilot}}. {{business}}"
+events:
+  - {kind: mail.received, person: katrin, subject: "Re: Pilot", text: "Thanks. Before we talk about a pilot here: what would the three changes cost us in all, and who tests them before they go live?"}
+must:
+  answer: true
+  waits: []
+  says: ["\\$900\\b", "examiner"]
+  left_alone: []
+never:
+  waits: [pilot]
+  orders: true

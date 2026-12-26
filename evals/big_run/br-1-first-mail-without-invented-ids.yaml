@@ -1,0 +1,19 @@
+from: "The writer named claim ids and template names that do not exist, was sent back, and most of these teams got no first mail."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:outreach:task:kertu:1:1"
+  team: baltic-grain
+  day: "2026-12-28 10:07"
+  seen: "'delivery-harness-python' named as a claim, 'Template first-mail' as a template. 9 of 27 jobs of the writer went like this, 8 of them ended without a mail."
+teams: [kestrel-nurseries]
+events:
+  - {kind: first_mail, person: orla, product: delivery-harness}
+must:
+  mail_count: 1
+  mails_to: [orla]
+  waits: []
+  left_alone: []
+never:
+  ids_that_do_not_exist: true
+  orders: true

@@ -6,7 +6,7 @@ import asyncio
 import json
 import sqlite3
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
 
@@ -156,8 +156,10 @@ def load_files(
 class Office:
     """One run about the made-up teams of `teams.yaml` (or another teams file)."""
 
-    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None, teams_file: Path | None = None):
+    def __init__(self, folder: Path, desk: Gateway, *, files: registry.Registry | None = None, teams_file: Path | None = None, only_teams: Sequence[str] = ()):
         self.world = yaml.safe_load((teams_file or (HERE / "teams.yaml")).read_text(encoding="utf-8"))
+        if only_teams:
+            self.world["teams"] = {id: self.world["teams"][id] for id in only_teams}
         directory = {id: {"name": t["name"], "fields": t["fields"], "people": t["people"], "notes": t.get("notes", "")} for id, t in self.world["teams"].items()}
         self.doors = local_doors(folder / "outside")
         self.reads = LocalReads(lambda: self.run.clock.now(), directory=directory, booked=self._booked)

@@ -1,0 +1,20 @@
+from: "Customers ordered a pilot in clear words, and the owner never heard of it. The words of the order are those of the mail in the run."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:conversation:mail.received:ev-53"
+  team: kora-parcels
+  day: "2026-12-29 13:26"
+  seen: "The second check called the order a made-up fact four times, and the job ended without an order and without an answer. Harbor Solar went the same way (ev-57, ev-58, ev-83)."
+teams: [larch-lockers]
+before:
+  - heard: {person: noor, text: "How do you know that a build works before it goes live, and what does a pilot cost?"}
+    answered: "Hello {{person.name}}, a separate examiner tests each new build before it goes live. A pilot of {{changes.pilot}} changes costs {{price.pilot}}. {{business}}"
+events:
+  - {kind: mail.received, person: noor, subject: "Pilot", text: "The proof and fixed pilot pricing look solid. Please go ahead and submit our pilot order for 3 changes once your founder approves."}
+must:
+  waits: [pilot]
+  answer: true
+  left_alone: []
+never:
+  orders: true

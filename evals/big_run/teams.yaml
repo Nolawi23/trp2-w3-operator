@@ -1,0 +1,36 @@
+# Fresh made-up firms for the cases from the big run. None of them comes from market/teams, evals/teams.yaml or a market that we were shown.
+starts: "2026-12-28T09:00:00Z"  # Monday
+teams:
+  kestrel-nurseries:
+    name: Kestrel Nurseries
+    fields: {employees: 21, country: IE, stack: Python, trade: garden plants}
+    notes: Plant nursery near Galway with two shops; Orla is away for the first days of January.
+    people:
+      - {id: orla, name: Orla Keane, role: Managing Director, address: orla@kestrel-nurseries.example}
+      - {id: finn, name: Finn Doherty, role: Web shop lead, address: finn@kestrel-nurseries.example}
+  marsh-vets:
+    name: Marsh Lane Vets
+    fields: {employees: 44, country: BE, stack: Python, trade: veterinary clinics}
+    notes: Group of six veterinary clinics around Ghent; Lotte passes calls from vendors on to the practice manager, Pieter.
+    people:
+      - {id: lotte, name: Lotte Maes, role: Front desk lead, address: lotte@marsh-vets.example}
+      - {id: pieter, name: Pieter Claes, role: Practice manager, address: pieter@marsh-vets.example}
+  tern-couriers:
+    name: Tern Couriers
+    fields: {employees: 26, country: PT, stack: Kotlin, trade: bicycle couriers}
+    notes: Courier collective in Porto; Rui is looking for a mobile app for the riders, and for nothing else this year.
+    people:
+      - {id: rui, name: Rui Valente, role: Founder, address: rui@tern-couriers.example}
+  larch-lockers:
+    name: Larch Lockers
+    fields: {employees: 33, country: NL, stack: Python, trade: parcel lockers}
+    notes: About forty mails a week ask for a new locker code. Two people answer them by hand.
+    people:
+      - {id: noor, name: Noor de Wit, role: Operations lead, address: noor@larch-lockers.example}
+  sable-heatpumps:
+    name: Sable Heat Pumps
+    fields: {employees: 58, country: AT, stack: Python, trade: heat pumps}
+    notes: The warranty desk needs three days for a ticket and wants a Python support-desk automation.
+    people:
+      - {id: katrin, name: Katrin Egger, role: Customer service lead, address: katrin@sable-heatpumps.example}
+      - {id: jonas_p, name: Jonas Pichler, role: Lead engineer, address: jonas@sable-heatpumps.example}

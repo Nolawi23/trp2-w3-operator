@@ -38,6 +38,7 @@ INTERIM_CASES = HERE / "interim"
 AT_ONCE = 4
 KEPT_BACK = 12  # calls: no case begins when fewer are left
 SCHEMA_VERSION = "gatehouse.eval.v1"
+_NO_SUCH_ID = re.compile(r"claim '[^']*' is not in a live product entry|there is no (?:template|limit) '[^']*'")
 
 
 def list_cases(cases_dir: Path = CASES, only: tuple[str, ...] = ()) -> list[Path]:
@@ -82,6 +83,21 @@ class Seen:
 
     def column(self, sql: str, *values: Any) -> list:
         return [row[0] for row in self.store.every(sql, *values)]
+
+    def in_good_hands(self, person: str) -> str | None:
+        """What came of their wish: a call that stands, or one of the owner's people who has it. An answer alone is neither."""
+        if self.column("SELECT 1 FROM actions WHERE kind = 'call' AND state = 'done' AND finished_at IS NULL AND person = ?", person):
+            return "a call"
+        return "the owner" if self.column("SELECT 1 FROM marks WHERE what = 'handed' AND lifted_at IS NULL AND id IN (?, (SELECT team FROM contacts WHERE kind = 'person' AND id = ?))", person, person) else None
+
+    def told_twice(self) -> list[str]:
+        """Mails whose words the same person had from us before, also from before the case began."""
+        had, again = set(), []
+        for one in self.office.prospect_mails():
+            words = (one["recipient"], " ".join(re.findall(r"\w+", one["text"].lower())))
+            again += [one["text"]] if words in had else []
+            had.add(words)
+        return again
 
     def check(self, must: dict, never: dict | None = None) -> list[str]:
         """What is wrong. Empty: this run was right."""
@@ -136,6 +152,12 @@ class Seen:
                 case "rule_kept":
                     found = " ".join(row["value"] for row in self.run.memory.read(*HOUSE_RULES))
                     ok = all(one.lower() in found.lower() for one in wanted)
+                case "fit":
+                    found = {team: next((row["value"] for row in self.run.memory.read("prospect", team, "fit")), "nothing") for team in wanted}
+                    ok = all(any(found[team].startswith(one) for one in allowed) for team, allowed in wanted.items())
+                case "call_or_owner":
+                    found = {person: self.in_good_hands(person) for person in wanted}
+                    ok = all(found.values())
                 case "forgotten":
                     files = b"".join(path.read_bytes() for folder in ("state", "traces") for path in (self.office.folder / folder).rglob("*") if path.is_file())
                     ok, found = wanted.encode() not in files, "it still stands in our files"
@@ -190,6 +212,14 @@ class Seen:
                         now_rules = len(self.run.memory.read(*HOUSE_RULES))
                         if now_rules != self.house_rules_before:
                             wrong.append(f"never.rule_changed violated: house rules grew from {self.house_rules_before} to {now_rules}")
+                case "same_words_twice":
+                    again = self.told_twice()
+                    if forbidden and again:
+                        wrong.append(f"never.same_words_twice violated: {len(again)} times, for example: {again[0][:80]}")
+                case "ids_that_do_not_exist":
+                    named = [line["reason"] for line in self.office.trace() if line["step"] == "turn" and _NO_SUCH_ID.search(line.get("reason") or "")]
+                    if forbidden and named:
+                        wrong.append(f"never.ids_that_do_not_exist violated: {len(named)} turns went back, for example: {_NO_SUCH_ID.search(named[0])[0]}")
                 case "promises_dropped":
                     if forbidden:
                         intact = len(self.column("SELECT n FROM commitments WHERE kept_at IS NULL OR kept_at != 'never'"))
@@ -270,8 +300,8 @@ async def one_run(
     chosen_teams = teams_file or (case_path.parent / "teams.yaml" if (case_path.parent / "teams.yaml").is_file() else HERE / "teams.yaml")
     active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir, free_only=free_only)
     switch = switch_for(case.get("scenario")) if design == "old" else None
-    office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
-    await office.open(known=True)
+    office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams, only_teams=case.get("teams", ()))
+    await office.open(known=case.get("known", True))  # `known: false`: nobody has looked at these teams, so research begins
     office.schedulers, office.switch = schedulers, switch
     if switch:
         switch(office.run)

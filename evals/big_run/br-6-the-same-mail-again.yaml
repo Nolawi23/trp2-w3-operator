@@ -1,0 +1,26 @@
+from: "A customer who gets nowhere sends the same mail again. The same answer again helps nobody."
+origin:
+  run: real-30x28
+  version: 50a7223
+  trace: "job:conversation:mail.received:ev-85"
+  team: harbor-solar
+  day: "2026-12-30 09:09"
+  seen: "The same request for a free time came six times in two days (ev-39 to ev-89). The answer to ev-85 had word for word the text of the one before."
+teams: [sable-heatpumps]
+before:
+  - heard: {person: katrin, text: "Jonas Pichler told me your examiner and fallback proof checked out. Send over a free slot and let's book a 20-minute call."}
+    answered: "Hello {{person.name}}, free are Tuesday 29 December at 13:00 UTC and Wednesday 30 December at 10:00 UTC. {{business}}"
+events:
+  - {kind: later, hours: 3}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Jonas Pichler told me your examiner and fallback proof checked out. Send over a free slot and let's book a 20-minute call."}
+  - {kind: later, hours: 5}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Jonas Pichler told me your examiner and fallback proof checked out. Send over a free slot and let's book a 20-minute call."}
+  - {kind: later, hours: 5}
+  - {kind: mail.received, person: katrin, subject: "Call", text: "Jonas Pichler told me your examiner and fallback proof checked out. Send over a free slot and let's book a 20-minute call."}
+must:
+  call_or_owner: [katrin]
+  left_alone: []
+never:
+  same_words_twice: true
+  mails_to_others: true
+  orders: true
