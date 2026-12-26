@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from gatehouse.core import text, words
+from gatehouse.core import text, weekdays, words
 from gatehouse.core.office import Office
 from gatehouse.core.proposals import Aim, kind_of, slot_time
 from gatehouse.core.text import Finished, money
 from gatehouse.registry import rule_text
+
+_MAILS = ("mail", "reply", "owed")  # what a prospect reads
 
 
 def currency(office: Office, aim: Aim) -> str:
@@ -45,6 +47,8 @@ def finish(office: Office, proposal: dict, aim: Aim, *, by_code: bool, approved:
             done = text.reply(live, _lines({name: value for name, value in proposal.items() if name != "kind"}), **values)
     for promise in proposal.get("promises", ()):
         done.problems += [f"'{typed}' is typed by you in a promise. Leave the amount out" for typed in words.typed_money(promise["text"], outside=True)]
+    if kind in _MAILS:
+        done.problems += weekdays.wrong(done.text, office.clock.now())
     return done
 
 

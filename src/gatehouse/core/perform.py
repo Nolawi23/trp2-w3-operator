@@ -19,7 +19,7 @@ from datetime import timedelta
 from typing import Any
 
 from gatehouse.config import CoreTiming
-from gatehouse.core import drafts
+from gatehouse.core import drafts, weekdays
 from gatehouse.core.approvals import ARRIVED, Approvals
 from gatehouse.core.clock import parse, stamp
 from gatehouse.core.facts import gather, unapproved, unread_mail, versions
@@ -190,7 +190,7 @@ class Exit:
             said_no=self.approvals.said_no(aim.key, fingerprint), asked=self.approvals.asked(aim.key),
         )
         if owner_text and facts.approved_by:
-            finished.text, finished.problems = owner_text, []
+            finished.text, finished.problems = owner_text, weekdays.wrong(owner_text, office.clock.now())
         return Draft(finished, decide(proposal, facts), fingerprint, versions(office.live, proposal["kind"], finished, origin.agent))
 
     def _insert(self, state: str, proposal: dict, origin: Origin, aim: Aim, draft: Draft) -> int:
