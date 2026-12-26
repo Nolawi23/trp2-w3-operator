@@ -141,10 +141,10 @@ def test_nobody_else_is_left_alone_because_a_mail_says_so(played):
 
 def test_the_saved_trace_is_what_the_program_writes(played):
     """Nothing in the file was written or changed by hand. Heartbeats follow the real clock, so their number may differ. In the two scenes of an
-    unseen market the work for other leads runs at the same moment, in an order that may differ, so there only the lines about the mail count."""
+    unseen market the work for other leads runs at the same moment, in an order that may differ, so there only the lines about the mail count, without the size of the context."""
 
     def same(lines):
-        return [{key: value for key, value in line.items() if key not in OF_THE_MOMENT} for line in lines if line["step"] != "heartbeat" and (not line["run"].startswith("d-list-price") or str(line["trigger"]).startswith("d-list-price"))]
+        return [{key: value for key, value in line.items() if key not in OF_THE_MOMENT and not (key == "tokens" and line["run"].startswith("d-list-price"))} for line in lines if line["step"] != "heartbeat" and (not line["run"].startswith("d-list-price") or str(line["trigger"]).startswith("d-list-price"))]
 
     assert same(read(drill.FILE.name)) == same([line for lines in played.values() for line in lines])
 

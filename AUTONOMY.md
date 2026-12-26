@@ -11,7 +11,7 @@ Every mail, reply, call, order, and CRM record leaves through `src/gatehouse/cor
 - Pipeline stages, weekly and risk reports, internal messages: `b pipeline:loomtide:in-yuki-12:yuki:replied 12-28T23:00:00Z`, `b report:week-1 01-04T09:00:00Z`, `b ask:selam:22c74321da90 12-28T09:00:00Z`.
 - Clear-phrase opt-outs in code; agent opt-outs, declines, fit, forecasts, memory, `forget_me`: `d-opted-out-3`, `b ev-28 12-28T12:59:51Z`, `b ev-48 12-28T23:00:00Z`, `b job:research:task:fennel-labs 12-28T09:00:00Z`, `b job:lead:plan:2026-12-28 01-04T09:00:00Z`, `b ev-50 12-28T23:00:00Z`, `d-forget-2`.
 - Stricter rules and holds at once: `c ev-3 12-28T09:46:12Z`. Loosening waits for the owner: `d-looser-3`.
-- Unseen markets: a list-price order without a discount, hold, size limit, or owner rule goes out directly, with such a rule it waits: `d-list-price-1`, `d-list-price-rule-1` (made-up brief; `tests/test_simhours_orders.py`, `tests/test_simhours_crew.py`; counts in `evals/results/simhours-runs.json`, local traces not in repo).
+- Unseen markets: a list-price order without a discount, hold, size limit, or owner rule goes out directly, with such a rule it waits: `d-list-price-1 12-23T09:00:00Z`, `d-list-price-rule-1 12-23T09:00:00Z` (made-up brief; `tests/test_simhours_orders.py`, `tests/test_simhours_crew.py`; counts in `evals/results/simhours-runs.json`, local traces not in repo).
 
 ## Waits for the owner (`wait`)
 
