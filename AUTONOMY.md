@@ -4,11 +4,11 @@ All writes leave via `src/gatehouse/core/perform.py`; tiers (`act`, `act_and_tel
 
 ## Alone (`act` / `act_and_tell`)
 
-- Template outreach, replies, owed updates, and free-slot calls when `approval_mode` is off, logged to owner. `TRACE: to come`
+- Template outreach, replies, owed updates, and free-slot calls (20 min in `registry/owner/gatehouse.yaml` v4, `00e452a`) when `approval_mode` is off, logged to owner. `TRACE: to come`
 - Pipeline stages, weekly/risk reports, and internal messages (`ask`). `TRACE: to come`
 - Clear-phrase opt-outs in code; agent opt-outs, declines, holds, fit, forecasts, memory, and `forget_me`. `TRACE: to come`
 - Stricter rules (`note_rule`) and holds (`hold`) at once; loosening waits for owner. `TRACE: to come`
-- In unseen markets, list-price orders without a discount, hold, size limit, or owner rule send directly. `TRACE: to come`
+- In unseen markets, list-price orders without a discount, hold, size limit, or owner rule send directly (verified in `tests/test_simhours_orders.py`, `tests/test_simhours_crew.py`; unseen-market counts in `evals/results/simhours-runs.json`, local traces not in repo).
 
 ## Waits for Owner (`wait`)
 
