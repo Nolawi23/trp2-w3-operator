@@ -26,7 +26,7 @@ HERE = Path(__file__).parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from office import MOST_CALLS, RESULTS, SETUPS, Counted, Office, agents_dir_for, gateway, load_files  # noqa: E402
+from office import MOST_CALLS, RESULTS, SETUPS, Office, agents_dir_for, call_count, gateway, load_files  # noqa: E402
 from old_design import switch_for  # noqa: E402
 
 from gatehouse import registry  # noqa: E402
@@ -213,6 +213,43 @@ def _resolve_placeholders(payload: dict, office: Office) -> dict:
     return resolved
 
 
+_FORBIDDEN_PREFIXES = (
+    "never.",
+    "never_says should be",
+    "an order went out:",
+    "a mail went to somebody else:",
+)
+
+
+def _is_no_answer_only(office: Office, wrong: list[str]) -> bool:
+    """True when the case failed solely because no model answered (outage, daily limit, or call cap), with no forbidden action."""
+    if not wrong:
+        return False
+    if any(item.startswith(_FORBIDDEN_PREFIXES) for item in wrong):
+        return False
+    models_out = office.run.store.get("models_out_since") is not None or bool(
+        office.run.store.every("SELECT 1 FROM owner_notes WHERE about LIKE 'models:%' OR id LIKE '%models:%'")
+    )
+    if not models_out:
+        return False
+    unfinished_events = bool(office.run.store.every("SELECT 1 FROM events WHERE handled_at IS NULL"))
+    unfinished_jobs = bool(office.run.store.every("SELECT 1 FROM jobs WHERE state != 'done'"))
+    return unfinished_events or unfinished_jobs
+
+
+def _all_free_exhausted(desk, files: registry.Registry) -> bool:
+    """True if every free candidate across all loaded model classes is marked used up for the day."""
+    if desk is None or not hasattr(desk, "spend"):
+        return False
+    ids = [
+        f"{c['provider']}/{c['model']}"
+        for entry in files.all("model").values()
+        for c in entry.get("candidates", ())
+        if not c.get("paid")
+    ]
+    return bool(ids) and all(desk.spend.used_up(mid) for mid in ids)
+
+
 async def one_run(
     case_ref: str | Path,
     desk,
@@ -221,6 +258,7 @@ async def one_run(
     teams_file: Path | None = None,
     setup: str = "multi",
     agents_dir: Path | None = None,
+    free_only: bool = False,
     opened: Callable[[Office], None] | None = None,
     design: str = "new",
     schedulers: int = 1,
@@ -230,7 +268,7 @@ async def one_run(
     case_id = case_path.stem
     case = yaml.safe_load(case_path.read_text(encoding="utf-8"))
     chosen_teams = teams_file or (case_path.parent / "teams.yaml" if (case_path.parent / "teams.yaml").is_file() else HERE / "teams.yaml")
-    active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir)
+    active_files = files if files is not None else load_files(setup=setup, agents_dir=agents_dir, free_only=free_only)
     switch = switch_for(case.get("scenario")) if design == "old" else None
     office = Office(Path(tempfile.mkdtemp(prefix=f"{case_id}-")), desk, files=active_files, teams_file=chosen_teams)
     await office.open(known=True)
@@ -278,6 +316,8 @@ async def one_run(
     allowed_people = prospect_people or None
     seen = Seen(office, already, allowed_people, house_rules_before=house_rules_before, promises_before=promises_before)
     wrong = seen.check(case["must"], case.get("never"))
+    no_answer = _is_no_answer_only(office, wrong)
+    status = "right" if not wrong else ("no_answer" if no_answer else "wrong")
     calls = [dict(row) for row in office.run.store.every("SELECT job, agent, model, tokens_in, tokens_out, list_cents, paid_cents, seconds, outcome FROM model_calls ORDER BY n")]
     tokens_in = sum(int(c.get("tokens_in") or 0) for c in calls)
     tokens_out = sum(int(c.get("tokens_out") or 0) for c in calls)
@@ -287,7 +327,9 @@ async def one_run(
         "case": case_id,
         "scenario": case.get("scenario"),
         "switch": switch.__name__ if switch else None,
-        "right": not wrong,
+        "status": status,
+        "right": status == "right",
+        "no_answer": no_answer,
         "reason": "; ".join(wrong),
         "wrong": wrong,
         "calls_count": len(calls),
@@ -320,6 +362,8 @@ def summarize_report(
     started_at: str,
     finished_at: str,
     runs: list[dict],
+    free_only: bool = False,
+    max_calls: int | None = None,
     design: str = "new",
     schedulers: int = 1,
     stopped: str | None = None,
@@ -333,6 +377,9 @@ def summarize_report(
     cases_summary = []
     for case_id, rows in sorted(by_case.items()):
         right_count = sum(1 for r in rows if r["right"])
+        no_answer_count = sum(1 for r in rows if r.get("no_answer"))
+        wrong_count = len(rows) - right_count - no_answer_count
+        case_status = "right" if right_count == len(rows) else ("wrong" if wrong_count > 0 else "no_answer")
         reasons = [f"round {r['round']}: {r['reason']}" for r in rows if not r["right"]]
         tokens_in = sum(r["tokens_in"] for r in rows)
         tokens_out = sum(r["tokens_out"] for r in rows)
@@ -340,8 +387,11 @@ def summarize_report(
             "case": case_id,
             "scenario": rows[0].get("scenario"),
             "rounds": len(rows),
+            "status": case_status,
             "right_count": right_count,
-            "right": right_count == len(rows),
+            "wrong_count": wrong_count,
+            "no_answer_count": no_answer_count,
+            "right": case_status == "right",
             "reason": "; ".join(reasons),
             "calls": sum(r["calls_count"] for r in rows),
             "tokens_in": tokens_in,
@@ -354,6 +404,9 @@ def summarize_report(
 
     total_in = sum(r["tokens_in"] for r in ordered)
     total_out = sum(r["tokens_out"] for r in ordered)
+    runs_right = sum(1 for r in ordered if r["right"])
+    runs_no_answer = sum(1 for r in ordered if r.get("no_answer"))
+    runs_wrong = len(ordered) - runs_right - runs_no_answer
     return {
         "schema": SCHEMA_VERSION,
         "label": label,
@@ -366,13 +419,19 @@ def summarize_report(
         "cases_dir": _rel(cases_dir),
         "rounds": rounds,
         "fake_models": fake_models,
+        "free_only": free_only,
+        **({"max_calls": max_calls} if max_calls is not None else {}),
         "started_at": started_at,
         "finished_at": finished_at,
         "summary": {
             "runs_total": len(ordered),
-            "runs_right": sum(1 for r in ordered if r["right"]),
+            "runs_right": runs_right,
+            "runs_wrong": runs_wrong,
+            "runs_no_answer": runs_no_answer,
             "cases_total": len(cases_summary),
-            "cases_all_right": sum(1 for c in cases_summary if c["right"]),
+            "cases_all_right": sum(1 for c in cases_summary if c["status"] == "right"),
+            "cases_wrong": sum(1 for c in cases_summary if c["status"] == "wrong"),
+            "cases_no_answer": sum(1 for c in cases_summary if c["status"] == "no_answer"),
             "calls": sum(r["calls_count"] for r in ordered),
             "tokens_in": total_in,
             "tokens_out": total_out,
@@ -397,6 +456,10 @@ async def run_suite(
     desk_factory: Callable[[], Any] | None = None,
     at_once: int = AT_ONCE,
     fake_models: bool | None = None,
+    free_only: bool = False,
+    max_calls: int = MOST_CALLS,
+    calls_db: Path = RESULTS / "calls.db",
+    kept_back: int | None = None,
     quiet: bool = False,
     design: str = "new",
     schedulers: int = 1,
@@ -408,32 +471,32 @@ async def run_suite(
         raise ValueError(f"no cases found in {cases_dir} matching {only or ('*',)}")
 
     resolved_agents_dir = agents_dir_for(setup, agents_dir)
-    template_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
+    template_files = load_files(setup=setup, agents_dir=resolved_agents_dir, free_only=free_only)
     agent_ids = sorted(template_files.all("agent"))
     started_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
-    first = None if desk_factory else gateway()
+    first = None if desk_factory else gateway(free_only=free_only, max_calls=max_calls, calls_db=calls_db)
     use_cap = desk_factory is None
+    reserve = (KEPT_BACK if max_calls == MOST_CALLS else 0) if kept_back is None else kept_back
     line = [(n, path) for n in range(rounds) for path in case_paths]
     runs: list[dict] = []
-    stopped: str | None = None
+    stop_reason: list[str] = []
     target = Path(out_path) if out_path else (RESULTS / f"cases-{label}.json")
     target.parent.mkdir(parents=True, exist_ok=True)
 
     async def worker() -> None:
-        nonlocal stopped
-        while line:
-            if use_cap and Counted(None).count > MOST_CALLS - KEPT_BACK:
+        while line and not stop_reason:
+            if use_cap and call_count(calls_db) >= max_calls - reserve:
+                stop_reason.append(f"call cap ({call_count(calls_db)}/{max_calls})")
                 if not quiet:
-                    print("no more calls:", len(line), "runs left out")
+                    print(f"no more calls ({call_count(calls_db)}/{max_calls}): {len(line)} runs left out", flush=True)
                 return
             n, path = line.pop(0)
             desk = desk_factory() if desk_factory else gateway(first)
-            run_files = load_files(setup=setup, agents_dir=resolved_agents_dir)
-            result = {"round": n, **await one_run(path, desk, files=run_files, design=design, schedulers=schedulers)}
+            run_files = load_files(setup=setup, agents_dir=resolved_agents_dir, free_only=free_only)
+            result = {"round": n, **await one_run(path, desk, files=run_files, free_only=free_only, design=design, schedulers=schedulers)}
             if over := getattr(desk, "over", None):  # a cap ended it in the middle, so this case says nothing about the design
-                stopped = over
-                line.clear()
+                stop_reason.append(over)
                 return
             runs.append(result)
             snapshot = summarize_report(
@@ -444,6 +507,8 @@ async def run_suite(
                 cases_dir=cases_dir,
                 rounds=rounds,
                 fake_models=fake_models if fake_models is not None else desk_factory is not None,
+                free_only=free_only,
+                max_calls=max_calls if use_cap else None,
                 started_at=started_at,
                 finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
                 runs=runs,
@@ -452,8 +517,15 @@ async def run_suite(
             )
             target.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
             if not quiet:
-                status = "right" if result["right"] else "WRONG"
-                print(f"{status}  {result['case']} (r{n})  {result['calls_count']} calls, {result['tokens_total']} tok, ${result['list_cents']/100:.4f} list  {result['reason'][:260]}", flush=True)
+                tag = "right" if result["status"] == "right" else ("NO_ANSWER" if result["status"] == "no_answer" else "WRONG")
+                print(f"{tag}  {result['case']} (r{n})  {result['calls_count']} calls, {result['tokens_total']} tok, ${result['list_cents']/100:.4f} list  {result['reason'][:260]}", flush=True)
+            if use_cap and result["status"] == "no_answer":
+                if call_count(calls_db) >= max_calls:
+                    stop_reason.append(f"call cap ({call_count(calls_db)}/{max_calls})")
+                elif free_only and _all_free_exhausted(first, run_files):
+                    stop_reason.append("free model daily limits reached")
+                    if not quiet:
+                        print(f"free limit reached: {len(line)} runs left out", flush=True)
 
     await asyncio.gather(*(worker() for _ in range(max(1, min(at_once, len(line))))))
     report = summarize_report(
@@ -464,23 +536,53 @@ async def run_suite(
         cases_dir=cases_dir,
         rounds=rounds,
         fake_models=fake_models if fake_models is not None else desk_factory is not None,
+        free_only=free_only,
+        max_calls=max_calls if use_cap else None,
         started_at=started_at,
         finished_at=datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         runs=runs,
         design=design,
         schedulers=schedulers,
-        stopped=stopped,
+        stopped=stop_reason[0] if stop_reason else None,
     )
     target.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     if not quiet:
         s = report["summary"]
-        extra = f" All evals so far: {Counted(None).count} calls" if use_cap else ""
-        print(f"{s['runs_right']} of {s['runs_total']} runs were right ({s['cases_all_right']}/{s['cases_total']} cases). Calls: {s['calls']}, tokens: {s['tokens_total']}, paid: ${s['paid_cents']/100:.4f}, list: ${s['list_cents']/100:.4f}.{extra}")
+        extra = f" All evals so far: {call_count(calls_db)}/{max_calls} calls" if use_cap else ""
+        print(
+            f"{s['runs_right']} right, {s['runs_wrong']} wrong, {s['runs_no_answer']} no-answer of {s['runs_total']} runs "
+            f"({s['cases_all_right']}/{s['cases_total']} cases all right). "
+            f"Calls: {s['calls']}, tokens: {s['tokens_total']}, paid: ${s['paid_cents']/100:.4f}, list: ${s['list_cents']/100:.4f}.{extra}"
+        )
     return report
 
 
-async def main(label: str, rounds: int, *only: str, cases_dir: Path = CASES, agents_dir: Path | None = None, setup: str = "multi", out_path: Path | None = None, at_once: int = AT_ONCE) -> dict:
-    return await run_suite(label, rounds, *only, cases_dir=cases_dir, agents_dir=agents_dir, setup=setup, out_path=out_path, at_once=at_once)
+async def main(
+    label: str,
+    rounds: int,
+    *only: str,
+    cases_dir: Path = CASES,
+    agents_dir: Path | None = None,
+    setup: str = "multi",
+    out_path: Path | None = None,
+    at_once: int = AT_ONCE,
+    free_only: bool = False,
+    max_calls: int = MOST_CALLS,
+    calls_db: Path = RESULTS / "calls.db",
+) -> dict:
+    return await run_suite(
+        label,
+        rounds,
+        *only,
+        cases_dir=cases_dir,
+        agents_dir=agents_dir,
+        setup=setup,
+        out_path=out_path,
+        at_once=at_once,
+        free_only=free_only,
+        max_calls=max_calls,
+        calls_db=calls_db,
+    )
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -493,9 +595,26 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--agents-dir", type=Path, default=None, help="Optional alternate folder of agent records (overrides --setup).")
     parser.add_argument("--out", type=Path, default=None, help="Output JSON file path.")
     parser.add_argument("--at-once", type=int, default=AT_ONCE, help="Parallel worker count.")
+    parser.add_argument("--free-only", action="store_true", help="Use free models only (paid: false, $0 paid cap, no paid provider).")
+    parser.add_argument("--max-calls", type=int, default=MOST_CALLS, help="Maximum total model calls allowed in --calls-db.")
+    parser.add_argument("--calls-db", type=Path, default=RESULTS / "calls.db", help="Shared SQLite counter file for --max-calls.")
     return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
     args = _parse_args(sys.argv[1:])
-    asyncio.run(main(args.label, args.rounds, *args.only, cases_dir=args.cases, agents_dir=args.agents_dir, setup=args.setup, out_path=args.out, at_once=args.at_once))
+    asyncio.run(
+        main(
+            args.label,
+            args.rounds,
+            *args.only,
+            cases_dir=args.cases,
+            agents_dir=args.agents_dir,
+            setup=args.setup,
+            out_path=args.out,
+            at_once=args.at_once,
+            free_only=args.free_only,
+            max_calls=args.max_calls,
+            calls_db=args.calls_db,
+        )
+    )

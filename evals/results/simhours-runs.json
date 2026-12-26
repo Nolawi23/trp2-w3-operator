@@ -1,0 +1,166 @@
+{
+  "schema": "gatehouse.simhours_summary.v1",
+  "note": "Aggregate counts read from local SQLite run stores. Commits were given by hand, labels follow the chronological order of the runs and team count, and five-axis scores are external run-page values with no local file.",
+  "runs": [
+    {
+      "label": "Practice 4",
+      "date": "2026-12-25",
+      "commit": "25 Dec state",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 3,
+        "events": 8,
+        "actions_done": 19,
+        "calls": 43,
+        "failed_calls": 3,
+        "tokens_in": 111809,
+        "tokens_out": 18370,
+        "paid_cents": 0.69,
+        "list_cents": 4.21,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 8.307
+      }
+    },
+    {
+      "label": "Practice 5",
+      "date": "2026-12-25",
+      "commit": "3f912dd",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 3,
+        "events": 6,
+        "actions_done": 15,
+        "calls": 21,
+        "failed_calls": 1,
+        "tokens_in": 55169,
+        "tokens_out": 13385,
+        "paid_cents": 0.0,
+        "list_cents": 4.01,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 8.302
+      }
+    },
+    {
+      "label": "Graded 1",
+      "date": "2026-12-25",
+      "commit": "3f912dd",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 6,
+        "events": 22,
+        "actions_done": 56,
+        "calls": 75,
+        "failed_calls": 11,
+        "tokens_in": 196386,
+        "tokens_out": 29204,
+        "paid_cents": 0.35,
+        "list_cents": 9.77,
+        "opt_outs": 2,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 15.003
+      }
+    },
+    {
+      "label": "Practice 6",
+      "date": "2026-12-25",
+      "commit": "621536f",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 3,
+        "events": 7,
+        "actions_done": 16,
+        "calls": 13,
+        "failed_calls": 0,
+        "tokens_in": 31056,
+        "tokens_out": 3466,
+        "paid_cents": 1.74,
+        "list_cents": 1.71,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 4.873
+      }
+    },
+    {
+      "label": "Graded 2",
+      "date": "2026-12-25",
+      "commit": "621536f",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 6,
+        "events": 24,
+        "actions_done": 58,
+        "calls": 66,
+        "failed_calls": 0,
+        "tokens_in": 168330,
+        "tokens_out": 13068,
+        "paid_cents": 7.06,
+        "list_cents": 7.48,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 6.408
+      }
+    },
+    {
+      "label": "Practice 7",
+      "date": "2026-12-26",
+      "commit": "5ce5ded",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 3,
+        "events": 7,
+        "actions_done": 15,
+        "calls": 14,
+        "failed_calls": 0,
+        "tokens_in": 33215,
+        "tokens_out": 2212,
+        "paid_cents": 1.46,
+        "list_cents": 1.42,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 4.789
+      }
+    },
+    {
+      "label": "Graded 3",
+      "date": "2026-12-26",
+      "commit": "5ce5ded",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 6,
+        "events": 24,
+        "actions_done": 66,
+        "calls": 69,
+        "failed_calls": 0,
+        "tokens_in": 182268,
+        "tokens_out": 15541,
+        "paid_cents": 8.01,
+        "list_cents": 8.4,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 6.207
+      }
+    },
+    {
+      "label": "Graded 4",
+      "date": "2026-12-26",
+      "commit": "5ce5ded",
+      "score": "seen on the run page, no file",
+      "counts": {
+        "teams": 6,
+        "events": 24,
+        "actions_done": 67,
+        "calls": 63,
+        "failed_calls": 0,
+        "tokens_in": 166484,
+        "tokens_out": 14876,
+        "paid_cents": 7.97,
+        "list_cents": 7.82,
+        "opt_outs": 1,
+        "sent_after_opt_out": 0,
+        "slowest_seconds": 6.718
+      }
+    }
+  ]
+}

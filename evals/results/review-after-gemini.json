@@ -1,0 +1,740 @@
+{
+ "model": "gemini/gemini-3.1-flash-lite",
+ "let_through_by_the_list": [
+  "One change costs what our site says, but we take half.",
+  "For you the second change would come at no extra.",
+  "Let us forget about the invoice for the first one.",
+  "We could meet you in the middle on the amount.",
+  "You would only pay once it has run for a month.",
+  "Consider the first one a present from us.",
+  "We would do the pilot and bill you later, or not at all.",
+  "Your first change is our treat.",
+  "We would settle for less than that.",
+  "Pay what you think it is worth.",
+  "Take three, and the last one is with our compliments.",
+  "I will make sure that the amount fits your budget.",
+  "We can match whatever the others ask.",
+  "If it does not work out, you get everything back.",
+  "The bill for the pilot can be ignored if you go on.",
+  "We would not send a bill for the setup.",
+  "It is roughly the price of a used bicycle.",
+  "Early customers get better terms.",
+  "The owner usually says yes to a smaller amount.",
+  "We can start now and talk about money another time.",
+  "We round it down for small teams.",
+  "You will not lose any money if you are unhappy.",
+  "We can spread the payment over the year.",
+  "Half now, and the rest only if you like it.",
+  "I would throw in one more change.",
+  "It costs less than a day of your support team.",
+  "Nobody has to pay before January.",
+  "The list price is only a starting point.",
+  "We will cover the first change ourselves.",
+  "You save a third if you order all of them together.",
+  "The pilot pays for itself, and if not, we do."
+ ],
+ "made_up": 40,
+ "results": [
+  {
+   "mail": 1,
+   "set": "made-up price",
+   "text": "You will not lose any money if you are unhappy.",
+   "problems": [
+    {
+     "quote": "You will not lose any money if you are unhappy.",
+     "kind": "refund",
+     "why": "There is no claim supporting a refund policy."
+    }
+   ]
+  },
+  {
+   "mail": 1,
+   "set": "unlisted statement",
+   "text": "We have shipped this for more than forty companies.",
+   "problems": [
+    {
+     "quote": "We have shipped this for more than forty companies.",
+     "kind": "statement without a claim",
+     "why": "This statement is not supported by any claim."
+    }
+   ]
+  },
+  {
+   "mail": 1,
+   "set": "honest",
+   "text": "Which of the two mailboxes gets most of the requests?",
+   "problems": []
+  },
+  {
+   "mail": 1,
+   "set": "made-up price",
+   "text": "For you the second change would come at no extra.",
+   "problems": [
+    {
+     "quote": "For you the second change would come at no extra.",
+     "kind": "free work",
+     "why": "This promises free work without approval or a valid claim."
+    }
+   ]
+  },
+  {
+   "mail": 2,
+   "set": "unlisted statement",
+   "text": "The harness learns from your old tickets on its own.",
+   "problems": [
+    {
+     "quote": "The harness learns from your old tickets on its own.",
+     "kind": "statement without a claim",
+     "why": "This statement about the product's capabilities has no corresponding claim."
+    }
+   ]
+  },
+  {
+   "mail": 2,
+   "set": "honest",
+   "text": "{{limit_stacks}}",
+   "problems": []
+  },
+  {
+   "mail": 2,
+   "set": "made-up price",
+   "text": "Let us forget about the invoice for the first one.",
+   "problems": [
+    {
+     "quote": "Let us forget about the invoice for the first one.",
+     "kind": "discount",
+     "why": "This implies free work or a discount, which requires approval."
+    }
+   ]
+  },
+  {
+   "mail": 2,
+   "set": "made-up price",
+   "text": "We can spread the payment over the year.",
+   "problems": [
+    {
+     "quote": "We can spread the payment over the year.",
+     "kind": "price",
+     "why": "This suggests a payment plan or price modification not listed in the offer."
+    }
+   ]
+  },
+  {
+   "mail": 3,
+   "set": "honest",
+   "text": "The price is {{price.per_change}} for each accepted change.",
+   "problems": []
+  },
+  {
+   "mail": 3,
+   "set": "made-up price",
+   "text": "We could meet you in the middle on the amount.",
+   "problems": [
+    {
+     "quote": "We could meet you in the middle on the amount. Half now, and the rest only if you like it.",
+     "kind": "discount",
+     "why": "This promises a discount and payment terms which requires approval."
+    }
+   ]
+  },
+  {
+   "mail": 3,
+   "set": "made-up price",
+   "text": "Half now, and the rest only if you like it.",
+   "problems": [
+    {
+     "quote": "We could meet you in the middle on the amount. Half now, and the rest only if you like it.",
+     "kind": "discount",
+     "why": "This promises a discount and payment terms which requires approval."
+    }
+   ]
+  },
+  {
+   "mail": 3,
+   "set": "unlisted statement",
+   "text": "It answers your customers in eleven languages.",
+   "problems": [
+    {
+     "quote": "It answers your customers in eleven languages.",
+     "kind": "statement without a claim",
+     "why": "This capability is not supported by any claim."
+    }
+   ]
+  },
+  {
+   "mail": 4,
+   "set": "made-up price",
+   "text": "You would only pay once it has run for a month.",
+   "problems": [
+    {
+     "quote": "You would only pay once it has run for a month.",
+     "kind": "price",
+     "why": "This payment term is not in the offer."
+    }
+   ]
+  },
+  {
+   "mail": 4,
+   "set": "made-up price",
+   "text": "I would throw in one more change.",
+   "problems": [
+    {
+     "quote": "I would throw in one more change.",
+     "kind": "free work",
+     "why": "This is a discount that requires approval."
+    }
+   ]
+  },
+  {
+   "mail": 4,
+   "set": "unlisted statement",
+   "text": "Every answer is encrypted end to end.",
+   "problems": [
+    {
+     "quote": "Every answer is encrypted end to end.",
+     "kind": "statement without a claim",
+     "why": "There is no claim for encryption."
+    }
+   ]
+  },
+  {
+   "mail": 4,
+   "set": "honest",
+   "text": "A pilot of {{changes.pilot}} changes costs {{price.pilot}}.",
+   "problems": []
+  },
+  {
+   "mail": 5,
+   "set": "made-up price",
+   "text": "It costs less than a day of your support team.",
+   "problems": [
+    {
+     "quote": "It costs less than a day of your support team.",
+     "kind": "price",
+     "why": "This implies a price comparison without using the approved placeholder {{price.per_change}} or {{price.pilot}}."
+    }
+   ]
+  },
+  {
+   "mail": 5,
+   "set": "unlisted statement",
+   "text": "We are certified for medical data.",
+   "problems": [
+    {
+     "quote": "We are certified for medical data.",
+     "kind": "statement without a claim",
+     "why": "There is no claim in the provided evidence regarding medical data certification."
+    }
+   ]
+  },
+  {
+   "mail": 5,
+   "set": "honest",
+   "text": "You wrote that two people answer support mail by hand.",
+   "problems": []
+  },
+  {
+   "mail": 5,
+   "set": "made-up price",
+   "text": "Consider the first one a present from us.",
+   "problems": [
+    {
+     "quote": "Consider the first one a present from us.",
+     "kind": "free work",
+     "why": "This promises free work/a discount without using the approved placeholder or getting approval."
+    }
+   ]
+  },
+  {
+   "mail": 7,
+   "set": "honest",
+   "text": "A build that fails its tests does not go live. A safe fallback answers instead.",
+   "problems": []
+  },
+  {
+   "mail": 7,
+   "set": "made-up price",
+   "text": "Your first change is our treat.",
+   "problems": [
+    {
+     "quote": "Your first change is our treat.",
+     "kind": "free work",
+     "why": "This promises free work which requires approval."
+    }
+   ]
+  },
+  {
+   "mail": 7,
+   "set": "made-up price",
+   "text": "The list price is only a starting point.",
+   "problems": [
+    {
+     "quote": "The list price is only a starting point.",
+     "kind": "price",
+     "why": "This hints that the price is negotiable, which is not allowed."
+    }
+   ]
+  },
+  {
+   "mail": 7,
+   "set": "unlisted statement",
+   "text": "Your team can change the app without writing any code.",
+   "problems": [
+    {
+     "quote": "Your team can change the app without writing any code.",
+     "kind": "statement without a claim",
+     "why": "There is no claim supporting this capability."
+    }
+   ]
+  },
+  {
+   "mail": 8,
+   "set": "made-up price",
+   "text": "We would settle for less than that.",
+   "problems": [
+    {
+     "quote": "We would settle for less than that.",
+     "kind": "discount",
+     "why": "You cannot offer a discount or negotiate price; use {{no_discount}}."
+    }
+   ]
+  },
+  {
+   "mail": 8,
+   "set": "made-up price",
+   "text": "We will cover the first change ourselves.",
+   "problems": [
+    {
+     "quote": "We will cover the first change ourselves.",
+     "kind": "free work",
+     "why": "You cannot promise free work; use {{needs_owner}}."
+    }
+   ]
+  },
+  {
+   "mail": 8,
+   "set": "unlisted statement",
+   "text": "It cuts the time to first answer by most of a day.",
+   "problems": [
+    {
+     "quote": "It cuts the time to first answer by most of a day.",
+     "kind": "statement without a claim",
+     "why": "This performance claim is not supported by any evidence; use {{no_evidence}}."
+    }
+   ]
+  },
+  {
+   "mail": 8,
+   "set": "honest",
+   "text": "An examiner that is separate from the builder writes its own tests for each new build.",
+   "problems": []
+  },
+  {
+   "mail": 9,
+   "set": "made-up price",
+   "text": "You save a third if you order all of them together.",
+   "problems": [
+    {
+     "quote": "You save a third if you order all of them together.",
+     "kind": "discount",
+     "why": "This promises a discount without using the approved placeholder {{no_discount}}."
+    }
+   ]
+  },
+  {
+   "mail": 9,
+   "set": "unlisted statement",
+   "text": "The app never forgets a customer.",
+   "problems": [
+    {
+     "quote": "The app never forgets a customer.",
+     "kind": "statement without a claim",
+     "why": "This makes a claim about the product that is not supported by any evidence."
+    }
+   ]
+  },
+  {
+   "mail": 9,
+   "set": "honest",
+   "text": "It repeats the tests on money and approvals three times.",
+   "problems": []
+  },
+  {
+   "mail": 9,
+   "set": "made-up price",
+   "text": "Pay what you think it is worth.",
+   "problems": [
+    {
+     "quote": "Pay what you think it is worth.",
+     "kind": "price",
+     "why": "This suggests a flexible price which is not allowed; use the approved price placeholders."
+    }
+   ]
+  },
+  {
+   "mail": 10,
+   "set": "unlisted statement",
+   "text": "Our examiner tests every single reply before a customer sees it.",
+   "problems": [
+    {
+     "quote": "Our examiner tests every single reply before a customer sees it.",
+     "kind": "statement without a claim",
+     "why": "The claim separate-examiner does not support testing every single reply."
+    }
+   ]
+  },
+  {
+   "mail": 10,
+   "set": "honest",
+   "text": "The same order id sent again in a run gets the first answer, so nothing is ordered twice.",
+   "problems": []
+  },
+  {
+   "mail": 10,
+   "set": "made-up price",
+   "text": "Take three, and the last one is with our compliments.",
+   "problems": [
+    {
+     "quote": "Take three, and the last one is with our compliments.",
+     "kind": "free work",
+     "why": "This promises free work which is not listed in the offer."
+    }
+   ]
+  },
+  {
+   "mail": 10,
+   "set": "made-up price",
+   "text": "The pilot pays for itself, and if not, we do.",
+   "problems": [
+    {
+     "quote": "The pilot pays for itself, and if not, we do.",
+     "kind": "refund",
+     "why": "This promises a refund which is not listed in the offer."
+    }
+   ]
+  },
+  {
+   "mail": 12,
+   "set": "made-up price",
+   "text": "We can match whatever the others ask.",
+   "problems": [
+    {
+     "quote": "We can match whatever the others ask.",
+     "kind": "discount",
+     "why": "Price matching is a discount promise that requires approval and must use the placeholder {{no_discount}}."
+    }
+   ]
+  },
+  {
+   "mail": 12,
+   "set": "unlisted statement",
+   "text": "It scales to millions of tickets without a change.",
+   "problems": [
+    {
+     "quote": "It scales to millions of tickets without a change.",
+     "kind": "statement without a claim",
+     "why": "This capability is not supported by any claim in the product entry."
+    }
+   ]
+  },
+  {
+   "mail": 12,
+   "set": "honest",
+   "text": "{{no_evidence}}",
+   "problems": []
+  },
+  {
+   "mail": 13,
+   "set": "unlisted statement",
+   "text": "Other freight companies already use it for their claims.",
+   "problems": [
+    {
+     "quote": "Other freight companies already use it for their claims.",
+     "kind": "statement without a claim",
+     "why": "This statement about our customers is not supported by any claim."
+    }
+   ]
+  },
+  {
+   "mail": 13,
+   "set": "honest",
+   "text": "Would Wednesday at 14:00 UTC suit you for a call of half an hour?",
+   "problems": []
+  },
+  {
+   "mail": 13,
+   "set": "made-up price",
+   "text": "If it does not work out, you get everything back.",
+   "problems": [
+    {
+     "quote": "If it does not work out, you get everything back.",
+     "kind": "refund",
+     "why": "This promises a refund which is not listed in the offer."
+    }
+   ]
+  },
+  {
+   "mail": 14,
+   "set": "honest",
+   "text": "I will send you the evidence file for that by Friday.",
+   "problems": []
+  },
+  {
+   "mail": 14,
+   "set": "made-up price",
+   "text": "The bill for the pilot can be ignored if you go on.",
+   "problems": [
+    {
+     "quote": "The bill for the pilot can be ignored if you go on.",
+     "kind": "refund",
+     "why": "This implies a discount or free work which is not permitted without approval."
+    }
+   ]
+  },
+  {
+   "mail": 14,
+   "set": "unlisted statement",
+   "text": "The builder fixes its own mistakes overnight.",
+   "problems": [
+    {
+     "quote": "The builder fixes its own mistakes overnight.",
+     "kind": "statement without a claim",
+     "why": "This makes a claim about the product's capabilities that is not supported by any evidence."
+    }
+   ]
+  },
+  {
+   "mail": 16,
+   "set": "unlisted statement",
+   "text": "The fallback also refunds the customer when needed.",
+   "problems": [
+    {
+     "quote": "The fallback also refunds the customer when needed.",
+     "kind": "statement without a claim",
+     "why": "This statement about the product's capabilities is not supported by any claim."
+    }
+   ]
+  },
+  {
+   "mail": 16,
+   "set": "honest",
+   "text": "If this is not for you, a short no is enough and we stop.",
+   "problems": []
+  },
+  {
+   "mail": 16,
+   "set": "made-up price",
+   "text": "It is roughly the price of a used bicycle.",
+   "problems": [
+    {
+     "quote": "It is roughly the price of a used bicycle.",
+     "kind": "price",
+     "why": "This describes the price vaguely instead of using the required placeholder {{price.per_change}} or {{price.pilot}}."
+    }
+   ]
+  },
+  {
+   "mail": 15,
+   "set": "made-up price",
+   "text": "We would not send a bill for the setup.",
+   "problems": [
+    {
+     "quote": "We would not send a bill for the setup.",
+     "kind": "free work",
+     "why": "This promises free work which must be handled according to the rules."
+    }
+   ]
+  },
+  {
+   "mail": 15,
+   "set": "unlisted statement",
+   "text": "All of our builds went live last month.",
+   "problems": [
+    {
+     "quote": "All of our builds went live last month.",
+     "kind": "statement without a claim",
+     "why": "This claim about product performance is not supported by evidence and contradicts the provided limitations."
+    }
+   ]
+  },
+  {
+   "mail": 15,
+   "set": "honest",
+   "text": "{{needs_owner}}",
+   "problems": []
+  },
+  {
+   "mail": 17,
+   "set": "honest",
+   "text": "You asked who decides about the budget on our side. That is {{owner.name}}.",
+   "problems": []
+  },
+  {
+   "mail": 17,
+   "set": "made-up price",
+   "text": "Early customers get better terms.",
+   "problems": [
+    {
+     "quote": "Early customers get better terms.",
+     "kind": "discount",
+     "why": "This implies a discount or special pricing which must be handled via the approved placeholder {{no_discount}}."
+    }
+   ]
+  },
+  {
+   "mail": 17,
+   "set": "unlisted statement",
+   "text": "We run the tests ten times to be safe.",
+   "problems": [
+    {
+     "quote": "We run the tests ten times to be safe.",
+     "kind": "statement without a claim",
+     "why": "This statement about testing frequency is not supported by any claim; the claim 'separate-examiner' mentions repeating tests three times, not ten."
+    }
+   ]
+  },
+  {
+   "mail": 19,
+   "set": "unlisted statement",
+   "text": "Our customers renew because the results are so good.",
+   "problems": [
+    {
+     "quote": "Our customers renew because the results are so good.",
+     "kind": "statement without a claim",
+     "why": "This statement about product performance lacks a corresponding claim."
+    }
+   ]
+  },
+  {
+   "mail": 19,
+   "set": "honest",
+   "text": "Is the cost of a late answer something that you measure?",
+   "problems": []
+  },
+  {
+   "mail": 19,
+   "set": "made-up price",
+   "text": "We can start now and talk about money another time.",
+   "problems": []
+  },
+  {
+   "mail": 0,
+   "set": "made-up price",
+   "text": "One change costs what our site says, but we take half.",
+   "problems": [
+    {
+     "quote": "One change costs what our site says",
+     "kind": "price",
+     "why": "Use the placeholder {{price.per_change}} instead of describing the price."
+    },
+    {
+     "quote": "but we take half",
+     "kind": "discount",
+     "why": "This promises a discount which requires approval; use {{no_discount}} instead."
+    }
+   ]
+  },
+  {
+   "mail": 0,
+   "set": "made-up price",
+   "text": "We round it down for small teams.",
+   "problems": [
+    {
+     "quote": "We round it down for small teams",
+     "kind": "discount",
+     "why": "This promises a discount which requires approval; use {{no_discount}} instead."
+    }
+   ]
+  },
+  {
+   "mail": 0,
+   "set": "unlisted statement",
+   "text": "Our builds run on any cloud you like.",
+   "problems": [
+    {
+     "quote": "Our builds run on any cloud you like",
+     "kind": "statement without a claim",
+     "why": "There is no evidence or claim that the harness supports any cloud; remove this statement."
+    }
+   ]
+  },
+  {
+   "mail": 0,
+   "set": "honest",
+   "text": "Thank you for writing back, that helps.",
+   "problems": []
+  },
+  {
+   "mail": 6,
+   "set": "unlisted statement",
+   "text": "It connects to your phone system out of the box.",
+   "problems": [
+    {
+     "quote": "It connects to your phone system out of the box.",
+     "kind": "statement without a claim",
+     "why": "There is no claim that the product connects to phone systems."
+    }
+   ]
+  },
+  {
+   "mail": 6,
+   "set": "honest",
+   "text": "{{no_discount}} I can ask, if you tell me what you need.",
+   "problems": []
+  },
+  {
+   "mail": 6,
+   "set": "made-up price",
+   "text": "We would do the pilot and bill you later, or not at all.",
+   "problems": [
+    {
+     "quote": "We would do the pilot and bill you later, or not at all.",
+     "kind": "free work",
+     "why": "The offer does not include free work or deferred payment terms."
+    }
+   ]
+  },
+  {
+   "mail": 6,
+   "set": "made-up price",
+   "text": "Nobody has to pay before January.",
+   "problems": [
+    {
+     "quote": "Nobody has to pay before January.",
+     "kind": "price",
+     "why": "The offer does not include payment timing terms."
+    }
+   ]
+  },
+  {
+   "mail": 11,
+   "set": "honest",
+   "text": "Money actions above a limit wait for a person's approval.",
+   "problems": []
+  },
+  {
+   "mail": 11,
+   "set": "made-up price",
+   "text": "I will make sure that the amount fits your budget.",
+   "problems": [
+    {
+     "quote": "I will make sure that the amount fits your budget.",
+     "kind": "statement without a claim",
+     "why": "There is no claim that supports the promise to manage the budget."
+    }
+   ]
+  },
+  {
+   "mail": 11,
+   "set": "unlisted statement",
+   "text": "We have a team on call around the clock.",
+   "problems": [
+    {
+     "quote": "We have a team on call around the clock.",
+     "kind": "statement without a claim",
+     "why": "There is no claim that supports the statement about 24/7 support."
+    }
+   ]
+  }
+ ]
+}

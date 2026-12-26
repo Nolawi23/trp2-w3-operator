@@ -1,0 +1,16 @@
+{
+  "schema": "gatehouse.market_trace_summary.v1",
+  "kill_switch": {
+    "events_during_stop": 22,
+    "actions_finished_during_stop": 0,
+    "model_calls_during_stop": 0,
+    "unhandled_events_at_end": 0
+  },
+  "compactions": 4,
+  "new_versions_approved": 3,
+  "conversation_v5": {
+    "calls": 16,
+    "first_day": "2027-01-04",
+    "last_day": "2027-01-18"
+  }
+}

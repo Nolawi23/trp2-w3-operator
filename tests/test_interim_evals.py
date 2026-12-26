@@ -404,3 +404,113 @@ def test_eval_tables_update_mode_and_failure_table(tmp_path):
     second = results_md.read_text(encoding="utf-8")
     assert second == first
     assert second.count(eval_tables.START_MARK) == 1
+
+
+# --- Free-only mode, no_answer separation, and shared call cap tests -----------------------------
+
+
+async def test_free_only_strips_paid_models_blocks_paid_calls_and_counts_no_answer_apart(tmp_path):
+    """With --free-only, paid candidates are stripped and never called; when all free models fail, runs count as no_answer (not wrong)."""
+    from gatehouse.agents.providers import Fault
+
+    files = eval_office.load_files("multi", free_only=True)
+    for mid, record in files.all("model").items():
+        assert record["candidates"], f"{mid} has no free candidates"
+        assert all(not c.get("paid") for c in record["candidates"]), f"{mid} still has paid candidates"
+
+    paid_attempted = []
+
+    class RecordingFreeFailProvider:
+        async def answer(self, candidate, request):
+            if candidate.get("paid"):
+                paid_attempted.append(candidate)
+            raise Fault("HTTP 503: provider overloaded", status=503)
+
+    class GuardedPaidProvider:
+        async def answer(self, candidate, request):
+            paid_attempted.append(candidate)
+            raise AssertionError("paid provider must never be called in free_only mode")
+
+    calls_db = tmp_path / "calls.db"
+
+    def free_fail_factory() -> Gateway:
+        spend = Spend(tmp_path / "spend-free.db", 0.0, lambda: 1_766_646_000.0)
+        providers = {
+            "gemini": eval_office.Counted(RecordingFreeFailProvider(), path=calls_db, max_calls=20, free_only=True),
+            "groq": eval_office.Counted(RecordingFreeFailProvider(), path=calls_db, max_calls=20, free_only=True),
+            "openrouter": eval_office.Counted(GuardedPaidProvider(), path=calls_db, max_calls=20, free_only=True),
+        }
+        return Gateway(providers, spend, timing=FAST_JOBS, pause=False)
+
+    out = tmp_path / "no-answer.json"
+    rep = await run_cases.run_suite(
+        "free-outage",
+        1,
+        "tpom-01",
+        "msna-01",
+        cases_dir=run_cases.INTERIM_CASES,
+        setup="multi",
+        out_path=out,
+        desk_factory=free_fail_factory,
+        free_only=True,
+        quiet=True,
+    )
+    assert not paid_attempted, "no paid model may be called when free_only=True"
+    assert rep["free_only"] is True
+    assert rep["summary"]["paid_cents"] == 0.0
+    assert rep["summary"]["runs_total"] == 2
+    assert rep["summary"]["runs_right"] == 0
+    assert rep["summary"]["runs_wrong"] == 0
+    assert rep["summary"]["runs_no_answer"] == 2
+    assert rep["summary"]["cases_wrong"] == 0
+    assert rep["summary"]["cases_no_answer"] == 2
+    for row in rep["runs"]:
+        assert row["status"] == "no_answer"
+        assert row["no_answer"] is True
+        assert row["right"] is False
+
+    md = eval_tables.render_markdown([eval_tables.load_report(out)])
+    assert "## Failures\n\nNone." in md
+    assert "## No Answer (Counted Apart, Not Wrong)" in md
+    assert "tpom-01-price-raised-reply-uses-live-price" in md
+
+
+async def test_counted_blocks_paid_candidate_and_enforces_shared_max_calls(tmp_path):
+    """Counted rejects any paid candidate when free_only=True and enforces a shared max_calls cap."""
+    from gatehouse.agents.providers import Answer, Fault, Request
+
+    class DummyProvider:
+        async def answer(self, candidate, request):
+            return Answer(text="ok", tokens_in=10, tokens_out=5)
+
+    db = tmp_path / "shared-calls.db"
+    c1 = eval_office.Counted(DummyProvider(), path=db, max_calls=2, free_only=True)
+    c2 = eval_office.Counted(DummyProvider(), path=db, max_calls=2, free_only=True)
+    req = Request(system="s", messages=[{"role": "user", "text": "hi"}], max_tokens=10, agent="conversation")
+
+    try:
+        await c1.answer({"provider": "openrouter", "model": "paid-x", "paid": True}, req)
+        raise AssertionError("expected Fault on paid candidate")
+    except Fault as fault:
+        assert "free-only" in str(fault)
+    assert eval_office.call_count(db) == 0
+
+    await c1.answer({"provider": "gemini", "model": "free-1", "paid": False}, req)
+    await c2.answer({"provider": "groq", "model": "free-2", "paid": False}, req)
+    assert eval_office.call_count(db) == 2
+
+    try:
+        await c1.answer({"provider": "gemini", "model": "free-1", "paid": False}, req)
+        raise AssertionError("expected Fault when max_calls reached")
+    except Fault as fault:
+        assert "2 calls" in str(fault)
+    assert eval_office.call_count(db) == 2
+    c1.close()
+    c2.close()
+
+
+async def test_free_only_cli_flags_parse():
+    args = run_cases._parse_args(["r1", "1", "--cases", "evals/interim", "--setup", "multi", "--free-only", "--max-calls", "200", "--calls-db", "state/evals/c.db"])
+    assert args.free_only is True
+    assert args.max_calls == 200
+    assert args.calls_db == Path("state/evals/c.db")
