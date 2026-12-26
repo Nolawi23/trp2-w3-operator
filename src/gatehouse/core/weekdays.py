@@ -19,6 +19,8 @@ _DATE = rf"(?:(?P<iso>\d{{4}}-\d\d-\d\d)|(?P<m1>{_MONTH}) (?:the )?(?P<d1>{_SPAN
 _CLOCK = r"(?:(?:at |from )?\d{1,2}(?!\d)(?::\d\d)? ?(?:am\b|pm\b)?,? ?(?:utc\b|gmt\b)?,? ?(?:on )?)?"
 _FIRST = re.compile(rf"{_WEEKDAY},? ?\(?{_CLOCK}(?:the )?{_DATE}", re.IGNORECASE)  # Wednesday, December 31
 _LAST = re.compile(rf"{_DATE}(?: ?\( ?|,? (?:is |was )?an? |,? is |, ){_WEEKDAY}(?=[.,;:!?)]| at\b|$)", re.IGNORECASE)  # December 31, a Wednesday
+_ANY_DATE = re.compile(_DATE, re.IGNORECASE)
+_WE_WILL = re.compile(r"\b(?:I|we)(?:'ll|’ll| will| shall| am going to| are going to)\b.*\b(?:write|send|contact|mail|email|message|get back|come back|reach out|follow up|check in|reconnect|be in touch)\b", re.IGNORECASE)
 _ONLY_A_DAY = re.compile(rf"{_WEEKDAY},? the (?P<day>\d{{1,2}})(?:st|nd|rd|th)\b(?=[.,;:!?)]|$| (?:at|from|between|is|or|and|if|works|suits|would)\b)", re.IGNORECASE)
 
 
@@ -36,6 +38,15 @@ def wrong(text: str, now: datetime) -> list[str]:
         if not any(day.weekday() == _number(found["weekday"]) for day in days):
             problems.append(_says(found[0], days))
     return list(dict.fromkeys(problems))
+
+
+def promised(text: str, now: datetime) -> list[tuple[str, date]]:
+    """Each sentence that says that we write or send something on a day to come, with that day."""
+    found = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+        if _WE_WILL.search(sentence):
+            found += [(" ".join(sentence.split()), day) for one in _ANY_DATE.finditer(sentence) for day in _dates(one, now.date())[:1] if day > now.date()]
+    return found
 
 
 def _says(words: str, days: list[date]) -> str:

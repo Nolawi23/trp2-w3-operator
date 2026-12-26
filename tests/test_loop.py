@@ -174,6 +174,27 @@ async def test_a_promise_is_saved_with_the_answer(make):
     assert [row["text"] for row in market.run.store.every("SELECT text FROM commitments")] == ["Send the example order"]
 
 
+@pytest.mark.parametrize("promises", [[], [{"text": "Write again", "due": "2027-01-14"}], [{"text": "Write again"}]])
+async def test_a_day_that_the_text_promises_is_saved_even_if_the_agent_forgets_it(make, promises):
+    """What stands only in the text would be forgotten on that day."""
+    text = "Understood. We will write to you again on 14 January."
+    market = await make(Models(conversation=[[use("reply", text=text, claims=[], promises=promises)]]))
+    await market.hears("hanna", "Write to me again on 14 January.")
+    saved = market.run.store.every("SELECT text, due FROM commitments WHERE due IS NOT NULL")
+    assert [row["due"] for row in saved] == ["2027-01-14"] and market.sent() == [text] and market.models.count("conversation") == 1
+    assert saved[0]["text"] == (promises[0]["text"] if promises and "due" in promises[0] else "We will write to you again on 14 January.")
+
+
+@pytest.mark.parametrize("text", [
+    "Thank you. You will hear from your colleague on 14 January.", "We wrote to you on 20 December.", "Would a call on 14 January suit you?",
+    "You asked us to write on 14 January. That is fine.", "We will write to you soon.",
+])
+async def test_a_day_that_is_no_promise_of_ours_is_left_alone(make, text):
+    market = await make(Models(conversation=[[use("reply", text=text, claims=[])]]))
+    await market.hears("hanna", "Thank you.")
+    assert market.sent() == [text] and market.run.store.every("SELECT * FROM commitments") == []
+
+
 async def test_the_models_are_down_and_come_back(make):
     market = await make(Models(conversation=[ANSWER]))
     market.models.out.add("all")

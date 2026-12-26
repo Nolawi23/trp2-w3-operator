@@ -16,6 +16,7 @@ from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
 from gatehouse.core.memory import EDITS
+from gatehouse.core.proposals import due_together
 from gatehouse.core.text import money
 from gatehouse.core.verdicts import HOUSE_RULES
 from gatehouse.registry import is_approved, rule_text
@@ -97,9 +98,8 @@ class Builder:
         if answers := job.task.get("answers"):
             lines.append({"promise": "Something that we promised is due. Write the one message that keeps the promise.", "decision": "The owner has decided. Write the one message that tells them.", "delivery": "There is news about their order. Write the one message that tells them."}[answers.partition(":")[0]])
         if answers and answers.startswith("promise:"):
-            _, n, key = answers.split(":", 2)
-            made = files.store.one("SELECT * FROM commitments WHERE action_key = ? AND n = ?", key, n)
-            lines.append(f"The promise, made on {made['made_at'][:10]}: \"{made['text']}\"" + (f", due on {made['due'][:10]}." if made["due"] else "."))
+            for made in due_together(files.store, answers.partition(":")[2]):
+                lines.append(f"The promise, made on {made['made_at'][:10]}: \"{made['text']}\"" + (f", due on {made['due'][:10]}." if made["due"] else "."))
         lines += [f"{job.task['what']}"] if job.task.get("what") else []
         lines += [f"What stands below about {team} is all that the directory says."] if files.has_directory(job) else []
         lines += [f"An earlier attempt did not work: {job.task['last_time']}"] if job.task.get("last_time") else []

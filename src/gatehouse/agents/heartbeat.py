@@ -202,12 +202,14 @@ class Heartbeat:
         receiver, now = self._crew.receiver("owed"), self._office.clock.now()
         if receiver is None:
             return 0
-        found = 0
-        for row in self._store.every("SELECT * FROM commitments WHERE kept_at IS NULL AND person IS NOT NULL ORDER BY made_at"):
-            due = _day(row["due"]) if row["due"] else None
-            if now >= (due or parse(row["made_at"]) + timedelta(days=1)) and row["person"] not in self._office.live.own_people and not self._office.contacts.left_alone(row["person"], row["team"]):
+        found, busy = 0, {row["person"] for row in self._store.every("SELECT person FROM jobs WHERE kind = 'owed' AND state != 'done'")}
+        rows = [(row["due"] and _day(row["due"]) or parse(row["made_at"]) + timedelta(days=1), row) for row in self._store.every("SELECT * FROM commitments WHERE kept_at IS NULL AND person IS NOT NULL ORDER BY made_at")]
+        for due, row in sorted(rows, key=lambda one: one[0], reverse=True):  # the last one that is due takes the others along
+            if now >= due and row["person"] not in busy and row["person"] not in self._office.live.own_people and not self._office.contacts.left_alone(row["person"], row["team"]):
                 answers = f"promise:{row['n']}:{row['action_key']}"
-                found += self._crew.add(receiver[0], "owed", answers, person=row["person"], team=row["team"], task={"answers": answers, **_skill(receiver)})
+                if self._crew.add(receiver[0], "owed", answers, person=row["person"], team=row["team"], task={"answers": answers, **_skill(receiver)}):
+                    busy.add(row["person"])
+                    found += 1
         return found
 
     def _follow_ups(self) -> int:

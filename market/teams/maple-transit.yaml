@@ -20,6 +20,54 @@ people:
     mood: skeptical
     wait_hours: 5
     max_mails: 4
+    writes:
+      - after_hours: 5
+        text: >-
+          You caught us in the worst weeks of the year. Winter weather creates 70 lost-and-found and delay-refund requests per week here, and I have two people for them.
+          I have no time to look at anything new before the middle of January. Please write to me again on 14 January, then I will read it properly.
+          Until then I will forward you what comes in here, so that you know what the work looks like when we speak.
+      - after_hours: 29
+        text: >-
+          Here is what came in on one normal morning, so that you see it is not one kind of request.
+          A father wrote because the 7:10 shuttle from Stowe left eleven minutes early and his daughter stood in the snow. He wants the fare back and an apology.
+          A nurse left a blue rucksack with her badge on the late shuttle to Burlington. She wrote three times, each time to another mailbox, and three people looked for the same bag.
+          A school asked whether the delay of last Tuesday counts for all 31 children or only for the ones who wrote to us. Nobody here knew it, so the mail lay for six days.
+          A man asked for a refund for a ride that he had not booked with us at all but with the ski resort. We found that out after an hour.
+          And two people only wanted to say thank you to a driver. Those are the mails that we never answer, and I am sorry about that.
+          My people sort all of this by hand into one list, and the list is wrong by noon.
+      - after_hours: 53
+        text: >-
+          Next lot. Yesterday we had freezing rain, so everything was about delays.
+          Fourteen people wrote about the same shuttle, the 16:40 from Montpelier. It stood for 50 minutes at the bridge. Our rule is that a delay of more than 30 minutes gives the fare back, but only if the road was open. The road was closed for 20 of the 50 minutes. Ask three of us and you get three answers.
+          One of the fourteen had two tickets, one had a monthly pass, and one had got a free ride from us the week before because of another delay.
+          My colleague Beth wrote fourteen answers by hand. Twelve of them say the same thing, and in two she mixed up the names. One of those two people wrote back, quite angry, and I called her myself.
+          What I want to know when we speak in January is what happens to a request that does not fit the rule. I do not want a machine that sends the wrong name to an angry customer faster than Beth does.
+      - after_hours: 77
+        text: >-
+          Lost and found today, because that is the other half of the work.
+          On our shelf there are 46 items at the moment. Nine of them have a label with a name. For the other ones we have a line in a notebook, for example "black glove, left, Tuesday, line 4".
+          People write to us in their own words. One wrote "my son's hat, it has a fox on it". In the notebook it says "orange child's hat". Beth found it because she remembered it. If Beth is on holiday nobody finds it.
+          We keep things for 60 days and give them away after that. Twice this year we gave away something that somebody had asked for, because the request lay in another mailbox. One of them was a hearing aid. That was the worst phone call of my year.
+          So for us the match between a request and the notebook matters more than a nice answer. Please keep that in mind. Devon can tell you how the notebook gets into our system, but that is a story of its own.
+      - after_hours: 125
+        text: >-
+          The numbers for the week, so that you have them in writing. We counted 83 requests. 41 were about delays, 29 about lost things, 8 about wrong bookings, and 5 did not fit anywhere.
+          Of the 41 about delays we answered 30 on the same day, and the other 11 wait for a decision by me. I decide them on Fridays, in one hour, and I dislike that hour.
+          Of the 29 lost things we found 12. For 9 we wrote back that we have nothing. For the other 8 nobody has looked yet.
+          Two people wrote for the second time to ask whether anybody reads their mails at all. I answered both of them personally.
+          Beth will be away for ten days in February. Before that I want to have decided what we do, because without her the lost-and-found half stands still. That is the real reason why I want to look at this in January and not in the spring.
+      - after_hours: 173
+        text: >-
+          One more, because it shows the thing that worries me most.
+          A woman wrote on Monday that our driver had refused to take her folding wheelchair. On Tuesday she wrote again, this time only one line, with the number of the bus. On Wednesday her brother wrote from another address and asked for a refund for both of them.
+          We treated that as three requests. The first went to the operations desk, the second to lost and found because of the bus number, and the third was refused because the brother was not on the booking. All of that was our fault, and not one of the three answers was right.
+          I have settled it with her now. But I would like to know how your desk would see that three mails from two addresses are one matter, and when it would stop and call a person. That is a question for our talk, you do not need to answer it now.
+      - after_hours: 221
+        text: >-
+          Last one from me before the middle of the month. The snow has stopped, and so have most of the mails. We are down to nine open requests, the lowest number since November.
+          Devon has made a list of the 60 most frequent sentences in our answers. The first is "We are sorry for the delay", which surprised nobody. The second is "Please send us your booking number", and that one made me think, because in half of the cases the number stood in the first mail already.
+          The ops desk also asked me whether a new tool would take the phone calls as well. I said no, and that this is only about the written requests. Please correct me when we speak if I got that wrong.
+          That is all that I can tell you from here. I will not send more now. You have my date.
   - id: devon
     name: Devon Ellis
     role: Backend Engineer

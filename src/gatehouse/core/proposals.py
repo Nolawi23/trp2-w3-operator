@@ -205,6 +205,16 @@ def aim_at(proposal: dict, office: Office) -> Aim:
             return Aim(f"{_part(kind)}:{hash_of(proposal)[:16]}", "", proposal.get("person"), proposal.get("team"))
 
 
+def due_together(store: Store, promise: str) -> list[sqlite3.Row]:
+    """The promise `<n>:<action key>`, and every open one to the same person that is due no later. One message keeps them all."""
+    n, _, key = promise.partition(":")
+    day = "coalesce(substr({0}due, 1, 10), date(substr({0}made_at, 1, 10), '+1 day'))"
+    return store.every(
+        f"SELECT other.* FROM commitments one JOIN commitments other ON other.rowid = one.rowid OR other.person = one.person AND other.kept_at IS NULL AND {day.format('other.')} <= {day.format('one.')} "
+        "WHERE one.action_key = ? AND one.n = ? ORDER BY other.made_at, other.n", key, n,
+    )
+
+
 def owed_to(store: Store, answers: str) -> str | None:
     """Who waits for a message: `promise:<n>:<action key>`, `decision:<approval id>` or `delivery:<event id>`."""
     what, _, id = answers.partition(":")

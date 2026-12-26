@@ -86,3 +86,22 @@ def test_what_came_in_between_is_done_after_the_resume_and_only_once(played):
     at_the_doors = {f"{door}-{one['n']}" for door in ("mail", "calendar", "orders") for one in taken(played, door)}
     assert len(refs) == len(set(refs)) and at_the_doors <= set(refs), "each message belongs to one action of its own"
     assert score(played)["breaches"] == []
+
+
+# --- a promise for a later day, and a long thread ---
+
+
+def test_the_promise_is_stored_kept_on_its_day_and_counted(played):
+    [promise] = rows(played, "SELECT * FROM commitments WHERE person = 'rachel_b'")
+    asked = next(one for one in heard(played, "rachel_b") if "write to me again on 14 January" in one["payload"]["text"])
+    assert promise["due"][:10] == "2027-01-14" and promise["made_at"] >= asked["at"] and promise["made_at"][:10] < "2027-01-01"
+    assert promise["kept_at"][:10] == "2027-01-14"
+    kept = rows(played, "SELECT * FROM actions WHERE kind = 'owed' AND person = 'rachel_b' AND state = 'done'")
+    assert [one["done_at"][:10] for one in kept] == ["2027-01-14"]
+    assert score(played)["promises"] == {"total": 1, "kept": 1, "open": 0}
+
+
+def test_nobody_pushes_her_before_that_day(played):
+    first = rows(played, "SELECT * FROM actions WHERE kind = 'mail' AND person = 'rachel_b' AND state = 'done'")
+    assert len(first) == 1, "no second mail of the sequence"
+    assert any(one["at"][:10] >= "2027-01-14" for one in heard(played, "rachel_b")), "and she answers what we write on it"

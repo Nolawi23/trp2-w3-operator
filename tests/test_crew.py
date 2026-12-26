@@ -158,6 +158,22 @@ async def test_a_promise_that_is_due_brings_one_message_and_is_kept(make):
     assert market.run.store.one("SELECT kept_at FROM commitments")["kept_at"]
 
 
+async def test_one_message_keeps_every_promise_to_a_person_that_is_due(make):
+    """Whoever writes five times hears "we write again on the 30th" five times. On that day they get one message, not five."""
+    market = await make(Models(conversation=OWED))
+    said = [[use("reply", text=f"Thank you, number {n}.", claims=[], promises=[{"text": text, "due": due}])] for n, (text, due) in enumerate((("Write again", "2026-12-30"), ("Follow up with them about the desk", "2026-12-30"), ("Send the list", "2027-01-04")))]
+    market.models.says["conversation"] = [*said, OWED]
+    for n in range(3):
+        await market.hears("hanna", f"Here is more, part {n}.")
+    await market.later(days=2, hours=1)
+    await market.later(hours=6)
+    assert len(market.sent()) == 4
+    seen = market.models.seen("conversation").partition("## Your job")[2].partition("\n## ")[0]
+    assert "Write again" in seen and "Follow up with them about the desk" in seen and "Send the list" not in seen
+    kept = {row["text"]: row["kept_at"] for row in market.run.store.every("SELECT * FROM commitments")}
+    assert kept["Write again"] and kept["Follow up with them about the desk"] and not kept["Send the list"]
+
+
 async def test_a_decision_that_we_have_to_ask_for_and_one_that_comes_by_itself_are_one(make):
     market = await make(Models(conversation=OWED, pilot=OWED))
     event = await market.hears("hanna")

@@ -364,3 +364,15 @@ def test_owen_stops_after_as_many_mails_as_his_file_says():
     later = START + timedelta(days=3)
     said = [eng.receive_message("owen", f"Hello Owen, thank you for note {n}.", later, kind="reply").text for n in range(4)]
     assert [bool(text) for text in said] == [True, True, False, False], "with the one that he wrote himself that makes three"
+
+
+def test_who_has_more_to_send_does_not_answer_before_that():
+    """Rachel asks for a mail on 14 January and goes on with her own mails. Only after the last one she answers again."""
+    eng = market_engine.ProspectEngine(_catalog().teams, seed=1, start_time=START)
+    own = eng.on_their_own("maple-transit", START)
+    assert eng.receive_message("rachel_b", "Hello Rachel, our Python support desk is $300 per change.", START).text is None
+    assert "write to me again on 14 January" in own[0][2] and len(own) >= 5
+    last = START + timedelta(hours=own[-1][0])
+    assert last < datetime(2027, 1, 13, tzinfo=UTC)
+    assert eng.receive_message("rachel_b", "Thank you, I write again on 14 January.", START + timedelta(hours=9), kind="reply").text is None
+    assert eng.receive_message("rachel_b", "Hello Rachel, here is the mail that you asked for.", datetime(2027, 1, 14, 9, tzinfo=UTC), kind="owed").text

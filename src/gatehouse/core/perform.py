@@ -25,7 +25,7 @@ from gatehouse.core.clock import parse, stamp
 from gatehouse.core.facts import gather, unapproved, unread_mail, versions
 from gatehouse.core.office import Office
 from gatehouse.core.policy import Decision, decide
-from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, for_the_rules, kind_of
+from gatehouse.core.proposals import CODE, KINDS, Aim, Origin, Result, Unfit, aim_at, check_fields, due_together, for_the_rules, kind_of
 from gatehouse.core.store import as_json, hash_of
 from gatehouse.core.text import Finished
 from gatehouse.core.verdicts import Verdicts, in_words
@@ -503,8 +503,8 @@ class Exit:
                 row["key"], n, row["person"], row["team"], promise["text"], promise.get("due"), self._now(),
             )
         if row["kind"] == "owed" and (promise := json.loads(proposal)["answers"]).startswith("promise:"):
-            _, n, action = promise.split(":", 2)
-            self._store.run("UPDATE commitments SET kept_at = coalesce(kept_at, ?) WHERE action_key = ? AND n = ?", self._now(), action, n)
+            for kept in due_together(self._store, promise.partition(":")[2]):
+                self._store.run("UPDATE commitments SET kept_at = coalesce(kept_at, ?) WHERE action_key = ? AND n = ?", self._now(), kept["action_key"], kept["n"])
         if row["kind"] == "approval_request":
             self._store.run("UPDATE approvals SET door_ref = ? WHERE id = ?", ref, json.loads(proposal)["approval"])
         if row["tier"] == "act_and_tell":

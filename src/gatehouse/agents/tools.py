@@ -18,7 +18,7 @@ from gatehouse import vocabulary
 from gatehouse.agents.files import ABOUT_THE_FIT, Files, in_lines, outside, questions
 from gatehouse.agents.job import Job
 from gatehouse.agents.learning import MEASURES, week_ends
-from gatehouse.core import words
+from gatehouse.core import weekdays, words
 from gatehouse.core.alike import alike
 from gatehouse.core.clock import parse
 from gatehouse.core.store import hash_of
@@ -297,7 +297,13 @@ class Desk:
         return None
 
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
-        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": promises}, "your answer")
+        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": [*(promises or ()), *self._promised_in(text, promises or ())]}, "your answer")
+
+    def _promised_in(self, text: str, saved: list[dict]) -> list[dict]:
+        """What the text promises for a day, if the agent did not save it: on that day nobody would remember it."""
+        days = {str(one.get("due"))[:10] for one in saved}
+        found = {f"{day}": sentence for sentence, day in weekdays.promised(text, self.files.clock.now()) if f"{day}" not in days}
+        return [{"text": "Write to them again, as our answer says" if "{" in said or words.typed_money(said, outside=True) else said, "due": day} for day, said in found.items()]
 
     async def _owed(self, text: str, claims: list[str]) -> Outcome:
         return self._propose({"kind": "owed", "answers": self.job.task["answers"], "text": text, "claims": claims}, "your message")
