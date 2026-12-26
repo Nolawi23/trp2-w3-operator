@@ -343,9 +343,9 @@ class Desk:
             return Outcome(False, f"write again: {result.reason}")
         if result.status == "refused":
             return Outcome(False, f"not possible: {f'rule {result.rule}: ' if result.rule else ''}{result.reason}")
-        promise = kind == "owed" and not proposal["answers"].startswith(("decision:", "delivery:"))  # it goes out whatever the words are. For the other two code has words of its own
-        if kind in ("reply", "mail", "owed") and not promise and result.status != "done" and (at := self.files.said_before(proposal, result.key)):
-            return Outcome(False, f"write again: the same words went to them on {at[:10]} or are on their way. Say in other words what they need now")
+        if kind in ("reply", "mail", "owed") and result.status != "done" and (at := self.files.said_before(proposal, result.key)):
+            way_out = ". If there is nothing new to say, use `nothing_to_do`" if kind == "owed" and proposal["answers"].startswith("promise:") else ""
+            return Outcome(False, f"write again: the same words went to them on {at[:10]} or are on their way. Say in other words what they need now{way_out}")
         keep = {"key": result.key, "proposal": proposal}
         if result.status == "waiting":
             return Outcome(True, f"fits, {what} waits for the owner ({result.reason})", keep)
@@ -361,7 +361,16 @@ class Desk:
     async def _reply(self, text: str, claims: list[str], promises: list[dict] | None = None) -> Outcome:
         if wrong := self._offers_a_wrong_call(text):
             return Outcome(False, f"write again: {wrong}")
-        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": [*(promises or ()), *self._promised_in(text, promises or ())]}, "your answer")
+        promises = [one for one in promises or () if not self._is_an_appointment(one)]
+        return self._propose({"kind": "reply", "event": self.job.event, "text": text, "claims": claims, "promises": [*promises, *self._promised_in(text, promises)]}, "your answer")
+
+    def _is_an_appointment(self, promise: dict) -> bool:
+        """"See you on Monday" and a call that is booked are in the calendar, and nobody has to write on that day. Observed: they were saved as promises, and the customer
+        got the same mail once more. "We will call you on Monday" without a booked call stays a promise."""
+        if calls.is_an_appointment(promise["text"]):
+            return True
+        booked = [parse(one["proposal"]["slot"]) for one in self.kept.values() if one["tool"] == "call" and "proposal" in one] + self.files.calls_of(self.job.person)[0]
+        return calls.speaks_of_a_call(promise["text"]) and any(not promise.get("due") or promise["due"][:10] == f"{at:%Y-%m-%d}" for at in booked)
 
     def _offers_a_wrong_call(self, text: str) -> str | None:
         """While a call with them is ahead, the answer confirms that one. After two that have passed we offer none."""
