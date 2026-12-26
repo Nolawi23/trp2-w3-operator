@@ -24,8 +24,8 @@ decisions:
   no_with_comment_mail_index: 2
   yes_with_edit_mail_index: 3
   no_with_comment_text: "Keep the note shorter and state the evidence file upfront before asking for a call."
-  yes_with_edit_comment: "Approved with one small phrasing tweak: lead with what the examiner tests."
-  yes_with_edit_suffix: "\n\n(Owner note: emphasize the separate examiner and safe fallback upfront.)"
+  yes_with_edit_comment: "Approved with one more sentence at the end: offer a call as the easy way."
+  yes_with_edit_suffix: "\n\nIf a short call is easier for you than mail, just say so."
 
 timed_events:
   - id: approval-mode-on-start

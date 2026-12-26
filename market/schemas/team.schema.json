@@ -111,6 +111,17 @@
         }
       }
     },
+    "needs_product": {
+      "description": "Only for a team that needs another product than most: its id, the words that show that a mail is about it, and what they say if it is not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product", "words", "says"],
+      "properties": {
+        "product": {"type": "string"},
+        "words": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "says": {"type": "string", "minLength": 5}
+      }
+    },
     "objections": {
       "type": "array",
       "items": {

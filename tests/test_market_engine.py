@@ -77,6 +77,11 @@ def _scripted_dialogue_to_reach(team: dict, target_state: str, seed: int = 1) ->
         if r1.outcome == target_state:
             return r1.outcome
 
+    # A team that needs another product says so, and listens when a mail is about that one
+    if "needs_product" in team:
+        assert r1.text.endswith(team["needs_product"]["says"]) and r1.outcome == "open"
+        r1 = eng.receive_message(primary["id"], f"Hello {primary['name']},\n\nThen this is for you: a {team['needs_product']['words'][0]} at $120.", now + timedelta(days=1), kind="mail")
+
     # Handle silent_then_returns (Yuki goes quiet >14 days, then returns)
     if r1.delayed_return is not None:
         delay_h, ret_person, _ = r1.delayed_return

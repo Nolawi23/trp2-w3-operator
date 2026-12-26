@@ -33,16 +33,22 @@ def test_the_real_registry_loads_without_a_problem():
     assert found.problems == []
     assert sorted(found.all("rule")) == list(range(1, 13))
     assert sorted(found.all("agent")) == ["conversation", "lead", "outreach", "pilot", "research", "reviewer"]
-    mails = {t["step"]: t["id"] for t in found.all("template").values() if t["kind"] == "mail"}
+    mails = {t["step"]: t["id"] for t in found.all("template").values() if t["kind"] == "mail" and t["product"] == "delivery-harness"}
     assert mails == {1: "first-mail", 2: "follow-up-1", 3: "follow-up-2"}
     assert found.get("rule", 2)["values"]["days"] == 3
     assert found.get("product", "delivery-harness")["live_commit"] == "e4a03cdc4bacecc47947cda8258b25acf82d9146"
+
+
+WAITS_FOR_THE_OWNER = {"spec-clinic-first-mail"}  # a text that the owner has not approved. Every mail with it waits for a yes. Take it out when it is approved
 
 
 def test_every_starting_entry_is_approved_by_the_owner():
     found = registry.load(REGISTRY_DIR)
     for kind in ("rule", "price", "offer", "template"):
         for id, entry in found.all(kind).items():
+            if id in WAITS_FOR_THE_OWNER:
+                assert "approved" not in entry, f"{id} is approved now"
+                continue
             assert entry.get("approved", {}).get("role") == "owner", f"{kind} {id}"
             assert entry["approved"]["id"], f"{kind} {id}"
 
@@ -215,7 +221,7 @@ def test_no_person_price_or_limit_is_written_in_code():
     owner = found.get("owner", "gatehouse")
     names = {word for p in (owner["owner"], owner["stand_in"], *owner["staff"]) for word in (p["id"], *p["name"].split())}
     amounts = {str(p["cents"]) for p in found.all("price").values()} | {str(found.get("rule", 12)["values"]["cents"])}
-    assert len(names) == 9 and len(amounts) == 3
+    assert len(names) == 9 and len(amounts) == len(found.all("price")) + 1 and len(amounts) >= 3
     for path in [*(REPO_ROOT / "src").rglob("*.py"), *(REPO_ROOT / "scripts").glob("*.py")]:
         words = set(re.findall(r"[A-Za-z]+|\d+", path.read_text(encoding="utf-8").replace("_", "")))
         assert not (names & {w.lower() for w in words} | names & words | amounts & words), path
@@ -248,13 +254,15 @@ def check_evidence(files, *options, env=None):
 
 
 def at_commit(files, commit, extra=()):
-    def change(d):
-        d["live_commit"] = commit
-        for claim in d["claims"]:
-            claim["commit"] = commit
-        d["claims"][0]["evidence"].extend(extra)
+    for path in sorted((files / "products").glob("*.yaml")):
+        def change(d, is_main=path.name == "delivery-harness.yaml"):
+            d["live_commit"] = commit
+            for claim in d["claims"]:
+                claim["commit"] = commit
+            if is_main:
+                d["claims"][0]["evidence"].extend(extra)
 
-    edit(files / "products" / "delivery-harness.yaml", change)
+        edit(path, change)
 
 
 def test_evidence_files_are_looked_up_at_their_commit(files, evidence_repo):

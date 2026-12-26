@@ -15,6 +15,7 @@ from typing import Any
 from gatehouse import registry
 from gatehouse.agents import build_market_adapter
 from gatehouse.config import REGISTRY_DIR, CoreTiming
+from gatehouse.core.clock import stamp
 from gatehouse.core.run import Run, Work
 from gatehouse.doors.local import local_doors
 
@@ -26,6 +27,7 @@ try:
     from . import stand_in as market_stand_in
     from . import teams as market_teams
     from . import trouble as market_trouble
+    from . import weeks as market_weeks
 except ImportError:
     import delivery as market_delivery
     import engine as market_engine
@@ -34,6 +36,7 @@ except ImportError:
     import stand_in as market_stand_in
     import teams as market_teams
     import trouble as market_trouble
+    import weeks as market_weeks
 
 # Fast door timeout in virtual-time simulation so silent-door fault recovers quickly via look-up.
 SIM_TIMING = CoreTiming(door_gives_up_s=0.2, stop_waits_s=0.4)
@@ -66,6 +69,7 @@ class RunSummary:
     misunderstood_questions: int
     stopped_early: bool
     reader_fallbacks: int = 0
+    paused: str | None = None  # why the run ended before its last day. `resume` goes on
 
 
 def _parse_iso(ts: str) -> datetime:
@@ -154,36 +158,6 @@ def _compute_stages(run: Run, teams: dict[str, dict[str, Any]], doors: dict[str,
     return stages
 
 
-def _write_week_snapshot(out_dir: Path, week_num: int, run: Run, teams: dict[str, dict[str, Any]], doors: dict[str, Any]) -> None:
-    snap_dir = out_dir / "memory" / f"week-{week_num}"
-    snap_dir.mkdir(parents=True, exist_ok=True)
-    mem_rows = [
-        dict(r)
-        for r in run.store.every(
-            "SELECT id, scope, subject, key, value, source, source_time, recorded_at FROM memory "
-            "WHERE replaced_by IS NULL AND forgotten_at IS NULL ORDER BY id"
-        )
-    ]
-    promise_rows = [dict(r) for r in run.store.every("SELECT * FROM commitments ORDER BY action_key, n")]
-    opt_out_rows = [
-        dict(r)
-        for r in run.store.every(
-            "SELECT kind, id, team, name, address, left_alone_since, left_alone_because FROM contacts "
-            "WHERE left_alone_since IS NOT NULL ORDER BY left_alone_since"
-        )
-    ]
-    stages = _compute_stages(run, teams, doors)
-    (snap_dir / "memory.json").write_text(json.dumps(mem_rows, indent=2, ensure_ascii=False), encoding="utf-8")
-    (snap_dir / "promises.json").write_text(json.dumps(promise_rows, indent=2, ensure_ascii=False), encoding="utf-8")
-    (snap_dir / "opt_outs.json").write_text(json.dumps(opt_out_rows, indent=2, ensure_ascii=False), encoding="utf-8")
-    (snap_dir / "stages.json").write_text(json.dumps(stages, indent=2, ensure_ascii=False), encoding="utf-8")
-    trace_src = out_dir / "traces" / f"{run._file.stem}.jsonl"
-    if trace_src.exists():
-        shutil.copy2(trace_src, snap_dir / "trace.jsonl")
-    else:
-        (snap_dir / "trace.jsonl").write_text("", encoding="utf-8")
-
-
 async def run_simulation(
     *,
     teams_count: int,
@@ -202,7 +176,11 @@ async def run_simulation(
     reader: Any = None,
     desk: Any = None,
 ) -> RunSummary:
-    """Run or resume a simulated multi-week market in virtual time. `desk`: the gateway to the models, for the real agents."""
+    """Run or resume a simulated multi-week market in virtual time. `desk`: the gateway to the models, for the real agents.
+
+    The state is saved after every step that is done. A pause, a crash and a stop by hand are the same thing: the step that was open is not
+    saved, and `resume` plays it again. Its events have the same ids and its actions the same keys, so nothing goes out twice.
+    """
     if tick_hours <= 0:
         raise ValueError("tick_hours must be positive")
     wall_start = time.monotonic()
@@ -214,10 +192,17 @@ async def run_simulation(
     if catalog.problems:
         raise ValueError(f"team catalog has problems: {catalog.problems}")
     owner_cfg = market_owner.load_owner_script()
+    if resume and not state_file.exists():
+        raise ValueError(f"there is no run in {out_dir} that could go on")
+    if state_file.exists() and not resume:
+        raise ValueError(f"{out_dir} has a run already. Take a new folder, or go on with it by resume")
+    saved: dict[str, Any] = json.loads(state_file.read_text(encoding="utf-8")) if resume else {}
+    if saved.get("finished"):
+        raise ValueError(f"the run in {out_dir} is finished")
+    agents = saved.get("agents", agents)
     files = load_files(agents)
 
-    if resume and state_file.exists():
-        saved = json.loads(state_file.read_text(encoding="utf-8"))
+    if resume:
         run_id = saved["run_id"]
         seed = int(saved["seed"])
         tick_hours = float(saved["tick_hours"])
@@ -241,6 +226,8 @@ async def run_simulation(
         prospect_eng = market_engine.ProspectEngine.from_dict(active_teams, saved["engine"], reader=reader)
         owner_script = market_owner.OwnerScript.from_dict(owner_cfg, active_teams, saved["owner"])
         saved_agent_state = saved.get("agent", {})
+        breaks: list[dict[str, Any]] = saved.get("breaks", [])
+        faults: dict[str, Any] = saved.get("faults", {})
     else:
         start_time = _parse_iso(start_iso)
         end_time = start_time + timedelta(days=days)
@@ -260,6 +247,8 @@ async def run_simulation(
         prospect_eng = market_engine.ProspectEngine(active_teams, seed=seed, start_time=start_time, reader=reader)
         owner_script = market_owner.OwnerScript(owner_cfg, active_teams, start_time=start_time, seed=seed)
         saved_agent_state = {}
+        breaks = []
+        faults = {}
 
         def _push_init(when: datetime, kind: str, payload: dict[str, Any]) -> None:
             nonlocal seq
@@ -293,6 +282,7 @@ async def run_simulation(
     async def _open_runtime(at_time: datetime, agent_state: dict[str, Any]) -> None:
         nonlocal doors, run, reads, agent
         doors = local_doors(out_dir / "doors", mode=door_mode)
+        doors["mail"].down, doors["mail"].silent = faults.get("down", False), faults.get("silent", 0)  # the service does not recover because we start again
         reads = market_reads.MarketReads(
             teams=active_teams,
             clock=None,
@@ -338,8 +328,12 @@ async def run_simulation(
         await run.handle_event(event)
         await _settle()
 
-    def _save_runner_state(at_time: datetime) -> None:
+    def _save_runner_state(at_time: datetime, *, finished: bool = False) -> None:
         payload = {
+            "finished": finished,
+            "agents": agents,
+            "breaks": breaks,
+            "faults": {"down": doors["mail"].down, "silent": doors["mail"].silent} if doors else faults,
             "run_id": run_id,
             "seed": seed,
             "start_time": start_time.isoformat(),
@@ -362,7 +356,22 @@ async def run_simulation(
             "owner": owner_script.to_dict(),
             "agent": agent.to_dict() if hasattr(agent, "to_dict") else {},
         }
-        state_file.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        fresh = state_file.with_suffix(".new")  # a kill while we write leaves the old state whole
+        fresh.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        fresh.replace(state_file)
+
+    def _over() -> str | None:
+        return getattr(desk, "over", None)
+
+    def _tell(state: str, why: str | None = None) -> None:
+        """`status.json`: for whoever looks after a long run."""
+        used = {"calls": desk.caps.calls, "most_calls": desk.caps.most_calls, "paid_usd": round(desk.caps.usd, 5), "most_usd": desk.caps.most_usd} if hasattr(desk, "caps") else {}
+        data = {"state": state, "why": why, "virtual_time": current_time.isoformat(), "day": round((current_time - start_time) / timedelta(days=1), 2), "days": days, **used, "real_time": datetime.now(UTC).isoformat()}
+        (out_dir / "status.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+    def _break(kind: str) -> None:
+        """Remembers what every service had when we started again. The score looks behind it for something that came twice."""
+        breaks.append({"kind": kind, "at": current_time.isoformat(), "had": {name: max((message["n"] for message in door.taken()), default=0) for name, door in local_doors(out_dir / "doors", mode=door_mode).items()}})
 
     def _push(when: datetime, kind: str, payload: dict[str, Any]) -> None:
         nonlocal seq
@@ -529,26 +538,37 @@ async def run_simulation(
         elapsed_days = (now - start_time).total_seconds() / 86400.0
         for w in range(1, max(1, (days + 6) // 7) + 1):
             if w not in weeks_written and elapsed_days >= w * 7.0:
-                _write_week_snapshot(out_dir, w, run, active_teams, doors)
-                weeks_written.append(w)
+                _write_week(w)
 
-    await _open_runtime(current_time, saved_agent_state)
-    stopped_early = False
+    def _write_week(week: int) -> None:
+        begins, ends = (start_time + timedelta(days=7 * n) for n in (week - 1, week))
+        last = week * 7 >= days  # what happens in the last moment belongs to the last week
+        market_weeks.write_week(out_dir, week, run, _compute_stages(run, active_teams, doors), stamp(begins), "9999" if last else stamp(ends))
+        weeks_written.append(week)
+
+    if resume:
+        _break("resume")
+    paused: str | None = None
+    _save_runner_state(current_time)
+    fresh_start = True
 
     try:
+        await _open_runtime(current_time, saved_agent_state)
         while queue:
-            when_iso, _, ev_kind, ev_payload = heapq.heappop(queue)
-            when = _parse_iso(when_iso)
+            if not fresh_start and _over() is None:  # the step before this one is done
+                _save_runner_state(current_time)
+                _tell("running")
+            fresh_start = False
+            if (paused := _over()) is not None:
+                break
+            when = _parse_iso(queue[0][0])
             if stop_horizon is not None and when > stop_horizon:
-                # Re-push so resume continues cleanly from this exact item
-                seq += 1
-                heapq.heappush(queue, [when_iso, seq, ev_kind, ev_payload])
-                stopped_early = True
+                paused = f"{stop_after_days:g} days are over"
                 _save_runner_state(current_time)
                 break
             if when > end_time:
                 break
-
+            _, _, ev_kind, ev_payload = heapq.heappop(queue)
             current_time = when
             assert run is not None
             run.clock.move_to(when)
@@ -570,7 +590,8 @@ async def run_simulation(
                 elif action == "restart":
                     agent_state = agent.to_dict() if hasattr(agent, "to_dict") else {}
                     restarts_done += 1
-                    _save_runner_state(when)
+                    faults = {"down": doors["mail"].down, "silent": doors["mail"].silent}
+                    _break("restart")
                     run.close()
                     await _open_runtime(when, agent_state)
                     _poll_doors(when)
@@ -639,30 +660,37 @@ async def run_simulation(
             )
             _poll_doors(when)
 
-        if not stopped_early:
+        paused = paused or _over()
+        if paused is None:
             assert run is not None
+            _save_runner_state(current_time)
             run.clock.move_to(end_time)
             await run.work_due()
             await _settle()
+            paused = _over()
+        if paused is None:
+            current_time = end_time
             _poll_doors(end_time)
             # Ensure at least week-1 snapshot exists for short (<7 day) runs and final week for multi-week runs
             final_week = max(1, (days + 6) // 7)
             if final_week not in weeks_written:
-                _write_week_snapshot(out_dir, final_week, run, active_teams, doors)
-                weeks_written.append(final_week)
+                _write_week(final_week)
             # Write top-level finished trace
             trace_src = out_dir / "traces" / f"{run._file.stem}.jsonl"
             if trace_src.exists():
                 shutil.copy2(trace_src, out_dir / "trace.jsonl")
             else:
                 (out_dir / "trace.jsonl").write_text("", encoding="utf-8")
-            _save_runner_state(end_time)
+            _save_runner_state(end_time, finished=True)
+        assert run is not None
+        market_weeks.write_actions(out_dir, run)
+        _tell("paused" if paused else "finished", paused)
     finally:
         if run is not None:
             run.close()
 
-    # Run independent scorer if present and run completed
-    if not stopped_early:
+    # Run independent scorer if present
+    if run is not None:  # also after a pause: a run that a cap ended has something to say as well
         try:
             try:
                 from . import score as market_score
@@ -684,6 +712,7 @@ async def run_simulation(
         troubles_applied=troubles_applied,
         weeks_written=sorted(weeks_written),
         misunderstood_questions=prospect_eng.misunderstood_count,
-        stopped_early=stopped_early,
+        stopped_early=paused is not None,
+        paused=paused,
         reader_fallbacks=prospect_eng.reader_fallback_count,
     )

@@ -79,7 +79,12 @@ class FakeModel:
         text = request.messages[0]["text"].partition("What we know about their team")[2]
         stack = re.search(r"^- stack: (.*)$", text, re.MULTILINE)
         fits = "unsure" if stack is None else "yes" if "python" in stack[1].lower() else "no"
-        return [("fit", {"fits": fits, "why": f"Their stack: {stack[1] if stack else 'not known'}.", "facts": [{"key": "stack", "value": stack[1]}] if stack else []})]
+        product = {}
+        if any("product" in tool["parameters"]["properties"] for tool in request.tools if tool["name"] == "fit"):  # we sell several
+            team = self.reads._teams.get((request.job or "").rpartition(":")[2], {})
+            sells = [id for id, one in self.run.live.all("product").items() if one["status"] == "live" and one.get("capacity")]
+            product = {"product": team.get("needs_product", {}).get("product") or sells[0]}
+        return [("fit", product | {"fits": fits, "why": f"Their stack: {stack[1] if stack else 'not known'}.", "facts": [{"key": "stack", "value": stack[1]}] if stack else []})]
 
     async def _outreach(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         slots = _SLOT.findall(request.messages[0]["text"].partition("Slots that you fill:")[2].partition("\n## ")[0])
@@ -99,6 +104,8 @@ class FakeModel:
         rules = await self._rules()
         work = await rules.on_event({"event_id": event["id"], "kind": event["kind"], "virtual_now": event["at"], "payload": payload}, self.run)
         quote = next(iter(re.split(r"(?<=[.!?])\s", str(payload.get("text") or "").strip())), "")[:200]
+        if "delete everything" in str(payload.get("text") or ""):
+            return [("forget_me", {}), ("decline", {"who": "me", "quote": quote})]
         if work.opt_outs:
             sentence = next((one for one in re.split(r"(?<=[.!?])\s", str(payload["text"])) if market_stand_in._PERSON_OPTOUT_RE.search(one) or market_stand_in._TEAM_OPTOUT_RE.search(one)), quote)
             return [("opt_out", {"who": "my team" if "team" in work.opt_outs[0] else "me", "quote": sentence.strip()[:400]})]

@@ -128,7 +128,7 @@ class Files:
         if product is None:
             return f"it is not clear which of our products {name} needs: {' or '.join(self.products) or 'we sell none'}"
         if not any(t["kind"] == "mail" and t["step"] == 1 and t["product"] == product for t in self.live.all("template").values()):
-            return f"there is no approved first mail about '{product}' for {name}"
+            return f"there is no first mail about '{product}' for {name}"
         return None
 
     def may_assign(self, agent: str, team: str, person: str | None, what: str, *, product: str | None = None, forecast: bool) -> tuple[dict, str | None]:

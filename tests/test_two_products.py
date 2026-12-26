@@ -5,8 +5,9 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from crew import FILES, Models, office, use
+from crew import Models, office, use
 from gatehouse import registry
+from gatehouse.config import REGISTRY_DIR
 from gatehouse.core.proposals import product_of
 from market import SLOTS, mail, pilot
 from test_lead import DIRECTORY, NOTHING, QUESTIONS, asks_first
@@ -88,7 +89,7 @@ async def test_a_product_without_an_approved_first_mail_goes_to_the_owner(two, t
     files = with_a_second_product(tmp_path)
     del files.entries["template"]["second-first-mail"]
     market = await two(fit("second"), assign("nordwerk", "liv"), files=files)
-    assert market.sent() == [] and any("no approved first mail about 'second'" in text for text in market.sent(to="selam"))
+    assert market.sent() == [] and any("no first mail about 'second'" in text for text in market.sent(to="selam"))
 
 
 async def test_a_product_that_we_do_not_sell_is_sent_back(two):
@@ -117,7 +118,10 @@ async def test_a_yes_to_a_product_without_orders_never_orders_the_other_one(tmp_
 
 async def test_with_one_product_nobody_sees_the_question(tmp_path):
     """The prompts and the tools stay as they were."""
-    market = await office(tmp_path, Models(lead=lambda request: QUESTIONS if asks_first(request) else NOTHING, research=fit()), files=FILES)
+    files = registry.load(REGISTRY_DIR)
+    for id in [id for id in files.entries["product"] if id != "delivery-harness"]:
+        del files.entries["product"][id]
+    market = await office(tmp_path, Models(lead=lambda request: QUESTIONS if asks_first(request) else NOTHING, research=fit()), files=files)
     market.reads.directory = DIRECTORY
     try:
         await market.event("tick", {})

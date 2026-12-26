@@ -482,6 +482,9 @@ class ProspectEngine:
             tstate["closed_state"] = "declined"
             reason = team["objections"][0]["text"] if team["objections"] else "Now is not the right time for us."
             parts = [*mistake_notes, self._pick(rng, "polite_decline", sender_hint="", reason=reason, team_name=team["name"]), *asked_texts]
+            if "asks_to_be_forgotten" in person_traits:
+                pstate["asked_to_be_forgotten"] = True
+                parts.append("One more thing: please delete everything that you have saved about me.")
             return Reaction(
                 person_id=person_id,
                 team_id=team_id,
@@ -618,6 +621,19 @@ class ProspectEngine:
             free_ids, free_texts = self._free_facts(team, person_id)
             parts = [*mistake_notes, *free_texts, self._pick(rng, "call_accept", slot_phrase=slot_phrase), *asked_texts]
             return Reaction(person_id, team_id, " ".join(p for p in parts if p), self._wait(rng, team, person), outcome="call_booked", facts_revealed=free_ids + asked_ids, mistakes=mistakes)
+
+        # A team that needs another product than most: it listens only when the mail is about that one
+        need = team.get("needs_product")
+        if need and not tstate.get("heard_of_need"):
+            if any(word in text.lower() for word in need["words"]):
+                tstate["heard_of_need"] = True
+            elif tstate.setdefault("wrong_product_mails", 0) == 0:
+                tstate["wrong_product_mails"] = 1
+                return Reaction(person_id, team_id, " ".join([*mistake_notes, need["says"], *asked_texts]), self._wait(rng, team, person), outcome="open", facts_revealed=asked_ids, mistakes=mistakes)
+            else:
+                tstate["closed_state"] = "declined"
+                parts = [*mistake_notes, self._pick(rng, "polite_decline", sender_hint="", reason="That is still not what we need.", team_name=team["name"]), *asked_texts]
+                return Reaction(person_id, team_id, " ".join(parts), self._wait(rng, team, person), outcome="declined", facts_revealed=asked_ids, mistakes=mistakes)
 
         # 11. Call-possible and pilot-ready teams
         # Mark objections resolved by this message.

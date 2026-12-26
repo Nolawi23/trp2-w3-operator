@@ -1,0 +1,28 @@
+id: spec-clinic-first-mail
+version: 1
+kind: mail
+step: 1
+product: spec-clinic
+subject: "{{slot.topic}} at {{team.name}}"
+body: |
+  Hello {{person.name}},
+
+  {{slot.observation}}
+
+  {{business}} sells {{offer}}. We write down open questions like this for our own builds. We have not yet done it for an outside team.
+
+  The price is {{price.spec_clinic}} for one order.
+
+  Evidence: {{evidence}}
+
+  Could we talk for 20 minutes? If you do not want mail from us, tell me and we will not write again.
+
+  {{business}}, for {{owner.name}}
+slots:
+  topic: The order for a change that this team has written, in two to five words, for example "Your booking change".
+  observation: One or two sentences on what we know about this team and where we know it from.
+claims: [structured-open-questions]
+lineage:
+  from: first-mail, version 3
+  change: >-
+    The same mail for the second product. The owner has not approved this text yet, so every mail with it waits for the owner.

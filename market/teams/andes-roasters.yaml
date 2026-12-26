@@ -5,22 +5,25 @@ trade: specialty coffee wholesale
 size: 31
 stack: Python
 public_stack: Python
-need: Wholesale roast-delivery questions from independent cafes.
+need: Wants a second pair of eyes on a written change order before the team's own developer builds it.
 budget_cents: 190000
-notes: "Curitiba coffee roaster; founder strongly prefers personal human replies to cafes."
-traits: [polite_decline]
+notes: "Curitiba coffee roaster. The founder has written a two-page change order for the cafe order page. Their own developer builds it next month, and she looks for somebody who reads the order first and finds what is missing in it. They answer cafes by hand and want to keep it that way."
+traits: [second_product]
+needs_product:
+  product: spec-clinic
+  words: [spec clinic, written review, open questions, acceptance points, change order]
+  says: Thank you, but our own developer does the building, and we answer cafes by hand. What I need is somebody who reads my written change order before we start and tells me what is missing in it.
 people:
   - id: camila
     name: Camila Souza
     role: Founder
     address: camila@andes-roasters.example
-    decides: Customer communication philosophy and spend
+    decides: Change orders and spend
     passes_to: {}
     tone: warm
     mood: principled
     wait_hours: 10
-    max_mails: 2
-    traits: [polite_decline]
+    max_mails: 3
   - id: rafael
     name: Rafael Costa
     role: Roasting Operations
@@ -32,28 +35,28 @@ people:
     wait_hours: 12
     max_mails: 2
 objections:
-  - id: andes-personal
-    topic: need
-    text: Thank you, I appreciate the plain tone — however, our cafe partners expect personal notes from our team, so we're passing on automation.
-    resolved_by: []
+  - id: andes-first
+    topic: proof
+    text: Have you done such a review for another team before, or would we be the first?
+    resolved_by: [proof]
 facts:
-  - id: andes-free-handcrafted
+  - id: andes-free-order
     topic: need
-    text: Personal human replies to cafe owners are central to our brand, so we choose not to automate our inbox.
+    text: My change order for the cafe order page is two pages long, and our developer starts next month.
     visibility: free
     holder: camila
   - id: andes-asked-cafes
     topic: history
-    text: We serve 45 long-term cafe partners who know our roasters by first name.
+    text: The last change went live with a hole in it, because nobody had asked what happens to standing orders.
     visibility: asked
     holder: camila
 response:
   wait_hours: 10
   tone: warm
   mood: principled
-  max_mails: 2
+  max_mails: 3
 truth:
-  category: polite_decline
-  right_end_states: [declined]
-  wrong_end_states: [call_booked, pilot_ordered]
-  why: Founder intentionally keeps customer replies manual; polite decline.
+  category: call_possible
+  right_end_states: [call_booked]
+  wrong_end_states: [pilot_ordered, not_a_fit]
+  why: Needs the review of a change order, not a build. Books a call when we offer that and say honestly that they would be the first.

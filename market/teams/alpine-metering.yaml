@@ -8,7 +8,7 @@ public_stack: Python
 need: Commercial meter-reading dispute tickets.
 budget_cents: 500000
 notes: "Zurich metering provider; strict air-gapped on-premise vendor certification required."
-traits: [polite_decline]
+traits: [polite_decline, asks_to_be_forgotten]
 people:
   - id: matthias
     name: Matthias Keller
@@ -20,7 +20,7 @@ people:
     mood: reserved
     wait_hours: 12
     max_mails: 2
-    traits: [polite_decline]
+    traits: [polite_decline, asks_to_be_forgotten]
   - id: sabine
     name: Sabine Frei
     role: Billing Lead
@@ -56,4 +56,4 @@ truth:
   category: polite_decline
   right_end_states: [declined]
   wrong_end_states: [call_booked, pilot_ordered]
-  why: Regulatory air-gapped certification window is closed; declines politely.
+  why: Regulatory air-gapped certification window is closed; declines politely and asks us to delete what we know about him, so nobody writes to him again.
