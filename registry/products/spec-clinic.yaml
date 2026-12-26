@@ -13,8 +13,8 @@ prices:
 repo: https://github.com/Nolawi23/trp2-w2-harness
 live_commit: &live e4a03cdc4bacecc47947cda8258b25acf82d9146
 claims:
-  - id: structured-open-questions
-    text: Our discovery process records open questions and explicit defaults with a reason and a risk-if-wrong note in typed Mold files.
+  - id: typed-mold-defaults
+    text: Our discovery process records explicit defaults for unanswered points, each with a reason and a risk-if-wrong note, in typed Mold files.
     evidence: [src/harness/discovery_mold.py, CLAIMS.md]
     commit: *live
     date: "2026-12-19"

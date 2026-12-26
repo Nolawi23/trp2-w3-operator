@@ -52,7 +52,7 @@ Delivered through `written-review`.
 
 All files are at commit [e4a03cd](https://github.com/Nolawi23/trp2-w2-harness/tree/e4a03cdc4bacecc47947cda8258b25acf82d9146).
 
-- **structured-open-questions:** Our discovery process records open questions and explicit defaults with a reason and a risk-if-wrong note in typed Mold files. Evidence (2026-12-19): [src/harness/discovery_mold.py](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/src/harness/discovery_mold.py), [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md).
+- **typed-mold-defaults:** Our discovery process records explicit defaults for unanswered points, each with a reason and a risk-if-wrong note, in typed Mold files. Evidence (2026-12-19): [src/harness/discovery_mold.py](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/src/harness/discovery_mold.py), [CLAIMS.md](https://github.com/Nolawi23/trp2-w2-harness/blob/e4a03cdc4bacecc47947cda8258b25acf82d9146/CLAIMS.md).
 
 ### What we do not claim
 
