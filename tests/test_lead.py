@@ -18,7 +18,7 @@ DIRECTORY = {
 
 
 def fit(verdict):
-    return [use("fit", fits=verdict, why="Three people answer mail by hand.", facts=[{"key": "Desk", "value": "by hand"}])]
+    return [use("fit", fits=verdict, why="Three people answer mail by hand.", facts=[{"key": "Desk", "value": "by hand"}], product="delivery-harness")]
 
 
 def assign(*who):

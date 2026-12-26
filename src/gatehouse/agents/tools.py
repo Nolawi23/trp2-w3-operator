@@ -114,7 +114,19 @@ class Desk:
     def shown(self) -> list[dict]:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
-        return [{"name": name, **(SPECS[name] if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
+        tools = [{"name": name, **(SPECS[name] if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
+        return [self._with_slots(tool) if tool["name"] == "mail" else tool for tool in tools]
+
+    def _with_slots(self, tool: dict) -> dict:
+        """Every slot of the template as a field with a name. A model that sees only "one text for every slot" leaves slots out."""
+        templates = list(self.files.templates(self.job).values())
+        slots = {name: what for template in templates for name, what in template["slots"].items()}
+        if not slots:
+            return tool
+        needed = [name for name in slots if all(name in template["slots"] for template in templates)]
+        fields = tool["parameters"]["properties"]
+        named = {**fields["slots"], "properties": {name: {"type": "string", "description": what} for name, what in slots.items()}, "required": needed}
+        return {**tool, "parameters": {**tool["parameters"], "properties": {**fields, "slots": named}}}
 
     def _applies(self, name: str) -> bool:
         job, prospect = self.job, self.job.person is not None and self.job.person not in self.files.live.own_people
