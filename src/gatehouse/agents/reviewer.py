@@ -92,7 +92,7 @@ class Reviewer:
         if record is None:
             raise NoAnswer(f"there is no agent '{REVIEWER}'")
         words, live = own_words(proposal), self._files.live
-        task = {"accepted": list(accepted)} | ({"answers": proposal["answers"]} if "answers" in proposal else {})  # so it sees the decision that the text is about
+        task = {"accepted": list(accepted)} | {name: proposal[name] for name in ("answers", "quote") if name in proposal}  # so it sees the decision that the text is about
         context = await _ForTheCheck(self._files, Job(job or "", REVIEWER, "review", person=aim.person, team=aim.team, task=task), record).build()
         filled = self._filled(proposal, aim)
         written = _FILLED.sub(lambda found: filled[found[0]], json.dumps(words, ensure_ascii=False, indent=1))

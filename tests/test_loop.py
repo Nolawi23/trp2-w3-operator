@@ -161,7 +161,7 @@ async def test_a_call_needs_a_free_slot_and_an_answer_to_the_mail(make):
 
 
 async def test_a_pilot_waits_for_the_owner_and_code_counts_the_orders(make):
-    market = await make(Models(conversation=[[use("pilot", text="Three changes to the inbox."), use("reply", text="{{needs_owner}}", claims=[])]]))
+    market = await make(Models(conversation=[[use("pilot", text="Three changes to the inbox.", quote="we want the pilot"), use("reply", text="{{needs_owner}}", claims=[])]]))
     await market.hears("hanna", "Yes, we want the pilot.")
     [item] = market.open_items()
     assert item["action_key"] == "pilot:fennel-labs:1" and market.sent("orders") == [] and len(market.sent()) == 1

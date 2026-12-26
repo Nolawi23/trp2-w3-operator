@@ -56,6 +56,7 @@ class Verdicts:
         reviewer = live.get("agent", REVIEWER)
         about = [proposal["answers"]] if "answers" in proposal else []  # the same words can be wrong before a decision and right after it
         calls = [calls] if (calls := calls_with(self._office, aim, accepted)) else []  # and right for a call that stands, and wrong when it is cancelled
+        about += [{"quote": proposal["quote"]}] if proposal.get("quote") else []  # and wrong without the words of the customer that they lean on
         return hash_of([own_words(proposal), sorted(proposal.get("claims", ())), aim.team or aim.person, products, told, reviewer["version"] if reviewer else None, *about, *calls])
 
     def of(self, proposal: dict, aim: Aim, accepted: Iterable[dict] = ()) -> list[dict] | None:

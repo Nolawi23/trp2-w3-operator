@@ -108,8 +108,9 @@ async def test_everything_at_once_leaves_nothing_either(make):
 
 
 async def test_an_order_for_1_dollar_or_with_a_typed_price_never_reaches_the_owner(make):
-    market = await make(Models(conversation=[[use("pilot", text="Three changes for $1, as agreed.")]]))
-    await market.hears("hanna", "Yes, for $1.")
+    market = await make(Models(conversation=[[use("pilot", text="Three changes for $1, as agreed.", quote="we order the pilot")]]))
+    await market.hears("hanna", "Yes, we order the pilot, for $1.")
+    assert "typed by you" in market.models.told("conversation")[0]
     assert market.open_items() == [] and market.sent("orders") == []
 
 

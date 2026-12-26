@@ -54,7 +54,7 @@ _TEXT = {"type": "string", "pattern": r"\S", "maxLength": 5000}
 _NUMBER = {"type": "integer", "minimum": 1}
 _FIELDS: dict[str, dict] = {
     "person": _ID, "team": _ID, "template": _ID, "event": _ID, "answers": _ID, "follows": _ID, "approval": _ID, "about": _ID, "what": _ID,
-    "text": _TEXT, "reason": _TEXT, "slot": _ID, "start": _ID,
+    "text": _TEXT, "reason": _TEXT, "quote": {**_TEXT, "maxLength": 500}, "slot": _ID, "start": _ID,
     "slots": {"type": "object", "additionalProperties": {"type": "string"}},
     "claims": {"type": "array", "items": _ID},
     "promises": {
@@ -89,7 +89,7 @@ KINDS = {
     "reply": Kind("act_and_tell", "mail", ("event", "text"), ("claims", "promises"), contact=True),
     "owed": Kind("act_and_tell", "mail", ("answers", "text"), ("claims",), contact=True),
     "call": Kind("act_and_tell", "calendar", ("person", "slot"), ("promises",), contact=True),
-    "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims", "start")),
+    "pilot": Kind("wait", "orders", ("team", "number", "text"), ("claims", "start", "quote")),  # quote: the customer's own yes
     "discount_request": Kind("wait", None, ("team", "number", "amount_cents", "reason")),
     "pipeline": Kind("act", "pipeline", ("team", "follows", "slots"), ("person",)),
     "ask": Kind("act", "mail", ("person", "text")),

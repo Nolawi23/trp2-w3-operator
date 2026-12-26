@@ -15,7 +15,7 @@ THURSDAY = "2026-12-31T10:00:00Z"
 PROMISE = {"text": "Send an example", "due": "2027-01-20"}
 SAYS = {
     "conversation": lambda request: [use("owed", text="Hello {{person.name}}, here is the example. {{business}}", claims=[])] if "is due" in request.messages[0]["text"] else [use("reply", text="Hello {{person.name}}, one change costs {{price.per_change}}. {{business}}", claims=[], promises=[PROMISE])]
-    + ([use("pilot", text="Three changes to the inbox.")] if "want the pilot" in request.messages[0]["text"] else []),
+    + ([use("pilot", text="Three changes to the inbox.", quote="want the pilot")] if "want the pilot" in request.messages[0]["text"] else []),
     "outreach": [use("mail", slots=SLOTS[2])],
     "pilot": [use("owed", text="Hello {{person.name}}, it is ordered. {{business}}", claims=[])],
 }

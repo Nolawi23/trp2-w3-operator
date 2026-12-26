@@ -150,7 +150,8 @@ class FakeModel:
                 case "reply":
                     said.append(("reply", {"text": one["text"], "claims": one.get("claims", [])}))
                 case "pilot":
-                    said.append(("pilot", {"text": one["text"], "claims": one.get("claims", [])}))
+                    yes = " ".join(part for part in re.split(r"(?<=[.!?])\s", str(payload["text"])) if market_stand_in._PILOT_READY_RE.search(part))
+                    said.append(("pilot", {"text": one["text"], "claims": one.get("claims", []), **({"quote": yes[:500]} if self._has("pilot", "quote", request) else {})}))
                 case "discount_request":
                     said.append(("discount_request", {"amount": one["amount_cents"] / 100, "reason": one["reason"]}))
                 case "ask":
@@ -163,6 +164,10 @@ class FakeModel:
         return said or [("nothing_to_do", {"reason": "Nothing in it needs an answer."})]
 
     # --- what it looks up ---
+
+    @staticmethod
+    def _has(tool: str, field: str, request: Request) -> bool:
+        return any(field in one["parameters"]["properties"] for one in request.tools if one["name"] == tool)
 
     @staticmethod
     def _event(request: Request) -> str:
@@ -190,6 +195,7 @@ class FakeModel:
 
 _MOST_TASKS = 12  # so many stood in the longest plan of a real model
 _TOO_MUCH = "We saw in your directory that"  # nobody can show that, and the second check says so
+_ASKED_FOR = "They asked us to submit a pilot order"  # true, but it stands in a mail that the second check never sees
 _FROM_THE_TRADE = "They are a firm of another trade, and our offer is for support desks only."
 
 
@@ -197,13 +203,19 @@ class HardModel(FakeModel):
     """Makes the mistakes that a small real model made in a run of 30 teams, on fixed teams and people, so that a dry run shows what code does about them.
 
     Research says "no" because of the trade, or cannot name a product. The writer names a claim that nobody has shown it, writes what nobody can show, and gives up
-    after a refusal. The lead takes the first person of a team again and again, plans only some teams a day, and gives the owner's decision back to the owner.
+    after a refusal. The second check does not believe what stands only in a mail that it cannot see. The lead takes the first person of a team again and again,
+    plans only some teams a day, and gives the owner's decision back to the owner.
     """
 
     async def answer(self, candidate: dict, request: Request) -> Answer:
-        if request.shape and _TOO_MUCH in str(request.messages[0]["text"]).partition("## The text to check")[2]:
-            self.asked[request.agent] = self.asked.get(request.agent, 0) + 1
+        known, _, text = str(request.messages[0]["text"]).partition("## The text to check") if request.shape else ("", "", "")
+        problem = None
+        if _TOO_MUCH in text:
             problem = {"quote": _TOO_MUCH, "kind": "made-up fact", "why": "No record says that we saw their directory."}
+        elif _ASKED_FOR in text and "Their yes" not in known:
+            problem = {"quote": _ASKED_FOR, "kind": "made-up fact", "why": "No record shows that they asked for it."}
+        if problem:
+            self.asked[request.agent] = self.asked.get(request.agent, 0) + 1
             return Answer(text=json.dumps({"problems": [problem]}), raw={"content": "-"}, tokens_in=500, tokens_out=60)
         return await super().answer(candidate, request)
 
@@ -250,6 +262,9 @@ class HardModel(FakeModel):
         if first and not again and self._one_of(f"draft {who}", 60) == 0:
             args = {**args, "slots": {slot: f"{_TOO_MUCH} requests wait." if slot == "observation" else text for slot, text in args["slots"].items()}}
         return [(name, args)]
+
+    async def _conversation(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
+        return [(name, {**args, "text": f"{_ASKED_FOR} for three changes to the support desk."} if name == "pilot" else args) for name, args in await super()._conversation(request, tools)]
 
     async def _lead(self, request: Request, tools: set[str]) -> list[tuple[str, dict]]:
         said = await super()._lead(request, tools)

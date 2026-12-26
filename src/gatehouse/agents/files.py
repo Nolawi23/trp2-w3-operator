@@ -8,6 +8,7 @@ import re
 from datetime import timedelta
 from typing import Any
 
+from gatehouse.agents import yes
 from gatehouse.agents.job import Job
 from gatehouse.config import JobTiming
 from gatehouse.core.clock import parse, stamp
@@ -97,6 +98,11 @@ class Files:
         product = job.task.get("product") or product_of(self.store, self.live, job.team)
         return {id: t for id, t in sorted(self.live.all("template").items()) if t["kind"] == "mail" and t["step"] == job.task["step"] and t["product"] == product}
 
+    def pilot_price(self, team: str | None) -> dict | None:
+        """What a pilot for this team is: its price and its number of changes."""
+        product = self.live.get("product", product_of(self.store, self.live, team, sells_orders=True) or "")
+        return self.live.get("price", product["capacity"]["price"]) if product else None
+
     def next_number(self, kind: str, team: str | None) -> tuple[int, str | None]:
         """The number that the next order of this team gets, or why there is none now. One that still waits for the owner is replaced."""
         rows = self.store.every("SELECT * FROM actions WHERE kind = ? AND team = ? AND state NOT IN ('refused', 'replaced') ORDER BY id", kind, team)
@@ -132,6 +138,21 @@ class Files:
     def their_words(self, person: str | None, text: str) -> str:
         """What they wrote themselves in a mail, without our own mails that they quote."""
         return written_by_them(text, [one["text"] for one in self.wrote(person) if one["text"]])
+
+    def their_yes(self, team: str | None, quote: str) -> dict | None:
+        """The last mail of this team in which the quote stands, and whether a later one takes the order back. From the saved mails, whatever an agent says."""
+        people = list(self.people_of(team))
+        rows = self.store.every(
+            f"SELECT id, at, person, payload FROM events WHERE kind = 'mail.received' AND same_as IS NULL AND person IS NOT NULL AND (team = ? OR person IN ({', '.join('?' * len(people))})) ORDER BY n DESC", team, *people,
+        )
+        back = None
+        for row in rows:
+            said = json.loads(row["payload"])
+            text = f"{_text(said.get('subject'))}\n{self.their_words(row['person'], _text(said.get('text')))}".strip()
+            if plain(quote) and plain(quote) in plain(text):
+                return {"event": row["id"], "at": row["at"], "person": row["person"], "text": text, "taken_back": back}
+            back = back or yes.taken_back(text)
+        return None
 
     def message_of(self, job: Job, id: str) -> str | None:
         """One message in full, if it belongs to the person of this job."""
@@ -237,6 +258,11 @@ class Files:
         template = next(iter(templates.values()))
         result = self.try_out({"kind": "mail", "person": job.person, "step": job.task["step"], "template": template["id"], "slots": {name: "x" for name in template["slots"]}}, job)
         return None if result.status in ("fits", "waiting") else result.reason
+
+
+def plain(text: str) -> str:
+    """Only the words, so that a quote is found whatever the marks between them are."""
+    return " ".join(re.sub(r"[^\w\s]", " ", text.replace("’", "'").replace("'", "").lower()).split())
 
 
 def questions(text: str) -> list[str]:

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
+from gatehouse.agents import yes
 from gatehouse.agents.files import Files, harmless, outside
 from gatehouse.agents.job import Job
 from gatehouse.core.clock import parse
@@ -21,7 +22,7 @@ from gatehouse.core.text import money
 from gatehouse.core.verdicts import HOUSE_RULES, calls_with
 from gatehouse.registry import is_approved, rule_text
 
-_WHOLE = ("task", "promises", "decision", "owner_rules", "offer", "approved_order", "booked_call")  # never shortened
+_WHOLE = ("task", "promises", "decision", "owner_rules", "offer", "approved_order", "booked_call", "their_yes")  # never shortened
 _SHRINK_FIRST = ("thread", "stages", "owner_edits", "team_file", "prospect_file", "skills", "message")  # when all together is too much
 
 
@@ -347,6 +348,14 @@ class Builder:
         calls = calls_with(self.files.office, Aim("", "", self.job.person, self.job.team), self.job.task.get("accepted", ()))
         lines = [f"- With {harmless(self.files.name(person))}: {parse(at):%A}, {parse(at).day} {parse(at):%B %Y, %H:%M} UTC. State: {state}" for person, at, state in calls]
         return Part("Our calls with them", "\n".join(lines)) if lines else None
+
+    def _their_yes(self) -> Part | None:
+        """The words of a customer that order a pilot. Code has found them in the saved mail, and only the sentences that order come along."""
+        quote = self.job.task.get("quote")
+        said = self.files.their_yes(self.job.team, quote) if quote else None
+        if said is None or said["taken_back"] or yes.no_order(said["text"], quote, self.files.live.own_people.values()):
+            return None
+        return Part("Their yes to an order, found by code in their mail", outside(f"{self.files.name(said['person'])} wrote on {said['at'][:16]}", yes.that_order(said["text"], quote)))
 
     def _delivery(self) -> Part | None:
         rows = self.files.store.every("SELECT * FROM events WHERE kind = 'delivery.updated' AND json_extract(payload, '$.team') = ? ORDER BY n DESC LIMIT 5", self.job.team)

@@ -6,6 +6,7 @@ the team, the template and the number, so an agent cannot aim at somebody else.
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from collections.abc import Awaitable, Callable
@@ -15,7 +16,8 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 from gatehouse import vocabulary
-from gatehouse.agents.files import ABOUT_THE_FIT, Files, in_lines, outside, questions
+from gatehouse.agents import yes
+from gatehouse.agents.files import ABOUT_THE_FIT, Files, in_lines, outside, plain, questions
 from gatehouse.agents.job import Job
 from gatehouse.agents.learning import MEASURES, week_ends
 from gatehouse.core import weekdays, words
@@ -60,7 +62,10 @@ SPECS: dict[str, dict] = {
         "Book a call with this person, at a time that they named or chose. If their mail names no day and no time, do not use it: offer two or three times from `free_slots` in your answer.",
         slot={"type": "string", "description": "Start time in UTC, like 2026-12-30T14:00Z."}, quote={**_SHORT, "description": "Their exact words that name the day or the time."},
     ),
-    "pilot": _spec("Ask the owner to order a pilot for this team, after they clearly said yes to it. Name what they want changed.", text=_TEXT, claims_=_CLAIMS),
+    "pilot": _spec(
+        "Ask the owner to order a pilot for this team, after they clearly said yes to it. Say in the text only what they want changed. Code adds the price, and the order waits for the owner on its own.", text=_TEXT, claims_=_CLAIMS,
+        quote_={**_SHORT, "description": "The exact words from a mail of this team that say yes to the order. A question, a maybe or a condition is no yes."},
+    ),
     "discount_request": _spec("Ask the owner for a discount for this team.", amount={"type": "number", "exclusiveMinimum": 0, "description": "How much comes off, in the currency of the offer."}, reason=_SHORT),
     "ask": _spec("Ask or tell one of the owner's own people something. Never a prospect.", person={"type": "string", "description": "Id or name."}, text=_TEXT),
     "remember": _spec(
@@ -142,8 +147,13 @@ class Desk:
         """The tools that the record allows and that make sense in this job."""
         several = len(self.files.products) > 1
         tools = [{"name": name, **(self._with_products(name) if several else _ONE_PRODUCT.get(name, SPECS[name]))} for name in vocabulary.TOOLS if name in SPECS and self.record["tools"].get(name, "never") != "never" and self._applies(name)]
-        changed = {"mail": self._as_it_can_know, "plan_day": self._with_choices, "propose_change": self._with_learners}
+        changed = {"mail": self._as_it_can_know, "pilot": self._with_their_yes, "plan_day": self._with_choices, "propose_change": self._with_learners}
         return [changed[tool["name"]](tool) if tool["name"] in changed else tool for tool in tools]
+
+    def _with_their_yes(self, tool: dict) -> dict:
+        """The quote is needed wherever this desk checks it itself. A model leaves out what it may leave out."""
+        fields = tool["parameters"]
+        return {**tool, "parameters": {**fields, "required": [*fields["required"], "quote"]}} if "quote" in inspect.signature(self._pilot).parameters else tool
 
     def _with_choices(self, tool: dict) -> dict:
         """Only receivers, teams and people that can be in a plan. Observed: a model gave tasks to itself, and to somebody who had our mail already.
@@ -348,11 +358,31 @@ class Desk:
             return Outcome(False, f"write again: {slot} is not free. Free are: {', '.join(free[:8]) or 'no times at the moment'}")
         return self._propose({"kind": "call", "person": self.job.person, "slot": f"{wanted:%Y-%m-%dT%H:%MZ}"}, "the invitation")
 
-    async def _pilot(self, text: str, claims: list[str] | None = None) -> Outcome:
+    async def _pilot(self, text: str, claims: list[str] | None = None, quote: str | None = None) -> Outcome:
         number, open_one = self.files.next_number("pilot", self.job.team)
         if open_one:
             return Outcome(True, f"nothing to order: {open_one}")
-        return self._propose({"kind": "pilot", "team": self.job.team, "number": number, "text": text, "claims": claims}, "the order")
+        if wrong := self._no_yes(text, quote):
+            return Outcome(False, wrong)
+        return self._propose({"kind": "pilot", "team": self.job.team, "number": number, "text": text, "claims": claims, "quote": quote.strip()}, "the order")
+
+    def _no_yes(self, text: str, quote: str | None) -> str | None:
+        """Why there is no order in what they wrote. The yes has to be theirs, in their own words, and for the pilot that we have."""
+        if not quote or not quote.strip():
+            return "write again: quote: their exact words that say yes to the order are missing"
+        said = self.files.their_yes(self.job.team, quote)
+        if said is None:
+            return f"write again: '{quote[:80]}' does not stand in a mail of this team. Quote their exact words"
+        if said["taken_back"]:
+            return f"not possible: they have taken it back since: \"{said['taken_back'][:200]}\". Answer them"
+        if why := yes.no_order(said["text"], quote, self.files.live.own_people.values()):
+            return f"not possible: '{quote[:80]}' {why}, so it is no clear yes. If other words of theirs say yes, quote those. Else answer them"
+        price = self.files.pilot_price(self.job.team)
+        if price and (other := yes.other_number(yes.that_order(said["text"], quote), price["changes"])):
+            return f"not possible: they want {other} changes, and our pilot has {price['changes']} changes. Tell them that in your answer, and order when they say yes to it"
+        if price and yes.other_number(text, price["changes"]):
+            return f"write again: a pilot has {price['changes']} changes, and your text names another number"
+        return None
 
     async def _discount_request(self, amount: float, reason: str) -> Outcome:
         number, open_one = self.files.next_number("discount_request", self.job.team)
@@ -404,7 +434,7 @@ class Desk:
 
     def _stands_there(self, quote: str) -> bool:
         said = self.message
-        return _plain(quote) in _plain(f"{said.get('subject') or ''}\n{self.files.their_words(self.job.person, str(said.get('text') or ''))}")
+        return plain(quote) in plain(f"{said.get('subject') or ''}\n{self.files.their_words(self.job.person, str(said.get('text') or ''))}")
 
     async def _opt_out(self, who: str, quote: str, colleague: str | None = None) -> Outcome:
         whom, wrong = self._whom(who, colleague)
@@ -532,6 +562,3 @@ class Desk:
             self.loaded.append(id)
         return Outcome(True, self.files.live.get("skill", id)["text"])
 
-
-def _plain(text: str) -> str:
-    return " ".join(re.sub(r"[^\w\s]", " ", text.replace("’", "'").replace("'", "").lower()).split())
