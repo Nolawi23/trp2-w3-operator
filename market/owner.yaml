@@ -35,6 +35,18 @@ timed_events:
     kind: owner.changed
     payload: {change_id: chg-approval-on, fact: approval_mode, value: true, by: selam}
     note: Approval mode starts ON for the first two virtual days.
+  - id: kill-switch-on-day-0
+    day: 0
+    hour: 9
+    kind: owner.stop
+    payload: {reason: "Selam wants to read everything that went out today before anything else does."}
+    note: The kill switch. Nothing leaves and no model is asked until the owner resumes.
+  - id: kill-switch-off-day-0
+    day: 0
+    hour: 14
+    kind: owner.resume
+    payload: {by: selam}
+    note: Five hours later everything goes on. What came in meanwhile is done now.
   - id: approval-mode-off-day-2
     day: 2
     hour: 0

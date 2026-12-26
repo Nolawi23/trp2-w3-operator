@@ -606,6 +606,15 @@ async def run_simulation(
                     _poll_doors(when)
                 continue
 
+            if ev_kind == "owner.stop":
+                await run.stop(ev_payload["reason"])
+                continue
+            if ev_kind == "owner.resume":
+                await run.resume(ev_payload["by"])
+                await _settle()
+                _poll_doors(when)
+                continue
+
             if ev_kind == "tick":
                 # Advance Factory v1 delivery states first. The real agents have a heartbeat that asks for the news itself, so one way only
                 for du in delivery_svc.advance(when):

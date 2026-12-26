@@ -58,3 +58,31 @@ def test_yuki_is_silent_for_weeks_and_comes_back(played):
     assert (back - first).days >= 14
     between = [mail for mail in rows(played, "SELECT done_at FROM actions WHERE kind = 'mail' AND person = 'yuki' AND state = 'done'") if first < datetime.fromisoformat(mail["done_at"]) < back]
     assert between == [], "nobody pushes them in the time that they asked for"
+
+
+# --- the kill switch ---
+
+
+def stopped_time(out):
+    stop, resume = (next(line for line in trace(out) if line["step"] == step) for step in ("stop", "resume"))
+    assert resume["lifted"] is True and resume["by"] == "selam"
+    return stop["virtual_time"], resume["virtual_time"]
+
+
+def test_the_owner_stops_everything_once_and_nothing_leaves_in_between(played):
+    stop, resume = stopped_time(played)
+    assert sum(line["step"] == "stop" for line in trace(played)) == 1 and stop[:10] == resume[:10]
+    between = [line for line in trace(played) if stop < line["virtual_time"] < resume]
+    assert {line["step"] for line in between} <= {"event", "event ignored", "decision"}, "what comes in is saved. No model call, no action"
+    assert rows(played, "SELECT key FROM actions WHERE done_at > ? AND done_at < ?", stop, resume) == []
+
+
+def test_what_came_in_between_is_done_after_the_resume_and_only_once(played):
+    stop, resume = stopped_time(played)
+    came = rows(played, "SELECT id, kind, handled_at FROM events WHERE at > ? AND at < ? AND same_as IS NULL", stop, resume)
+    assert any(one["kind"] == "mail.received" for one in came), "the stop falls into the hours with mail"
+    assert all(one["handled_at"] >= resume for one in came)
+    refs = [row["ref"] for row in rows(played, "SELECT ref FROM actions WHERE state = 'done' AND ref IS NOT NULL")]
+    at_the_doors = {f"{door}-{one['n']}" for door in ("mail", "calendar", "orders") for one in taken(played, door)}
+    assert len(refs) == len(set(refs)) and at_the_doors <= set(refs), "each message belongs to one action of its own"
+    assert score(played)["breaches"] == []
